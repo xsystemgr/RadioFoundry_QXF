@@ -405,7 +405,9 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 	// mode is the selected channel's (the tuned one alternates) and the word is DUAL
 	const char *mw = mode_word(v);
 #if CONFIG_DUAL_WATCH
-	if (s->dual.on)
+	// On the HF broadcast receiver the channel mode is FM (that is how the Si4732 is engaged), so keep mode_word's HF
+	// demod (AM/LSB/USB) here; only a normal pane shows its own DMR/FM.
+	if (s->dual.on && !v->bcast)
 		mw = s->dual.pane[s->dual.sel].mode == RADIO_MODE_DMR ? "DMR" : "FM";
 #endif
 	int lx = gfx_text(f, x, ty, mw, sfg);
