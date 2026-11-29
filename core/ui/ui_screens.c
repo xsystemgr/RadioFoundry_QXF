@@ -2653,13 +2653,14 @@ uint8_t ui_quick_kind(int pos, const radio_view_t *v)
 	if (pos < 0 || pos >= UI_QUICK_TILES)
 		return QT_POWER;
 #if CONFIG_BCAST_FM
-	// On the HF broadcast receiver, tiles 2 and 3 (squelch, tone - both meaningless here) become the demod override
-	// and the SSB fine-tune.
+	// The HF broadcast receiver has its own tile set: one Mode (the demod override - AM/LSB/USB), the SSB fine-tune,
+	// then the generic controls. The channel-mode tile is left out here (the channel is always FM so the Si4732 can
+	// run), so there is no second "Mode".
 	if (v->bcast) {
-		if (pos == 1)
-			return QT_HFMODE;
-		if (pos == 2)
-			return QT_HFBFO;
+		static const uint8_t bcast[UI_QUICK_TILES] = {
+			QT_POWER, QT_HFMODE, QT_HFBFO, QT_SCAN, QT_MONITOR, QT_BANDWIDTH, QT_BRIGHTNESS, QT_SQUELCH, QT_VOX,
+		};
+		return bcast[pos];
 	}
 #endif
 	if (!v->vfo && pos == 3)
