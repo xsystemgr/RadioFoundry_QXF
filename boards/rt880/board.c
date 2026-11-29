@@ -332,49 +332,58 @@ static bool ssb_diag_line(char *buf, uint8_t len)
 		 si4732_hal_demod_name(), (int)si4732_hal_bfo());
 	return true;
 }
-// HF front-end finder - key-gated so it never disturbs normal AM/HF. With the antenna connected and a strong SW
-// broadcast tuned, hold keys "1"+"3" to start an automatic sweep: PF0 (K200 relay) is held high and every free GPIO is
-// driven high in turn (~1.5 s each) while the Si4732 RSSI is read. The pin that yields the highest RSSI is the HF
-// front-end supply / routing the port isn't driving (HF-RXPOWER-EN), shown as "B:<pin>". Hold "1"+"3" again to stop and
-// restore normal routing; "4"+"6" cycles the demod. The Si4732's own pins (PC0/PC1 I2C, PC5 power) and every assigned
-// pin are excluded. Bring-up aid; remove once HF receives.
-#define HF_HUNT_CHORD	((1u << 0) | (1u << 8))		// keys "1" + "3": start / stop the sweep
+// HF front-end finder - key-gated manual stepper so it never disturbs normal AM/HF. With the antenna connected and a
+// strong SW broadcast tuned, press keys "1"+"3" to begin, and press "1"+"3" again to step to the next state; it holds
+// each state (so you can listen) until the next press. The line shows the state and the live RSSI - the state where
+// the RSSI jumps and audio appears is the antenna routing / HF front-end supply we need. First PF0 (K200 relay) is
+// tried both polarities, then each free GPIO is driven high (with PF0 high) as a candidate HF-RXPOWER-EN. After the
+// last, the next press returns to normal. "4"+"6" cycles the demod. The Si4732's own pins (PC0/PC1 I2C, PC5 power) and
+// every assigned pin are excluded. Bring-up aid; remove once HF receives.
+#define HF_HUNT_CHORD	((1u << 0) | (1u << 8))		// keys "1" + "3": begin / step
 #define HF_MODE_CHORD	((1u << 1) | (1u << 9))		// keys "4" + "6": cycle the HF demod (Auto/AM/LSB/USB)
-#define HF_DWELL	30u				// ~1.5 s per candidate at the ~50 ms diag refresh
 // Free GPIOs only: not the keypad (PB0/1/2/10, PC10/11/12, PD2, PTT PB6), SPI NOR (PB12-15), LCD (PB3/5, PA15,
 // PC13/14), Si4732 (PC0/1/5), codec (PA0/1/2, PF1), RF (PA8, PC6-9, PF6), battery (PA7), backlight (PA9), speaker
-// (PC4, PF8), UART (PA11/12), SWD (PA13/14), or the pins we already drive (PF0 relay, PC15 HF-TX).
-static const struct { const char *name; uint32_t port; uint8_t pin; } hf_cand[] = {
-	{ "PA3", AT32_GPIO_A, 3 }, { "PA4", AT32_GPIO_A, 4 }, { "PA5", AT32_GPIO_A, 5 }, { "PA6", AT32_GPIO_A, 6 },
-	{ "PA10", AT32_GPIO_A, 10 }, { "PB4", AT32_GPIO_B, 4 }, { "PB7", AT32_GPIO_B, 7 }, { "PB8", AT32_GPIO_B, 8 },
-	{ "PB9", AT32_GPIO_B, 9 }, { "PB11", AT32_GPIO_B, 11 }, { "PC2", AT32_GPIO_C, 2 }, { "PF2", AT32_GPIO_F, 2 },
-	{ "PF3", AT32_GPIO_F, 3 }, { "PF4", AT32_GPIO_F, 4 }, { "PF5", AT32_GPIO_F, 5 }, { "PF7", AT32_GPIO_F, 7 },
+// (PC4, PF8), UART (PA11/12), SWD (PA13/14), or PC15 (HF-TX). PF0 is the relay we drive each state.
+static const struct { const char *name; uint8_t pf0; bool extra; uint32_t port; uint8_t pin; } hf_step[] = {
+	{ "PF0hi", 1, false, AT32_GPIO_A, 0 },	// antenna -> HF, no extra supply (routing / polarity test)
+	{ "PF0lo", 0, false, AT32_GPIO_A, 0 },	// opposite relay polarity
+	{ "PA3",  1, true, AT32_GPIO_A, 3 }, { "PA4",  1, true, AT32_GPIO_A, 4 },
+	{ "PA5",  1, true, AT32_GPIO_A, 5 }, { "PA6",  1, true, AT32_GPIO_A, 6 },
+	{ "PA10", 1, true, AT32_GPIO_A, 10 }, { "PB4",  1, true, AT32_GPIO_B, 4 },
+	{ "PB7",  1, true, AT32_GPIO_B, 7 }, { "PB8",  1, true, AT32_GPIO_B, 8 },
+	{ "PB9",  1, true, AT32_GPIO_B, 9 }, { "PB11", 1, true, AT32_GPIO_B, 11 },
+	{ "PC2",  1, true, AT32_GPIO_C, 2 }, { "PF2",  1, true, AT32_GPIO_F, 2 },
+	{ "PF3",  1, true, AT32_GPIO_F, 3 }, { "PF4",  1, true, AT32_GPIO_F, 4 },
+	{ "PF5",  1, true, AT32_GPIO_F, 5 }, { "PF7",  1, true, AT32_GPIO_F, 7 },
 };
-#define HF_CAND_N	(sizeof hf_cand / sizeof hf_cand[0])
+#define HF_STEP_N	(sizeof hf_step / sizeof hf_step[0])
 static bool hf_hunt_on;
 static bool hf_hunt_chord_prev, hf_mode_chord_prev;
 static uint8_t hf_hunt_idx;
-static uint16_t hf_hunt_tick;
-static uint8_t hf_hunt_cur_max;		// best RSSI seen during the current candidate's dwell
-static uint8_t hf_hunt_best_rssi;	// best RSSI over the whole sweep ...
-static int8_t hf_hunt_best_idx = -1;	// ... and which candidate gave it
+static bool hf_extra_active;
+static uint32_t hf_extra_port;
+static uint8_t hf_extra_pin;
 void radio_req_bcast_mode(void);	// core/radio HF demod cycle: board.c's "radio.h" is the board's, not core/radio.h
-static void hf_hunt_line_release(void)
+static void hf_extra_release(void)
 {
-	at32_pin_input(hf_cand[hf_hunt_idx].port, hf_cand[hf_hunt_idx].pin);
+	if (hf_extra_active) {
+		at32_pin_input(hf_extra_port, hf_extra_pin);
+		hf_extra_active = false;
+	}
 }
 static bool hf_hunt_line(char *buf, uint8_t len)
 {
 	bool chord = (last_keys & HF_HUNT_CHORD) == HF_HUNT_CHORD;
-	if (chord && !hf_hunt_chord_prev) {		// start / stop
+	if (chord && !hf_hunt_chord_prev) {		// begin / step
+		hf_extra_release();			// drop the previous candidate before moving
 		if (!hf_hunt_on) {
 			hf_hunt_on = true;
-			hf_hunt_idx = hf_hunt_tick = hf_hunt_cur_max = hf_hunt_best_rssi = 0;
-			hf_hunt_best_idx = -1;
-		} else {
-			hf_hunt_line_release();
+			hf_hunt_idx = 0;
+		} else if (hf_hunt_idx + 1u >= HF_STEP_N) {
 			hf_hunt_on = false;
-			at32_pin_output(AT32_GPIO_F, 0, true);	// restore normal HF routing (PF0 high)
+			at32_pin_output(AT32_GPIO_F, 0, true);	// past the last: back to normal routing (PF0 high)
+		} else {
+			hf_hunt_idx++;
 		}
 	}
 	hf_hunt_chord_prev = chord;
@@ -384,27 +393,20 @@ static bool hf_hunt_line(char *buf, uint8_t len)
 	}
 	hf_mode_chord_prev = mchord;
 	if (!hf_hunt_on) {
-		snprintf(buf, len, "SWEEP off %s (1+3 go 4+6 mode)", si4732_hal_demod_name());
+		snprintf(buf, len, "PIN off %s (1+3 step 4+6 mode)", si4732_hal_demod_name());
 		return true;
 	}
-	at32_pin_output(AT32_GPIO_F, 0, true);					// relay to HF throughout
-	at32_pin_output(hf_cand[hf_hunt_idx].port, hf_cand[hf_hunt_idx].pin, true);
+	at32_pin_output(AT32_GPIO_F, 0, hf_step[hf_hunt_idx].pf0);	// PF0 = K200 relay
+	if (hf_step[hf_hunt_idx].extra) {
+		at32_pin_output(hf_step[hf_hunt_idx].port, hf_step[hf_hunt_idx].pin, true);
+		hf_extra_port = hf_step[hf_hunt_idx].port;
+		hf_extra_pin = hf_step[hf_hunt_idx].pin;
+		hf_extra_active = true;
+	}
 	bcast_status_t st;
 	unsigned rssi = si4732_hal_last(&st) ? (unsigned)st.rssi : 0u;
-	if (rssi > hf_hunt_cur_max) {
-		hf_hunt_cur_max = (uint8_t)rssi;
-	}
-	if (++hf_hunt_tick >= HF_DWELL) {					// end of this candidate's dwell
-		if (hf_hunt_cur_max > hf_hunt_best_rssi) {
-			hf_hunt_best_rssi = hf_hunt_cur_max;
-			hf_hunt_best_idx = (int8_t)hf_hunt_idx;
-		}
-		hf_hunt_line_release();						// release before moving on
-		hf_hunt_idx = (uint8_t)((hf_hunt_idx + 1u) % HF_CAND_N);
-		hf_hunt_tick = hf_hunt_cur_max = 0;
-	}
-	const char *best = hf_hunt_best_idx >= 0 ? hf_cand[hf_hunt_best_idx].name : "-";
-	snprintf(buf, len, "SWP %s r%u B:%s %u", hf_cand[hf_hunt_idx].name, rssi, best, (unsigned)hf_hunt_best_rssi);
+	snprintf(buf, len, "PIN %u/%u %s r%u", (unsigned)(hf_hunt_idx + 1u), (unsigned)HF_STEP_N,
+		 hf_step[hf_hunt_idx].name, rssi);
 	return true;
 }
 #endif
