@@ -250,6 +250,14 @@ static const char *mode_word(const radio_view_t *v)
 {
 #if CONFIG_BCAST_FM
 	if (v->bcast) {
+		// A forced demod (the Quick "Mode" tile) shows as itself even if a status read momentarily fails, e.g. while
+		// the SSB patch loads; only Auto (0) follows the chip's reported demod.
+		switch (v->bcast_override) {
+		case 1: return "AM";
+		case 2: return "LSB";
+		case 3: return "USB";
+		default: break;
+		}
 		switch (v->bcast_demod) {
 		case BCAST_DEMOD_AM: return "AM";
 		case BCAST_DEMOD_LSB: return "LSB";
@@ -940,11 +948,18 @@ static void draw_chips(const radio_view_t *v, const ui_state_t *s)
 		// No tone, width or power here: the receiver is fixed. The air band squelch is real, the broadcast one isn't used
 		const char *blabel = "Broadcast FM";
 #if CONFIG_BCAST_FM
-		switch (v->bcast_demod) {
-		case BCAST_DEMOD_AM: blabel = "HF AM"; break;
-		case BCAST_DEMOD_LSB: blabel = "HF LSB"; break;
-		case BCAST_DEMOD_USB: blabel = "HF USB"; break;
-		default: break;
+		switch (v->bcast_override) {	// a forced demod sticks even if a status read momentarily fails
+		case 1: blabel = "HF AM"; break;
+		case 2: blabel = "HF LSB"; break;
+		case 3: blabel = "HF USB"; break;
+		default:
+			switch (v->bcast_demod) {
+			case BCAST_DEMOD_AM: blabel = "HF AM"; break;
+			case BCAST_DEMOD_LSB: blabel = "HF LSB"; break;
+			case BCAST_DEMOD_USB: blabel = "HF USB"; break;
+			default: break;
+			}
+			break;
 		}
 #endif
 		x = gfx_text(f, x, y, v->am ? "Air Band AM" : blabel, ui_col.fg) + f->w;

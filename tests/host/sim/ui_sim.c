@@ -1024,6 +1024,10 @@ uint8_t ui_svc_vfo_copy(const radio_view_t *v)
 	sim_vfo(true);
 	return VFO_COPY_OK;
 }
+#if CONFIG_BCAST_FM
+void radio_req_bcast_mode(void) {}	// HF demod cycle: no-op in the UI flow sim
+void radio_req_bcast_bfo(int8_t dir) { (void)dir; }
+#endif
 void radio_req_monitor(bool down)
 {
 	if (down)

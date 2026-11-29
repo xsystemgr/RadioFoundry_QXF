@@ -338,6 +338,7 @@ static bool ssb_diag_line(char *buf, uint8_t len)
 // that might be the HF front-end / LNA supply (HF-RXPOWER-EN); tune a strong SW broadcast and watch R: - the state
 // whose RSSI jumps is the one that routes and powers the HF path. This is a bring-up aid; remove it once HF receives.
 #define HF_HUNT_CHORD	((1u << 0) | (1u << 8))		// front-panel keys "1" + "3" held together
+#define HF_MODE_CHORD	((1u << 1) | (1u << 9))		// keys "4" + "6": cycle the HF demod (Auto/AM/LSB/USB)
 static const struct { const char *name; uint8_t pf0; uint32_t port; int16_t pin; } hf_hunt[] = {
 	{ "PF0=1", 1, AT32_GPIO_A, -1 },	// relay to HF, no extra supply (antenna-routing / polarity test)
 	{ "PF0=0", 0, AT32_GPIO_A, -1 },	// opposite relay polarity
@@ -352,8 +353,10 @@ static const struct { const char *name; uint8_t pf0; uint32_t port; int16_t pin;
 static bool hf_hunt_on;
 static uint8_t hf_hunt_idx;
 static bool hf_hunt_chord_prev;
+static bool hf_mode_chord_prev;
 static int16_t hf_hunt_prev_pin = -1;
 static uint32_t hf_hunt_prev_port;
+void radio_req_bcast_mode(void);	// core/radio HF demod cycle: board.c's "radio.h" is the board's, not core/radio.h
 static void hf_hunt_release(void)
 {
 	if (hf_hunt_prev_pin >= 0) {
@@ -377,8 +380,13 @@ static bool hf_hunt_line(char *buf, uint8_t len)
 		}
 	}
 	hf_hunt_chord_prev = chord;
+	bool mchord = (last_keys & HF_MODE_CHORD) == HF_MODE_CHORD;
+	if (mchord && !hf_mode_chord_prev) {
+		radio_req_bcast_mode();		// keys 4+6: cycle Auto -> AM -> LSB -> USB on each press
+	}
+	hf_mode_chord_prev = mchord;
 	if (!hf_hunt_on) {
-		snprintf(buf, len, "HUNT off (hold 1+3)");
+		snprintf(buf, len, "HUNT off %s (1+3 hunt 4+6 mode)", si4732_hal_demod_name());
 		return true;
 	}
 	at32_pin_output(AT32_GPIO_F, 0, hf_hunt[hf_hunt_idx].pf0);
