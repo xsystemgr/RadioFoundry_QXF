@@ -49,6 +49,11 @@ bool si4732_hal_last(bcast_status_t *st);
 // How HF is demodulating now: "AM", "LSB" or "USB", for a diagnostic line.
 const char *si4732_hal_demod_name(void);
 
+// SSB bring-up diagnostics for a live line: last ssb_power_up() code (si4732.h), patch lines streamed, and the BFO.
+uint8_t si4732_hal_ssb_diag(void);
+uint16_t si4732_hal_ssb_lines(void);
+int16_t si4732_hal_bfo(void);
+
 extern const hal_bcast_t si4732_hal;
 
 // The command transport over the I2C master, for hosts that want the chip without the HAL (and for tests)

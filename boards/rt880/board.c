@@ -312,6 +312,18 @@ static bool hf_live_line(char *buf, uint8_t len)
 	}
 	return true;
 }
+#if CONFIG_SI4732_SSB
+// SSB bring-up. The ~16 KB patch streams to the chip over bit-banged I2C each time SSB is (re)entered; this line says
+// whether that worked. P1 = patch loaded (n = 1979 lines); P2 / P3 = the chip did not answer POWER_UP (I2C / power);
+// P4 = the stream stopped at line n. "mode" is the demod in use, B the BFO fine-tune in Hz. Force LSB / USB from the
+// Quick tile (or tune a ham SSB segment) to make the chip load the patch.
+static bool ssb_diag_line(char *buf, uint8_t len)
+{
+	snprintf(buf, len, "SSB P%u n%u %s B%+d", (unsigned)si4732_hal_ssb_diag(), (unsigned)si4732_hal_ssb_lines(),
+		 si4732_hal_demod_name(), (int)si4732_hal_bfo());
+	return true;
+}
+#endif
 #ifdef RT880_HF_ANTPROBE
 // Antenna / LNA pin finder. The Si4732 answers I2C but is deaf on HF, so the factory likely routes the HF antenna
 // (or powers an HF LNA) through a GPIO we do not drive. This cycles each candidate pin HIGH then LOW for ~2 s and
@@ -410,6 +422,12 @@ static bool diag(uint8_t line, char *buf, uint8_t len)
 		return hf_live_line(buf, len);
 	}
 	n++;
+#if CONFIG_SI4732_SSB
+	if (line == n) {
+		return ssb_diag_line(buf, len);
+	}
+	n++;
+#endif
 #ifdef RT880_HF_ANTPROBE
 	if (line == n) {
 		return ant_probe_line(buf, len);

@@ -53,6 +53,9 @@ typedef struct {
 	int16_t bfo;		// SSB fine-tune offset in Hz (BFO); 0 at band edges
 	bool powered;
 	bool patched;		// the SSB patch is currently loaded in the chip's RAM
+	// SSB power-up diagnostics (bring-up only): the last ssb_power_up() outcome and how far the patch stream got.
+	uint8_t ssb_diag;	// 0 none yet, 1 patch OK, 2 POWER_UP not acked, 3 no CTS after POWER_UP, 4 patch stream failed
+	uint16_t ssb_lines;	// 8-byte patch lines streamed (1979 on success; the line it stopped at when ssb_diag == 4)
 } si4732_t;
 
 // Bind the chip to its transport. The chip is left powered down; si4732_tune() powers up the right front end.

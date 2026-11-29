@@ -162,6 +162,11 @@ const char *si4732_hal_demod_name(void)
 	}
 }
 
+// SSB bring-up diagnostics: the last patch power-up outcome, how many 8-byte patch lines streamed, and the live BFO.
+uint8_t si4732_hal_ssb_diag(void) { return dev.ssb_diag; }
+uint16_t si4732_hal_ssb_lines(void) { return dev.ssb_lines; }
+int16_t si4732_hal_bfo(void) { return dev.bfo; }
+
 static void hal_set_demod(uint8_t mode)
 {
 	si4732_set_override(&dev, mode);

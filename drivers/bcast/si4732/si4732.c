@@ -186,22 +186,29 @@ static bool ssb_power_up(si4732_t *d)
 	if (d->powered) {
 		si4732_power_down(d);
 	}
+	d->ssb_diag = 0;		// bring-up diagnostics: how far this SSB power-up gets (see si4732.h)
+	d->ssb_lines = 0;
 	const uint8_t c[3] = {
 		CMD_POWER_UP, (uint8_t)(PU_PATCH | PU_XOSCEN | PU_FUNC_AM), PU_OPMODE_ANALOG,
 	};
 	if (!d->bus->cmd(d->bus->ctx, c, sizeof(c))) {
+		d->ssb_diag = 2;	// POWER_UP (patch) not acknowledged on the bus
 		return false;
 	}
 	chip_delay(d, 120);
 	if (!wait_cts(d)) {
+		d->ssb_diag = 3;	// no CTS after POWER_UP, before the patch stream starts
 		return false;
 	}
 	// Stream the patch in 8-byte command lines straight to the chip. The chip raises CTS after each line.
 	for (uint16_t off = 0; off + 8u <= SI4732_SSB_PATCH_SIZE; off += 8u) {
 		if (!d->bus->cmd(d->bus->ctx, &si4732_ssb_patch[off], 8) || !wait_cts(d)) {
+			d->ssb_diag = 4;			// patch upload failed mid-stream
+			d->ssb_lines = (uint16_t)(off / 8u);	// at this 8-byte line
 			return false;
 		}
 	}
+	d->ssb_lines = (uint16_t)(SI4732_SSB_PATCH_SIZE / 8u);
 	d->band = SI4732_BAND_AM;	// SSB runs on the AM front end (HF)
 	d->powered = true;
 	d->patched = true;
@@ -210,6 +217,7 @@ static bool ssb_power_up(si4732_t *d)
 	(void)set_property(d, PROP_AM_SOFT_MUTE_MAX_ATTEN, 0x0000u);
 	(void)set_property(d, PROP_AM_AVC_MAX_GAIN, 0x7800u);
 	(void)set_property(d, PROP_RX_VOLUME, 63u);
+	d->ssb_diag = 1;		// patch streamed in full and SSB demod configured
 	return true;
 }
 #endif
