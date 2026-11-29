@@ -332,6 +332,46 @@ static bool ssb_diag_line(char *buf, uint8_t len)
 		 si4732_hal_demod_name(), (int)si4732_hal_bfo());
 	return true;
 }
+// HF front-end hunt (bring-up aid). The Si4732 reads the same RSSI with and without the antenna, so the antenna is
+// still not reaching the chip even with PF0 (K200) driven. Cycle candidate control states ~every 3 s and show the live
+// RSSI: tune a strong SW broadcast and watch - the state whose RSSI jumps routes/powers the HF path. First PF0 is
+// tested both ways (relay polarity); then undriven GPIOs that could be the HF front-end / LNA supply (HF-RXPOWER-EN),
+// each with PF0 held at the likely-correct high. Remove this line once HF receives.
+static const struct { const char *name; uint8_t pf0; uint32_t port; int16_t pin; } hf_hunt[] = {
+	{ "PF0=1",       1, AT32_GPIO_A, -1 },
+	{ "PF0=0",       0, AT32_GPIO_A, -1 },
+	{ "+PB11",       1, AT32_GPIO_B, 11 },
+	{ "+PA5",        1, AT32_GPIO_A, 5 },
+	{ "+PA6",        1, AT32_GPIO_A, 6 },
+	{ "+PA10",       1, AT32_GPIO_A, 10 },
+	{ "+PB9",        1, AT32_GPIO_B, 9 },
+	{ "+PB4",        1, AT32_GPIO_B, 4 },
+};
+static uint16_t hf_hunt_tick;
+static uint8_t hf_hunt_idx;
+static int16_t hf_hunt_prev_pin = -1;
+static uint32_t hf_hunt_prev_port;
+static bool hf_hunt_line(char *buf, uint8_t len)
+{
+	if (++hf_hunt_tick >= 60u) {		// ~3 s per state at the diag refresh rate
+		hf_hunt_tick = 0;
+		if (hf_hunt_prev_pin >= 0) {
+			at32_pin_input(hf_hunt_prev_port, (unsigned)hf_hunt_prev_pin);	// release the last candidate
+		}
+		hf_hunt_prev_pin = -1;
+		hf_hunt_idx = (uint8_t)((hf_hunt_idx + 1u) % (sizeof hf_hunt / sizeof hf_hunt[0]));
+	}
+	at32_pin_output(AT32_GPIO_F, 0, hf_hunt[hf_hunt_idx].pf0);		// PF0 = K200 relay
+	if (hf_hunt[hf_hunt_idx].pin >= 0) {
+		at32_pin_output(hf_hunt[hf_hunt_idx].port, (unsigned)hf_hunt[hf_hunt_idx].pin, true);
+		hf_hunt_prev_port = hf_hunt[hf_hunt_idx].port;
+		hf_hunt_prev_pin = hf_hunt[hf_hunt_idx].pin;
+	}
+	bcast_status_t st;
+	unsigned rssi = si4732_hal_last(&st) ? (unsigned)st.rssi : 0u;
+	snprintf(buf, len, "HUNT %s R:%u", hf_hunt[hf_hunt_idx].name, rssi);
+	return true;
+}
 #endif
 #ifdef RT880_HF_ANTPROBE
 // Antenna / LNA pin finder. The Si4732 answers I2C but is deaf on HF, so the factory likely routes the HF antenna
@@ -434,6 +474,10 @@ static bool diag(uint8_t line, char *buf, uint8_t len)
 #if CONFIG_SI4732_SSB
 	if (line == n) {
 		return ssb_diag_line(buf, len);
+	}
+	n++;
+	if (line == n) {
+		return hf_hunt_line(buf, len);
 	}
 	n++;
 #endif
