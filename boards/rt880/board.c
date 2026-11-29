@@ -484,6 +484,12 @@ static bool msg_diag_line(char *buf, uint8_t len)
 #endif
 static bool diag(uint8_t line, char *buf, uint8_t len)
 {
+#if CONFIG_SI4732_SSB
+	if (line == 0) {
+		return hf_hunt_line(buf, len);	// PIN finder first, so it's on the opening diag page (no * paging needed)
+	}
+	line--;					// the rest shift down by one
+#endif
 	switch (line) {
 	case 0: snprintf(buf, len, "RX EXPERIMENT / NO TX"); return true;
 	case 1: snprintf(buf, len, "Keys: %04lX", (unsigned long)last_keys); return true;
@@ -513,10 +519,7 @@ static bool diag(uint8_t line, char *buf, uint8_t len)
 		return ssb_diag_line(buf, len);
 	}
 	n++;
-	if (line == n) {
-		return hf_hunt_line(buf, len);
-	}
-	n++;
+	// (the PIN finder is diag line 0, handled at the top of this function)
 #endif
 #ifdef RT880_HF_ANTPROBE
 	if (line == n) {
