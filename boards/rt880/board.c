@@ -55,10 +55,18 @@ static bool si_sda_in(void) { return at32_pin_read(AT32_GPIO_C, SI4732_SDA_PIN);
 static const i2c_gpio_t si_bus = {
 	.scl = si_scl, .sda = si_sda, .sda_in = si_sda_in, .delay_us = hal_delay_us, .half_us = 5,
 };
+// K200 (UV/HF ANT-SW) is the Omron G6K relay that routes antenna A100 to either the UV/800M path (the BK4819) or to
+// HF-ANT (the Si4732). Its coil is driven by Q119 off MCU PF0 (schematic U502 pin 5; the pin map is confirmed by LCD
+// D/C=PC13, LCD reset=PC14, codec CS=PF1, ANC-POWER-EN=PC3 all landing on their known pins). PF0 high routes the
+// antenna to HF, matching the stock firmware's band switching (docs/spec/hardware-rt880.md). The port never drove
+// this pin, so the Si4732 never saw the antenna - the reason HF/SSB received nothing.
+static bool hf_ant_on;
 static void si_enable(bool on)
 {
 	si_pins_setup();
 	at32_pin_write(AT32_GPIO_C, SI4732_PWR_PIN, on);
+	at32_pin_output(AT32_GPIO_F, 0, on);	// K200 relay: antenna -> HF-ANT while the tuner is on, back to UV when off
+	hf_ant_on = on;
 }
 // The tuner's analog audio shares the one speaker amplifier with the channel receiver. The core drives the two audio
 // paths in turn, so the speaker gate (PF8/PC4) is owned jointly in radio.c: here we only announce whether the
@@ -306,7 +314,8 @@ static bool hf_live_line(char *buf, uint8_t len)
 {
 	bcast_status_t st;
 	if (si4732_hal_last(&st)) {
-		snprintf(buf, len, "HF %lukHz R:%u %s", (unsigned long)st.khz, (unsigned)st.rssi, si4732_hal_demod_name());
+		snprintf(buf, len, "HF %lukHz R:%u %s A%u", (unsigned long)st.khz, (unsigned)st.rssi,
+			 si4732_hal_demod_name(), (unsigned)hf_ant_on);
 	} else {
 		snprintf(buf, len, "HF idle (tune 0.15-24MHz)");
 	}
