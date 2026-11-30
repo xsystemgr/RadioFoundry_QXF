@@ -31,6 +31,7 @@ static bool tx_on_receiver;	// this TX uses bus_b (messenger FSK); default (fals
 static bk4819_t *tx_active;	// the chip currently keyed, so tx_off() ends the right one
 static radio_bw_t tx_bw = RADIO_BW_25K;
 static uint32_t frequency;
+static uint32_t rx_frequency;	// the tuned RX frequency; tx_off() returns here, not to the TX frequency
 static bool drive_a, drive_b, audio_requested, audio_open;
 static bool bcast_audio_want;	// the Si4732 broadcast receiver is asking for the shared speaker (CONFIG_BCAST_FM)
 static bool hf_bk_mode;		// tuned to the 24-30 MHz experiment on the BK4819: force full AF gain (weak front-end)
@@ -416,6 +417,7 @@ static subtone_t rx_subtone;	// the tuned channel's CTCSS/DCS, so status() can g
 static bool receive(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 {
 	rx_subtone = tone != NULL ? *tone : (subtone_t){ TONE_NONE, 0 };
+	rx_frequency = hz;	// remember the RX frequency so tx_off() can return here after a split TX
 	if (!do_tune(hz, bw, false))
 		return false;
 	// FM sub-audio RX: set up the BK4819 CTCSS/DCS detector (value = Hz x 10 for CTCSS, the octal code for DCS, as
@@ -562,7 +564,7 @@ static void tx_off(void)
 	mic_path_tx(false);				// mux back to RX routing, mic amp off
 	tx_active = NULL;
 	transmitting = false;
-	do_tune(frequency, tx_bw, am_mode);		// re-establish RX on the same frequency (bus_b)
+	do_tune(rx_frequency, tx_bw, am_mode);		// re-establish RX on the RX frequency (split: different from TX)
 	// Restore the RX AF registers the voice-TX path overwrote (do_tune does not re-run the full AF init), so receive
 	// keeps working after a key-up: analog_mode resets 0x2A / 0x47 / 0x50 / 0x7E / 0x4D, and 0x28 is reset explicitly.
 	bk4819_analog_mode(tx);
