@@ -532,6 +532,10 @@ static bool transmit(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t 
 			// (0x50 unchanged) and the CTCSS/DCS sub-tone now rides under the voice, so a repeater that needs a tone
 			// opens and the far end's tone squelch hears us. 0x40 drops to the stock tone-TX deviation (headroom).
 			bk4819_tx_prepare(tx, tt, tv);
+			// REG 0x31 was cleared above (plain voice baseline). Re-enable the sub-audio encoder so the
+			// CTCSS/DCS set by bk4819_tx_prepare() actually modulates onto the carrier. 0xA000 = CTCSS/DCS
+			// encoder enable (bit 15) + sub-audio bandwidth select (bit 13); same value used by stock/nicFW.
+			bk4819_write(tx, 0x31, 0xA000);
 		}
 		bk4819_write(tx, BK4819_REG_PA, tx_pa_word(power));
 		bk4819_set_freq(tx, hz);
