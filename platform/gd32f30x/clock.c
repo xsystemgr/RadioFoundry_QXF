@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// GD32F30x system clock init: HSE 8 MHz → PLL ×15 = 120 MHz (GD32_CORE_HZ).
+// GD32F30x Reference Manual §4 (RCC). The GD32F30x extends the STM32F1 PLL to reach 120 MHz.
+// SYSCLK = HSE × PLLMF / PREDV0 = 8 MHz × 15 / 1 = 120 MHz.
+// AHB = 120 MHz, APB1 = 60 MHz (/2), APB2 = 120 MHz (/1).
+#include "platform.h"
+
+uint32_t SystemCoreClock = GD32_CORE_HZ;
+
+// GD32F30x-specific RCC_CFG bits not in the STM32F1 map
+#define RCC_CFGR_SW_HSE         (1u << 0)
+#define RCC_CFGR_SW_PLL         (2u << 0)
+#define RCC_CFGR_SWS_PLL        (2u << 2)
+#define RCC_CFGR_HPRE_DIV1      (0u << 4)      // AHB prescaler /1
+#define RCC_CFGR_PPRE1_DIV2     (4u << 8)      // APB1 prescaler /2
+#define RCC_CFGR_PPRE2_DIV1     (0u << 11)     // APB2 prescaler /1
+#define RCC_CFGR_PLLSRC_HSE     (1u << 16)
+#define RCC_CFGR_PLLXTPRE_DIV1  (0u << 17)
+// GD32F30x: PLLMF is [21:18] | [29] for high multipliers. MF=15 → bits [21:18] = 0b1101 (13+2=15)
+#define PLLMF_15                ((13u) << 18)   // 0b1101 in [21:18] → ×15 when PLLMF[29]=0
+
+#define RCC_CR_HSION            (1u << 0)
+#define RCC_CR_HSIRDY           (1u << 1)
+#define RCC_CR_HSEON            (1u << 16)
+#define RCC_CR_HSERDY           (1u << 17)
+#define RCC_CR_PLLON            (1u << 24)
+#define RCC_CR_PLLRDY           (1u << 25)
+
+// GD32F30x flash latency: at 120 MHz we need 3 wait states (reference manual §5)
+#define FLASH_ACR               (*(volatile uint32_t *)0x40022000u)
+#define FLASH_ACR_LATENCY_3WS   3u
+#define FLASH_ACR_PRFTBE        (1u << 4)
+
+void gd32_clock_init(void)
+{
+    volatile uint32_t *rcc_cr  = gd32_reg(GD32_RCC, RCC_CR);
+    volatile uint32_t *rcc_cfg = gd32_reg(GD32_RCC, RCC_CFGR);
+
+    // 1. Switch to HSI so we can reconfigure safely
+    *rcc_cfg = (*rcc_cfg & ~3u);           // SW = HSI
+    *rcc_cr  |= RCC_CR_HSION;
+    while (!(*rcc_cr & RCC_CR_HSIRDY));
+
+    // 2. Flash: 3 wait states + prefetch enable before raising clock
+    FLASH_ACR = FLASH_ACR_PRFTBE | FLASH_ACR_LATENCY_3WS;
+
+    // 3. Enable HSE
+    *rcc_cr |= RCC_CR_HSEON;
+    uint32_t t = 0x5000;
+    while (!(*rcc_cr & RCC_CR_HSERDY) && --t);
+    // If HSE fails stay on HSI at 8 MHz (safe, low power, radio won't work but won't crash)
+    if (!(*rcc_cr & RCC_CR_HSERDY))
+        return;
+
+    // 4. Configure PLL: source=HSE, MF=15, prescalers
+    *rcc_cfg = RCC_CFGR_PLLSRC_HSE | RCC_CFGR_PLLXTPRE_DIV1 | PLLMF_15 |
+               RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1;
+
+    // 5. Enable PLL
+    *rcc_cr |= RCC_CR_PLLON;
+    while (!(*rcc_cr & RCC_CR_PLLRDY));
+
+    // 6. Switch SYSCLK to PLL
+    *rcc_cfg = (*rcc_cfg & ~3u) | RCC_CFGR_SW_PLL;
+    while ((*rcc_cfg & (3u << 2)) != RCC_CFGR_SWS_PLL);
+
+    SystemCoreClock = GD32_CORE_HZ;
+}

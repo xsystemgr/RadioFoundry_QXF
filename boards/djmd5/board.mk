@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Alinco DJ-MD5: GD32F303 (Cortex-M4, 120 MHz) + SCT3258 DMR baseband via HPI.
+PLATFORM   := gd32f30x
+MCU        := gd32f303
+HSE_VALUE  := 8000000       # 8 MHz crystal (verify on hardware)
+# Application image base — placeholder; depends on the bootloader present on this radio.
+# The DJ-MD5 may use a DFU or Alinco-proprietary loader; update when confirmed.
+APP_BASE   := 0x08010000
+
+BOARD_DIRS := boards/djmd5 \
+	drivers/modem/sct3258 \
+	drivers/input/keymatrix
+
+# No USB on this platform (GD32F303 USB peripheral not wired — placeholder; verify)
+# CONFIG_USB is not set.
+
+# DMR voice: AMBE+2 is on the SCT3258 on-chip vocoder (not the host CPU).
+# The host only forwards 36-byte CHAN_D frames; no on-host codec library needed.
+MCU_DEFS   += -DCONFIG_DMR=1
+
+# DJ-MD5 display: TBD from hardware. Stub a minimal text display for bring-up.
+MCU_DEFS   += -DCONFIG_DISPLAY_STUB=1
+
+# SCT3258 bootloader: define this when the board has a bootloader blob linked in.
+# See boards/djmd5/sct_boot.h (not in this repo) for the blob declaration.
+# MCU_DEFS   += -DSCT3258_BOOT_BLOB_AVAILABLE=1

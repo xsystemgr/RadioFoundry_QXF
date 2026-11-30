@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Alinco DJ-MD5 board registry entry.
+
+id     = "djmd5"
+name   = "Alinco DJ-MD5"
+maker  = "Alinco"
+model  = "DJ-MD5"
+also   = []
+kind   = "handheld"
+order  = 99      # bring-up stage; promote when first supported build is released
+
+[docs]
+hardware = "docs/spec/hardware-djmd5.md"
+bringup  = "docs/testing/djmd5-bringup.md"
+
+[hardware]
+bands   = "136-174 / 400-480 MHz"
+power   = "5 W (verify from service data)"
+display = "TBD"
+
+[status]
+level   = "bringup"
+summary = "Port in progress. SCT3258 HPI driver complete. RF front-end chip not yet identified. No stable build."
+release = "unreleased"
+
+[flash]
+family = "dfu"      # placeholder; Alinco may use a proprietary programmer
+keep_codec = false  # SCT3258 firmware stays in the SCT3258's own flash (not host flash)
+stock_versions = []
+
+# The SCT3258 bootloader blob (1024 words, 2048 bytes) is sourced from the Wuxi Sicomm
+# production firmware on the original chip.  It is NOT stored in this repository.
+# See docs/dev/djmd5-bringup.md for the extraction and linking procedure.
+[codec]
+tool = "sct3258_codec"
+profile = "djmd5"
+sources = []
+
+[frame]
+shape  = "handheld-tall"
+body   = "#1a1a1a"
+accent = "#c8a000"
+lens   = [20, 30]
