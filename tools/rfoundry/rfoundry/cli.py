@@ -387,6 +387,11 @@ def decide_codec(board, manifest, requested, have_stock, probe, stock_installed,
     callable for the interactive question, or None (non-interactive). have_saved: the codec read back from this radio
     (codecsave.py), used where an update can't keep it or the radio's codec can't be checked, before the stock file.
     Raises UsageError when neither is safe."""
+    # On-chip codec (e.g. SCT3258 on the DJ-MD5): the vocoder lives entirely in the modem chip's own flash.
+    # Nothing in the host MCU's flash holds codec data, so there is nothing to keep or merge — always KEEP.
+    if board.codec_tool == "none":
+        return Decision(planmod.KEEP, "the %s carries its codec in the modem chip's own flash; the host firmware "
+                        "never touches it" % board.name)
     profile = (manifest.get("codec") or {}).get("profile") or board.codec.id
     merge_hint = "flash with --stock FILE to write the codec from your stock firmware (%s)" % stock_hint(board)
     if requested == planmod.MERGE:
@@ -891,7 +896,13 @@ def cmd_detect(args):
         say("DFU      no bootloader (%s) found" % ", ".join("%04X:%04X" % i for i in ids))
         return 0 if p else 1
     for board, dev in devs:
-        fp = dfu_module(board).fingerprint(usb, dev)
+        try:
+            fp = dfu_module(board).fingerprint(usb, dev)
+        except (NotImplementedError, usb.core.USBError) as e:
+            say("DFU      %04X:%04X found — install WinUSB via Zadig to read its strings (%s)"
+                % (board.dfu_ids + (e,)))
+            say("         " + dfu_module(board).WINDOWS_DRIVER_STEPS.split("\n")[0])
+            continue
         say("DFU      %04X:%04X string 1 %r, manufacturer %r, product %r, serial %r"
             % (board.dfu_ids + (fp["string1"], fp["manufacturer"], fp["product"], fp["serial"])))
         for i in fp["interfaces"]:
@@ -899,6 +910,8 @@ def cmd_detect(args):
         if "AnyRoad" in (fp["string1"] or ""):
             say("         a TYT/Baofeng AnyRoad bootloader (DM-1701, MD-UV380, MD-9600 and others share it; the model "
                 "isn't reported, rfoundry goes by the image, the debug link probe or --board)")
+        elif fp["string1"] and "GD32" in fp["string1"]:
+            say("         GD32 DFU bootloader — rfoundry will flash it directly (no key needed)")
         else:
             say("         not the radio's own bootloader (ST's ROM loader?): rfoundry won't flash it")
     return 0
