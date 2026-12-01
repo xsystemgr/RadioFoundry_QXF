@@ -12,15 +12,18 @@ BOARD_DIRS := boards/djmd5 \
 	drivers/modem/sct3258 \
 	drivers/input/keymatrix
 
-# No USB on this platform (GD32F303 USB peripheral not wired — placeholder; verify)
-# CONFIG_USB is not set.
+# No USB on this platform (GD32F303 USB peripheral not wired — verify on hardware).
+# Large-RAM features are gated in boards/djmd5/config.mk (96 KB RAM constraint).
 
 # DMR voice: AMBE+2 is on the SCT3258 on-chip vocoder (not the host CPU).
 # The host only forwards 36-byte CHAN_D frames; no on-host codec library needed.
 MCU_DEFS   += -DCONFIG_DMR=1
 
 # DJ-MD5 display: TBD from hardware. Stub a minimal text display for bring-up.
-MCU_DEFS   += -DCONFIG_DISPLAY_STUB=1
+# GFX frame buffer sized for a 128×64 1bpp panel (1024 B).
+# Update GFX_FB_BYTES, GFX_MAX_ROWS and display_djmd5.c when the real panel is known.
+MCU_DEFS   += -DCONFIG_DISPLAY_STUB=1 \
+              -DGFX_FB_BYTES=1024u -DGFX_MAX_ROWS=64u
 
 # SCT3258 bootloader: define this when the board has a bootloader blob linked in.
 # See boards/djmd5/sct_boot.h (not in this repo) for the blob declaration.

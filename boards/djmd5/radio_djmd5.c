@@ -6,8 +6,7 @@
 // This file stubs the RF calls and provides the full SCT3258 integration.
 // Replace the stub_rf_* calls with the actual RF driver once the part is confirmed.
 //
-// SCT3258 HPI wiring (see pins.h for pin assignments; GD32F303 GPIO port A for data bus,
-// port A for control signals):
+// SCT3258 HPI wiring (see pins.h for pin assignments):
 //   HPIDATA[7:0]  → PA[7:0]
 //   HCSN          → PA8  (chip select, active LOW)
 //   HRDN          → PA9  (read strobe, active LOW, Intel mode)
@@ -17,7 +16,7 @@
 #include "pins.h"
 #include "platform.h"
 #include "config.h"
-#include "radio.h"
+#include "hal_radio.h"
 #include "hal_time.h"
 #include "modem/sct3258/sct3258.h"
 #include <string.h>
@@ -43,12 +42,8 @@ static const sct3258_pins_t sct_pins = {
 // ---------------------------------------------------------------------------
 static radio_mode_t mode      = RADIO_MODE_FM;
 static uint32_t     rx_hz     = 145500000;
-static uint32_t     tx_hz     = 145500000;
-static radio_bw_t   rx_bw     = RADIO_BW_12K5;
+static uint32_t     rx_bw_val = 0;    // radio_bw_t, stored as uint32_t to avoid type pedantry
 static subtone_t    rx_tone;
-static bool         transmitting;
-static bool         asleep;
-static uint8_t      last_rssi;
 static bool         sct_ready;
 
 // ---------------------------------------------------------------------------
@@ -71,17 +66,16 @@ static void stub_rf_idle(void)
     // TODO: mute RX, dekey PA
 }
 
-static void stub_rf_pa(bool on)
+static void stub_rf_pa(bool on, uint32_t hz)
 {
-    // LNA/PA selects — placeholders; verify bank/pin from hardware
-    gd32_pin_write(GD32_GPIO_C, PIN_VHF_PA & 0xF, on && (tx_hz < 300000000));
-    gd32_pin_write(GD32_GPIO_C, PIN_UHF_PA & 0xF, on && (tx_hz >= 300000000));
+    gd32_pin_write(GD32_GPIO_C, PIN_VHF_PA & 0xF, on && (hz < 300000000u));
+    gd32_pin_write(GD32_GPIO_C, PIN_UHF_PA & 0xF, on && (hz >= 300000000u));
 }
 
-static void stub_rf_lna(bool on)
+static void stub_rf_lna(bool on, uint32_t hz)
 {
-    gd32_pin_write(GD32_GPIO_C, PIN_VHF_LNA & 0xF, on && (rx_hz < 300000000));
-    gd32_pin_write(GD32_GPIO_C, PIN_UHF_LNA & 0xF, on && (rx_hz >= 300000000));
+    gd32_pin_write(GD32_GPIO_C, PIN_VHF_LNA & 0xF, on && (hz < 300000000u));
+    gd32_pin_write(GD32_GPIO_C, PIN_UHF_LNA & 0xF, on && (hz >= 300000000u));
 }
 
 // ---------------------------------------------------------------------------
@@ -102,19 +96,13 @@ static void on_event(uint8_t fid, const uint8_t *data, uint8_t dlen, void *ctx)
     case SCT_FLD_CARRIER_READY:
         sct_ready = true;
         break;
-    case SCT_FLD_SQ_LEVEL:
-        if (dlen >= 1) last_rssi = data[0];
-        break;
-    case SCT_FLD_NEW_EVENT:
-        // TODO: map event codes to radio state machine
-        break;
     default:
         break;
     }
 }
 
 // ---------------------------------------------------------------------------
-// radio_ops_t implementation
+// hal_radio_t implementation
 // ---------------------------------------------------------------------------
 
 static void djmd5_radio_init(void)
@@ -132,57 +120,17 @@ static void djmd5_radio_init(void)
     gd32_pin_output(GD32_GPIO_C, PIN_UHF_PA  & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_UHF_PA  & 0xF, false);
     gd32_pin_output(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF, false);
 
-    // SCT3258 power-on is deferred to board_power_on() after the bootloader blob is available.
-    // If the blob is present at boot (boards/djmd5/sct_boot.h), call djmd5_sct_poweron() here.
+    // SCT3258 power-on is deferred to board_power_on() after the bootloader blob is available
 #ifdef SCT3258_BOOT_BLOB_AVAILABLE
     extern const uint8_t sct3258_bootloader[SCT_BOOT_BYTES];
     sct_ready = false;
     djmd5_sct_poweron(sct3258_bootloader);
     if (g_sct.booted) {
-        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_MS, 1, 1);
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_RX, SCT_LOOP_NONE, SCT_DBG_NONE);
+        sct3258_set_process_mode(&g_sct, SCT_PMODE_LAYER2);
         sct3258_set_vocoder(&g_sct, SCT_VSEL_AMBE2);
     }
 #endif
-}
-
-static void djmd5_radio_set_rx(uint32_t hz, radio_bw_t bw, subtone_t tone)
-{
-    rx_hz   = hz;
-    rx_bw   = bw;
-    rx_tone = tone;
-    if (!asleep) {
-        stub_rf_rx(hz, bw);
-        stub_rf_lna(true);
-    }
-}
-
-static void djmd5_radio_set_tx(uint32_t hz, radio_bw_t bw, subtone_t tone)
-{
-    tx_hz = hz;
-    (void)bw; (void)tone;
-}
-
-static void djmd5_radio_key_up(void)
-{
-    if (transmitting) return;
-    transmitting = true;
-    stub_rf_lna(false);
-    stub_rf_tx(tx_hz);
-    stub_rf_pa(true);
-    if (mode == RADIO_MODE_DMR && g_sct.booted)
-        sct3258_call_start(&g_sct, true);
-}
-
-static void djmd5_radio_key_down(void)
-{
-    if (!transmitting) return;
-    if (mode == RADIO_MODE_DMR && g_sct.booted)
-        sct3258_call_stop(&g_sct);
-    stub_rf_pa(false);
-    stub_rf_idle();
-    stub_rf_rx(rx_hz, rx_bw);
-    stub_rf_lna(true);
-    transmitting = false;
 }
 
 static void djmd5_radio_set_mode(radio_mode_t m)
@@ -190,51 +138,95 @@ static void djmd5_radio_set_mode(radio_mode_t m)
     mode = m;
     if (!g_sct.booted) return;
     if (m == RADIO_MODE_DMR) {
+        sct3258_set_process_mode(&g_sct, SCT_PMODE_LAYER2);
         sct3258_set_vocoder(&g_sct, SCT_VSEL_AMBE2);
-        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_MS, 1, 1);
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_RX, SCT_LOOP_NONE, SCT_DBG_NONE);
     } else {
+        sct3258_set_process_mode(&g_sct, SCT_PMODE_ANALOG);
         sct3258_set_vocoder(&g_sct, SCT_VSEL_ANALOG);
-        sct3258_set_work_mode(&g_sct, SCT_WMODE_ANALOG, 0, 0);
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_ANALOG, SCT_LOOP_NONE, SCT_DBG_NONE);
     }
 }
 
-static void djmd5_radio_rx_sleep(bool sleep)
+static bool djmd5_radio_rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 {
-    asleep = sleep;
-    if (sleep) {
-        stub_rf_lna(false);
-        stub_rf_idle();
-    } else {
-        stub_rf_rx(rx_hz, rx_bw);
-        stub_rf_lna(true);
+    // Band check: DJ-MD5 is VHF/UHF + optional airband RX
+    bool vhf = (hz >= 136000000u && hz <= 174000000u);
+    bool uhf = (hz >= 400000000u && hz <= 480000000u);
+#if CONFIG_AM_RX
+    bool air = (hz >= 108000000u && hz < 136000000u);
+#else
+    bool air = false;
+#endif
+    if (!vhf && !uhf && !air) return false;
+
+    rx_hz     = hz;
+    rx_bw_val = (uint32_t)bw;
+    if (tone) rx_tone = *tone;
+
+    stub_rf_rx(hz, bw);
+    stub_rf_lna(true, hz);
+
+    if (g_sct.booted && mode == RADIO_MODE_DMR) {
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_RX, SCT_LOOP_NONE, SCT_DBG_NONE);
     }
+    return true;
 }
 
-static uint16_t djmd5_radio_rssi(void)
+static bool djmd5_radio_tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
+    bool vhf = (hz >= 136000000u && hz <= 174000000u);
+    bool uhf = (hz >= 400000000u && hz <= 480000000u);
+    if (!vhf && !uhf) return false;    // airband is RX-only, non-negotiable
+    (void)bw; (void)power; (void)tone;
+
+    stub_rf_lna(false, hz);
+    stub_rf_tx(hz);
+    stub_rf_pa(true, hz);
+
+    if (g_sct.booted && mode == RADIO_MODE_DMR) {
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_TX, SCT_LOOP_NONE, SCT_DBG_NONE);
+        sct3258_call_start(&g_sct, true);
+    }
+    return true;
+}
+
+static void djmd5_radio_tx_off(void)
+{
+    if (g_sct.booted && mode == RADIO_MODE_DMR) {
+        sct3258_call_stop(&g_sct);
+        sct3258_set_work_mode(&g_sct, SCT_WMODE_DMR_RX, SCT_LOOP_NONE, SCT_DBG_NONE);
+    }
+    stub_rf_pa(false, rx_hz);
+    stub_rf_idle();
+    stub_rf_rx(rx_hz, (radio_bw_t)rx_bw_val);
+    stub_rf_lna(true, rx_hz);
+}
+
+static void djmd5_radio_status(radio_status_t *st)
+{
+    memset(st, 0, sizeof(*st));
+    st->rssi_dbm = -100;    // placeholder until RF chip driver is in place
     if (g_sct.booted) {
         uint8_t r = 0;
         sct3258_read_rssi(&g_sct, &r);
-        last_rssi = r;
+        // Map 0-255 SCT3258 RSSI to dBm (approximate: -120 dBm at 0, -50 dBm at 255)
+        st->rssi_dbm = (int16_t)(-120 + (int32_t)r * 70 / 255);
     }
-    // Map 0-255 SCT3258 RSSI to the platform's 0-65535 scale (linear approximation)
-    return (uint16_t)last_rssi << 8;
+    st->tone_ok = true;     // subtone decode TBD
 }
 
-static void djmd5_radio_poll(void)
+static void djmd5_radio_audio(bool on)
 {
-    if (g_sct.booted)
-        sct3258_poll(&g_sct);
+    gd32_pin_write(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF, on);
 }
 
-const radio_ops_t djmd5_radio = {
+const hal_radio_t djmd5_radio = {
     .init      = djmd5_radio_init,
-    .set_rx    = djmd5_radio_set_rx,
-    .set_tx    = djmd5_radio_set_tx,
-    .key_up    = djmd5_radio_key_up,
-    .key_down  = djmd5_radio_key_down,
     .set_mode  = djmd5_radio_set_mode,
-    .rx_sleep  = djmd5_radio_rx_sleep,
-    .rssi      = djmd5_radio_rssi,
-    .poll      = djmd5_radio_poll,
+    .rx        = djmd5_radio_rx,
+    .tx        = djmd5_radio_tx,
+    .tx_off    = djmd5_radio_tx_off,
+    .status    = djmd5_radio_status,
+    .audio     = djmd5_radio_audio,
 };

@@ -39,6 +39,7 @@
 #define GPIO_CNF_PULL       0x2u
 
 // --- RCC (clocks, same layout as GD32F10x / STM32F1) -----------------
+#define GD32_FWDGT      0x40003000u     // Free Watchdog Timer (APB1)
 #define GD32_RCC        0x40021000u
 #define RCC_CR          0x00u
 #define RCC_CFGR        0x04u
@@ -132,6 +133,7 @@ static inline void gd32_irq_restore(uint32_t s)
 // --- Clock init -------------------------------------------------------
 // Called from main() before FreeRTOS starts: configure PLL for GD32_CORE_HZ.
 void gd32_clock_init(void);
+void gd32_time_init(void);      // start DWT cycle counter for hal_millis/hal_micros
 
 // --- Delay ------------------------------------------------------------
 void gd32_delay_us(uint32_t us);

@@ -13,7 +13,20 @@
 #include "config.h"
 #include "modem/sct3258/sct3258.h"
 #include "FreeRTOS.h"
+#include "task.h"
 #include "semphr.h"
+
+// ---------------------------------------------------------------------------
+// FreeRTOS application-allocated heap (configAPPLICATION_ALLOCATED_HEAP=1)
+// Placed in .noinit so heap_4's block list survives a software reset unharmed.
+// ---------------------------------------------------------------------------
+uint8_t ucHeap[configTOTAL_HEAP_SIZE]
+    __attribute__((section(".noinit"), aligned(8)));
+
+// ---------------------------------------------------------------------------
+// FreeRTOS application hooks
+// ---------------------------------------------------------------------------
+void vApplicationTickHook(void) {}  // nothing to do on each tick
 
 // ---------------------------------------------------------------------------
 // Band plan — DJ-MD5 is a VHF/UHF DMR handheld (136-174 / 400-480 MHz)
@@ -32,28 +45,16 @@ static const band_t bands[] = {
 static const char *const power_names[] = { "L", "M", "H" };
 
 // ---------------------------------------------------------------------------
-// Key map — DJ-MD5 has a full numeric keypad + PTT + 2 side keys.
-// Exact key matrix TBD from hardware analysis.
+// Key map — DJ-MD5 key set confirmed from hardware: PTT, UP, DOWN, GREEN,
+// RED, SK1 (top side key), SK2 (lower side key).
+// A numeric keypad is not confirmed; expand this table when hardware analysis
+// identifies additional keys (see docs/spec/hardware-djmd5.md).
 // ---------------------------------------------------------------------------
 static const keymap_entry_t keymap[] = {
     { KEY_GREEN,  ACT_SELECT,   ACT_SELECT,   false, false, 0 },
     { KEY_RED,    ACT_BACK,     ACT_BACK,     false, false, 0 },
     { KEY_UP,     ACT_NAV_UP,   ACT_NAV_UP,   false, true,  0 },
     { KEY_DOWN,   ACT_NAV_DOWN, ACT_NAV_DOWN, false, true,  0 },
-    { KEY_LEFT,   ACT_NAV_LEFT, ACT_USER_1,   false, true,  0 },
-    { KEY_RIGHT,  ACT_NAV_RIGHT,ACT_USER_4,   false, true,  0 },
-    { KEY_STAR,   ACT_QUICK,    ACT_QUICK,    false, false, '*' },
-    { KEY_HASH,   ACT_CONTEXT,  ACT_CONTEXT,  false, false, '#' },
-    { KEY_0,      ACT_DIGIT_0,  ACT_DIGIT_0,  false, false, 0 },
-    { KEY_1,      ACT_DIGIT_1,  ACT_DIGIT_1,  false, false, 0 },
-    { KEY_2,      ACT_DIGIT_2,  ACT_DIGIT_2,  false, false, 0 },
-    { KEY_3,      ACT_DIGIT_3,  ACT_DIGIT_3,  false, false, 0 },
-    { KEY_4,      ACT_DIGIT_4,  ACT_DIGIT_4,  false, false, 0 },
-    { KEY_5,      ACT_DIGIT_5,  ACT_DIGIT_5,  false, false, 0 },
-    { KEY_6,      ACT_DIGIT_6,  ACT_DIGIT_6,  false, false, 0 },
-    { KEY_7,      ACT_DIGIT_7,  ACT_DIGIT_7,  false, false, 0 },
-    { KEY_8,      ACT_DIGIT_8,  ACT_DIGIT_8,  false, false, 0 },
-    { KEY_9,      ACT_DIGIT_9,  ACT_DIGIT_9,  false, false, 0 },
     { KEY_SK1,    ACT_MONITOR,  ACT_MONITOR,  true,  false, 0 },
     { KEY_SK2,    ACT_AB,       ACT_USER_2,   false, false, 0 },
     { KEY_PTT,    ACT_PTT,      ACT_PTT,      true,  false, 0 },
@@ -84,6 +85,31 @@ const board_t board = {
     .side_key_count  = sizeof(side_keys),
     .radio           = &djmd5_radio,
 };
+
+// ---------------------------------------------------------------------------
+// RF-safe: deassert the PA and mute the speaker before anything can hang.
+// Called from main() before any other init and from the fault handler.
+// Must work with no peripheral clocks set up yet (GPIO writes are idempotent).
+// ---------------------------------------------------------------------------
+void board_rf_safe(void)
+{
+    // PA deassert — deassert VHF and UHF PA enables (active HIGH) and speaker amp
+    gd32_pin_output(GD32_GPIO_C, PIN_VHF_PA     & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_VHF_PA     & 0xF, false);
+    gd32_pin_output(GD32_GPIO_C, PIN_UHF_PA     & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_UHF_PA     & 0xF, false);
+    gd32_pin_output(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF, false);
+}
+
+void board_early_init(void)
+{
+    djmd5_power_init();
+}
+
+// Called from the startup task after the RTOS scheduler is running and storage
+// is available. Finish any subsystem init that requires tasks or heap.
+void board_init(void)
+{
+    // TODO: storage init, GPS, bcast FM, SCT3258 power-on
+}
 
 // ---------------------------------------------------------------------------
 // Power and LED helpers

@@ -124,8 +124,8 @@ static void hpi_write_word(const sct3258_t *s, uint16_t w)
     sct3258_hpi_write_byte(s, (uint8_t)(w & 0xFF));
 }
 
-// Read a 16-bit word MSB-first
-static uint16_t hpi_read_word(const sct3258_t *s)
+// Read a 16-bit word MSB-first (not yet called; kept for the upcoming rx path)
+static uint16_t __attribute__((unused)) hpi_read_word(const sct3258_t *s)
 {
     uint8_t hi = sct3258_hpi_read_byte(s);
     uint8_t lo = sct3258_hpi_read_byte(s);
@@ -307,16 +307,36 @@ bool sct3258_boot(sct3258_t *s, const uint8_t fw[SCT_BOOT_BYTES], uint32_t timeo
     return true;
 }
 
-bool sct3258_set_work_mode(sct3258_t *s, uint8_t mode, uint8_t slot, uint8_t cc)
+bool sct3258_set_work_mode(sct3258_t *s, uint8_t direction, uint8_t loop_byte, uint8_t debug_byte)
 {
-    // WORK_MODE field data: [mode | (slot<<4) | cc]  (CT3258 §1 field 0x18)
-    // exact format TBD from full field table — using reasonable layout from context
-    uint8_t data[3] = { mode, slot, cc };
+    // WORK_MODE (0x18) carries THREE bytes (CT3258 Packet Interface Table 1-21/1-22):
+    //   [0] Work Mode byte:  bits[3:0] = direction (0=Idle, 1=RX, 2=TX, 3=Full Duplex)
+    //                        bit[6]    = SCT3700 calibration loop enable
+    //                        bit[7]    = two-point modulation disable
+    //   [1] Loop byte:       upper nibble = Modem Loop Mode, lower nibble = Audio Loop
+    //   [2] Debug Mode byte: 0=normal operation, non-zero enables test patterns (Table 1-23)
+    uint8_t data[3] = { direction, loop_byte, debug_byte };
     pkt_t p;
     pkt_init(&p, SCT_PTYPE_CTRL);
     pkt_add_field(&p, SCT_FLD_WORK_MODE, data, sizeof(data));
     pkt_send(s, &p);
-    s->work_mode = mode;
+    s->work_mode = direction;
+    return true;
+}
+
+bool sct3258_set_process_mode(sct3258_t *s, uint8_t proc_mode)
+{
+    // PROCESS_MODE (0x1A) selects the protocol layer (CT3258 Packet Interface Table 1-25).
+    // Must be sent after WORK_MODE during channel initialization.
+    //   SCT_PMODE_LAYER2 (2)   — DMR / DPMR Layer 2  (default for DMR)
+    //   SCT_PMODE_LAYER3 (3)   — Layer 3 Easy Mode
+    //   SCT_PMODE_ANALOG (128) — Analog FM
+    //   SCT_PMODE_AUTO   (131) — Auto detect analog or DPMR/DMR
+    uint8_t data = proc_mode;
+    pkt_t p;
+    pkt_init(&p, SCT_PTYPE_CTRL);
+    pkt_add_field(&p, SCT_FLD_PROCESS_MODE, &data, 1);
+    pkt_send(s, &p);
     return true;
 }
 
@@ -332,7 +352,19 @@ bool sct3258_set_vocoder(sct3258_t *s, uint8_t vsel)
 
 bool sct3258_call_start(sct3258_t *s, bool tx)
 {
-    uint8_t data = tx ? 0x01u : 0x00u;     // 0=RX, 1=TX (field detail from §2 app guides)
+    // CALL_START (0x20) data byte (CT3258 Packet Interface Table 1-26):
+    //   bits[7:5]  M  — Communication Mode: 000=Voice, 001=Data
+    //   bits[4:3]  V  — Version: 00=DPMR standard
+    //   bits[2:1]  F  — Format: 00=Group, 01=Peer-to-peer, 10=All-call
+    //   bit[0]     EP — Emergency: 0=Normal, 1=Emergency
+    //
+    // Normal voice peer-to-peer call (non-emergency):
+    //   M=000 V=00 F=01 EP=0  →  0b 000 00 01 0  =  0x02
+    // RX does not change the format byte; both TX and RX use the same CALL_START value
+    // so the far-end knows the call type.  The direction (RX/TX) was already set via
+    // sct3258_set_work_mode().
+    (void)tx;   // direction set by WORK_MODE, not CALL_START
+    uint8_t data = 0x02u;   // Voice / DPMR std / Peer-to-peer / Normal
     pkt_t p;
     pkt_init(&p, SCT_PTYPE_DMR);
     pkt_add_field(&p, SCT_FLD_CALL_START, &data, 1);

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# GD32F30x platform registry entry (tools/boards.py).
+# The build itself reads platform.mk, never this file.
+
+id = "gd32f30x"
+isa = "arm"
+# Default SoC; a board's [hardware] cpu overrides for per-board display
+cpu = "GD32F303"
+# No flash stub defined yet; bring-up boards use DFU
+stubs = []
+# No board_stub tool for this platform yet
+codec_symbols = []
+# GD32F303 internal flash starts at the same address as STM32F103
+flash_base = 0x08000000
+# Default sector geometry: GD32F303RET6 (512 KB), 2 KB sectors
+default_sectors = "gd32f303_2k"
+
+# Flash page geometry for GD32F303RE (512 KB, 256 uniform 2 KB pages at 0x08000000).
+# The factory bootloader occupies the first pages; the application starts at APP_BASE
+# (boards/djmd5/board.mk, 0x08010000 = page 8).  Pages are numbered 0-255.
+# Only the pages from APP_BASE onward are listed; the tools filter by address anyway.
+[sectors]
+gd32f303_2k = [
+    [8,    0x08010000, 0x800],
+    [9,    0x08010800, 0x800],
+    [10,   0x08011000, 0x800],
+    [11,   0x08011800, 0x800],
+    [12,   0x08012000, 0x800],
+    [13,   0x08012800, 0x800],
+    [14,   0x08013000, 0x800],
+    [15,   0x08013800, 0x800],
+    [16,   0x08014000, 0x800],
+    [17,   0x08014800, 0x800],
+    [18,   0x08015000, 0x800],
+    [19,   0x08015800, 0x800],
+    [20,   0x08016000, 0x800],
+    [21,   0x08016800, 0x800],
+    [22,   0x08017000, 0x800],
+    [23,   0x08017800, 0x800],
+    [24,   0x08018000, 0x800],
+    [25,   0x08018800, 0x800],
+    [26,   0x08019000, 0x800],
+    [27,   0x08019800, 0x800],
+    [28,   0x0801a000, 0x800],
+    [29,   0x0801a800, 0x800],
+    [30,   0x0801b000, 0x800],
+    [31,   0x0801b800, 0x800],
+    # pages 32..255 (0x08020000..0x0807f800) follow the same 0x800-byte stride;
+    # the tools only need the first entry and the last to compute flash_end
+    [255,  0x0807f800, 0x800],
+]
+
+# The GD32F303 uses the same Arm GNU Toolchain as the STM32F4 platform; ci.sh
+# resolves toolchain by id = "arm" and uses the pinned version from that platform.
+[toolchain]
+id = "arm"
+name = "Arm"
+cc = "arm-none-eabi-gcc"
+build = "tools/install-arm-toolchain.sh"
+version = "13.3.rel1"
+sha256 = "95c011cee430e64dd6087c75c800f04b9c49832cc1000127a92a97f9c8d83af4"

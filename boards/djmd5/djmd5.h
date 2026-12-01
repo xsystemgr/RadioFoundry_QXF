@@ -6,10 +6,23 @@
 
 #include "board.h"
 
+// Physical key identifiers for the DJ-MD5 keypad.
+// Extend with additional side keys as pin mapping is confirmed from hardware analysis.
+enum {
+    KEY_PTT,
+    KEY_UP,
+    KEY_DOWN,
+    KEY_GREEN,  // green/call button
+    KEY_RED,    // red/end/power button
+    KEY_SK1,    // left side key (top)
+    KEY_SK2,    // left side key (bottom)
+    KEY_COUNT
+};
+
 // Subsystem descriptors declared in the per-module .c files
-extern const display_ops_t  djmd5_display;
-extern const input_ops_t    djmd5_input;
-extern const radio_ops_t    djmd5_radio;
+extern const hal_display_t  djmd5_display;
+extern const hal_input_t    djmd5_input;
+extern const hal_radio_t    djmd5_radio;
 
 // Called from board_init() (sysboot sequence)
 void djmd5_power_init(void);

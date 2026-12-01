@@ -1,8 +1,70 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// GD32F30x: SysTick-based delay (spin). Used only before FreeRTOS starts and in the SCT3258 boot sequence.
-// FreeRTOS vTaskDelay / HAL_Delay replace these in normal task context.
+// GD32F30x: DWT cycle counter millisecond clock + SysTick spin delay.
+// hal_millis/hal_micros/hal_delay_ms/hal_delay_us — the same interface as the STM32F4 platform.
+// gd32_delay_us/gd32_delay_ms — SysTick spin, works before DWT is enabled (early boot / SCT3258 boot).
 #include "platform.h"
+#include "hal_time.h"
+#include "FreeRTOS.h"
+#include "task.h"
+
+// ---------------------------------------------------------------------------
+// DWT-based millisecond clock (gd32_time_init must be called from main)
+// ---------------------------------------------------------------------------
+static uint64_t cycles_base;
+static uint32_t last_cyc;
+
+void gd32_time_init(void)
+{
+    // Enable DWT and cycle counter (Cortex-M4 standard)
+    volatile uint32_t *demcr = (volatile uint32_t *)0xE000EDFCu;
+    volatile uint32_t *cyccnt = (volatile uint32_t *)0xE0001004u;
+    volatile uint32_t *ctrl   = (volatile uint32_t *)0xE0001000u;
+    *demcr |= (1u << 24);   // TRCENA
+    *cyccnt = 0;
+    *ctrl  |= 1u;            // CYCCNTENA
+    last_cyc = 0;
+    cycles_base = 0;
+}
+
+static uint64_t cycles_now(void)
+{
+    uint32_t primask;
+    __asm volatile("mrs %0, primask" : "=r"(primask));
+    __asm volatile("cpsid i");
+    volatile uint32_t *cyccnt = (volatile uint32_t *)0xE0001004u;
+    uint32_t now = *cyccnt;
+    cycles_base += (uint32_t)(now - last_cyc);
+    last_cyc = now;
+    uint64_t c = cycles_base;
+    __asm volatile("msr primask, %0" : : "r"(primask));
+    return c;
+}
+
+uint32_t hal_millis(void)
+{
+    return (uint32_t)(cycles_now() / (SystemCoreClock / 1000u));
+}
+
+uint32_t hal_micros(void)
+{
+    return (uint32_t)(cycles_now() / (SystemCoreClock / 1000000u));
+}
+
+void hal_delay_us(uint32_t us)
+{
+    uint64_t end = cycles_now() + (uint64_t)us * (SystemCoreClock / 1000000u);
+    while (cycles_now() < end) {}
+}
+
+void hal_delay_ms(uint32_t ms)
+{
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        vTaskDelay(pdMS_TO_TICKS(ms));
+    } else {
+        hal_delay_us(ms * 1000u);
+    }
+}
 
 // SysTick registers (Cortex-M4 standard)
 #define SYST_CSR    (*(volatile uint32_t *)0xE000E010u)

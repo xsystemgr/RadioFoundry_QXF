@@ -60,18 +60,24 @@
 #define PIN_LCD_DC      0x31    // PD1
 #define PIN_LCD_RST     0x32    // PD2
 
-// --- Keypad ----------------------------------------------------------------
-#define PIN_KEY_COL0    0x34    // PD4
-#define PIN_KEY_COL1    0x35
-#define PIN_KEY_COL2    0x36
-#define PIN_KEY_ROW0    0x38    // PD8
-#define PIN_KEY_ROW1    0x39
-#define PIN_KEY_ROW2    0x3A
-#define PIN_KEY_ROW3    0x3B
+// --- Keypad (placeholder assignments — verify from PCB) --------------------
+// UP/DOWN/GREEN/RED are assumed direct-to-GPIO; exact pins TBD from hardware.
+#define PIN_KEY_UP      0x34    // PD4  — UP key, LOW = pressed
+#define PIN_KEY_DOWN    0x35    // PD5  — DOWN key, LOW = pressed
+#define PIN_KEY_GREEN   0x36    // PD6  — GREEN/call key, LOW = pressed
+#define PIN_KEY_RED     0x37    // PD7  — RED/end key, LOW = pressed
+// Keypad matrix rows/cols (if the radio uses a matrix — verify from hardware)
+#define PIN_KEY_COL0    0x38    // PD8
+#define PIN_KEY_COL1    0x39
+#define PIN_KEY_COL2    0x3A
+#define PIN_KEY_ROW0    0x3B    // PD11
+#define PIN_KEY_ROW1    0x3C
+#define PIN_KEY_ROW2    0x3D
+#define PIN_KEY_ROW3    0x3E
 
 // --- Power management ------------------------------------------------------
-#define PIN_POWER_LATCH 0x3E    // PD14 — keep the radio on (active HIGH)
-#define PIN_POWER_KEY   0x3F    // PD15 — power key sense, LOW = pressed
+#define PIN_POWER_LATCH 0x3F    // PD15 — keep the radio on (active HIGH, placeholder)
+#define PIN_POWER_KEY   0x2F    // PC15 — power key sense, LOW = pressed (placeholder)
 
 // --- UART to optional GPS module -------------------------------------------
 // The DJ-MD5 optional GPS is UART2 (USART3 in GD32F30x peripheral numbering)

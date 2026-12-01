@@ -64,12 +64,49 @@
 #define SCT_FLD_SPI_OP          0x6Du   // SPI operation (flash access)
 
 // ---------------------------------------------------------------------------
-// WORK_MODE values (SCT_FLD_WORK_MODE data byte, CT3258 §1 field 0x18)
+// WORK_MODE (0x18) — Table 1-21/1-22 in the CT3258 Packet Interface document.
+// The field carries THREE bytes: [work_mode_byte, loop_byte, debug_byte].
+//
+// Byte 0 — Work Mode byte (Table 1-22):
+//   bits[3:0]  Work Mode:  0=Idle, 1=RX, 2=TX, 3=Full Duplex
+//   bit[6]     SCT3700 calibration loop enable (0=normal)
+//   bit[7]     Two-point modulation disable (0=enable, 1=disable)
+#define SCT_WMODE_IDLE          0x00u   // Idle
+#define SCT_WMODE_RX            0x01u   // RX
+#define SCT_WMODE_TX            0x02u   // TX
+#define SCT_WMODE_FULL_DUPLEX   0x03u   // Full duplex
+// Convenience: RX with two-point modulation enabled (bit7=0, bit6=0, mode=1)
+#define SCT_WMODE_DMR_RX        (SCT_WMODE_RX)
+// Convenience: TX with two-point modulation enabled
+#define SCT_WMODE_DMR_TX        (SCT_WMODE_TX)
+// Legacy names kept for callers (map to the new defines):
+#define SCT_WMODE_ANALOG        SCT_WMODE_IDLE   // analog uses idle work mode + process mode 128
+#define SCT_WMODE_DMR_MS        SCT_WMODE_RX     // DMR MS starts in RX
+
+// Byte 1 — Loop byte (Table 1-21), upper nibble = Modem Loop, lower = Audio Loop.
+//   Normal operation: 0x00 (no loopback).
+#define SCT_LOOP_NONE           0x00u
+// Byte 2 — Debug Mode byte (Table 1-23). Normal: 0x00.
+#define SCT_DBG_NONE            0x00u
+#define SCT_DBG_1KHZ_SINE       0x01u   // mod port outputs 1 kHz sine
+#define SCT_DBG_4FSK_FS1        0x02u   // mod port outputs 4FSK FS1 pattern
+#define SCT_DBG_BER             0x05u   // BER test mode
+#define SCT_DBG_1031HZ_TONE     0x09u   // TX sends 1031 Hz tone instead of mic
+#define SCT_DBG_TX_SILENCE      0x0Au   // TX sends silence instead of mic
+#define SCT_DBG_DMR_BER_511     0x0Bu   // DMR BER test (STD ID 511)
+
 // ---------------------------------------------------------------------------
-#define SCT_WMODE_ANALOG        0x00u   // FM analog
-#define SCT_WMODE_DMR_MS        0x01u   // DMR mobile station (subscriber) mode
-#define SCT_WMODE_DMR_BS        0x02u   // DMR base-station mode
-#define SCT_WMODE_DPMR          0x03u   // DPMR mode
+// PROCESS_MODE (0x1A) — Table 1-25.
+// Must be sent after WORK_MODE for DMR/DPMR operation.
+//   2 = Layer 2 mode (DPMR / DMR Layer 2, default)
+//   3 = Layer 3 Easy Mode
+// 128 = Analog mode
+// 131 = Automatic detection (analog or DPMR/DMR Layer 3)
+#define SCT_FLD_PROCESS_MODE    0x1Au
+#define SCT_PMODE_LAYER2        0x02u   // DPMR / DMR Layer 2 (default)
+#define SCT_PMODE_LAYER3        0x03u   // Layer 3 Easy Mode
+#define SCT_PMODE_ANALOG        0x80u   // Analog mode (128)
+#define SCT_PMODE_AUTO          0x83u   // Auto detect analog or DPMR/DMR (131)
 
 // ---------------------------------------------------------------------------
 // VOCODER_SEL values
@@ -141,9 +178,19 @@ void sct3258_init(sct3258_t *s, const sct3258_pins_t *pins);
 // Caller supplies a timeout in milliseconds; returns false on timeout or banner error.
 bool sct3258_boot(sct3258_t *s, const uint8_t fw[SCT_BOOT_BYTES], uint32_t timeout_ms);
 
-// Send a WORK_MODE init packet and wait for ACK (CARRIER_READY).
-// mode: SCT_WMODE_*, slot: 1 or 2, cc: color code 0-15.
-bool sct3258_set_work_mode(sct3258_t *s, uint8_t mode, uint8_t slot, uint8_t cc);
+// Send a WORK_MODE packet (CT3258 field 0x18, three bytes).
+//   direction : SCT_WMODE_IDLE / SCT_WMODE_RX / SCT_WMODE_TX / SCT_WMODE_FULL_DUPLEX
+//   loop_byte : SCT_LOOP_NONE (0x00) in normal use; set upper/lower nibbles for loopback tests
+//   debug_byte: SCT_DBG_NONE (0x00) in normal use
+bool sct3258_set_work_mode(sct3258_t *s, uint8_t direction, uint8_t loop_byte, uint8_t debug_byte);
+
+// Send a PROCESS_MODE packet (CT3258 field 0x1A).
+// Call after WORK_MODE during init.  Use SCT_PMODE_* values.
+//   SCT_PMODE_LAYER2  (2)   — DMR / DPMR Layer 2  (default for DMR operation)
+//   SCT_PMODE_LAYER3  (3)   — Layer 3 Easy Mode
+//   SCT_PMODE_ANALOG  (128) — Analog FM
+//   SCT_PMODE_AUTO    (131) — Auto detect
+bool sct3258_set_process_mode(sct3258_t *s, uint8_t proc_mode);
 
 // Send a VOCODER_SEL packet.
 bool sct3258_set_vocoder(sct3258_t *s, uint8_t vsel);

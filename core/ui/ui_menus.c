@@ -3151,7 +3151,9 @@ static const ui_scr_def_t dmr_id_screen = {
 // through the header make generates (tools/gen_about.py)
 
 static const char *const about_authors[] = RFOUNDRY_ABOUT_AUTHORS;
+#if RFOUNDRY_ABOUT_THIRD_PARTY_COUNT > 0
 static const char *const about_third[][2] = RFOUNDRY_ABOUT_THIRD_PARTY;
+#endif
 static uint16_t about_first;	// first line shown
 static uint16_t about_max;	// the largest first line (from the last draw)
 
@@ -3176,12 +3178,14 @@ static const char *about_text(void)
 		sb_chr(&b, RFOUNDRY_ABOUT_AUTHOR_COUNT > 1 ? '\n' : ' ');
 		sb_str(&b, about_authors[i]);
 	}
+#if RFOUNDRY_ABOUT_THIRD_PARTY_COUNT > 0
 	for (unsigned i = 0; i < RFOUNDRY_ABOUT_THIRD_PARTY_COUNT; i++) {
 		sb_chr(&b, '\n');
 		sb_str(&b, about_third[i][0]);
 		sb_str(&b, ": ");
 		sb_str(&b, about_third[i][1]);
 	}
+#endif
 	sb_str(&b, "\nSpleen font: BSD-2-Clause");	// core/ui/fonts.c
 #if CONFIG_FONT_AA
 	sb_str(&b, "\nJetBrains Mono font: OFL-1.1");

@@ -18,24 +18,41 @@ bringup  = "docs/testing/djmd5-bringup.md"
 bands   = "136-174 / 400-480 MHz"
 power   = "5 W (verify from service data)"
 display = "TBD"
+gallery = "128x160i5x3"   # placeholder; update when display controller is confirmed
+clock = { rtc = "unknown", note = "GD32F303 RTC; crystal present on board, backup supply unverified" }
 
 [status]
-level   = "bringup"
+level   = "bring-up"
 summary = "Port in progress. SCT3258 HPI driver complete. RF front-end chip not yet identified. No stable build."
-release = "unreleased"
+release = "testing"
 
 [flash]
-family = "dfu"      # placeholder; Alinco may use a proprietary programmer
+family = "usb-dfu"  # placeholder; verify Alinco's actual flashing protocol
 keep_codec = false  # SCT3258 firmware stays in the SCT3258's own flash (not host flash)
 stock_versions = []
+backup = { stock = "full", rfoundry = "full", spi_size = 0 }
+
+[flash.bootloader]
+keys  = "PTT (hold while powering on) — unverified; check service manual"
+hold  = ["ptt"]
+steps = [
+    "Power off the radio.",
+    "Hold PTT and connect USB.",
+    "The radio should enumerate as a DFU device (verify with lsusb).",
+]
 
 # The SCT3258 bootloader blob (1024 words, 2048 bytes) is sourced from the Wuxi Sicomm
 # production firmware on the original chip.  It is NOT stored in this repository.
 # See docs/dev/djmd5-bringup.md for the extraction and linking procedure.
+# The SCT3258 DMR chip carries its own AMBE+2 vocoder in its on-chip flash.  There is no
+# codec blob linked into the GD32F303 host image.  The host MCU downloads the SCT3258
+# bootloader via HPI at power-on (boards/djmd5/sct_boot.h, not committed — see AGENTS.md §2).
+# codec_extract does not apply here; this entry exists only to satisfy the registry schema.
+# The placeholder stock hash below is a sentinel (all-zeros) indicating no stock codec file
+# is associated with this board.  rfoundry will not prompt for one.
 [codec]
-tool = "sct3258_codec"
-profile = "djmd5"
-sources = []
+tool   = "codec_extract"
+stock  = ["0000000000000000000000000000000000000000000000000000000000000000"]
 
 [frame]
 shape  = "handheld-tall"

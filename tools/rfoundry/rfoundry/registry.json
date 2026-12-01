@@ -135,6 +135,195 @@
     6
    ]
   },
+  "djmd5": {
+   "id": "djmd5",
+   "name": "Alinco DJ-MD5",
+   "model": "DJ-MD5",
+   "part_of": null,
+   "platform": "gd32f30x",
+   "platform_stubs": [],
+   "family": "usb-dfu",
+   "link": "usb",
+   "release": "testing",
+   "debuglink_names": [
+    "Alinco DJ-MD5",
+    "djmd5"
+   ],
+   "rom_base": 134217728,
+   "app_base": 134283264,
+   "flash_end": 134742016,
+   "app_region": [
+    134283264,
+    134742016
+   ],
+   "sectors": [
+    [
+     8,
+     134283264,
+     2048
+    ],
+    [
+     9,
+     134285312,
+     2048
+    ],
+    [
+     10,
+     134287360,
+     2048
+    ],
+    [
+     11,
+     134289408,
+     2048
+    ],
+    [
+     12,
+     134291456,
+     2048
+    ],
+    [
+     13,
+     134293504,
+     2048
+    ],
+    [
+     14,
+     134295552,
+     2048
+    ],
+    [
+     15,
+     134297600,
+     2048
+    ],
+    [
+     16,
+     134299648,
+     2048
+    ],
+    [
+     17,
+     134301696,
+     2048
+    ],
+    [
+     18,
+     134303744,
+     2048
+    ],
+    [
+     19,
+     134305792,
+     2048
+    ],
+    [
+     20,
+     134307840,
+     2048
+    ],
+    [
+     21,
+     134309888,
+     2048
+    ],
+    [
+     22,
+     134311936,
+     2048
+    ],
+    [
+     23,
+     134313984,
+     2048
+    ],
+    [
+     24,
+     134316032,
+     2048
+    ],
+    [
+     25,
+     134318080,
+     2048
+    ],
+    [
+     26,
+     134320128,
+     2048
+    ],
+    [
+     27,
+     134322176,
+     2048
+    ],
+    [
+     28,
+     134324224,
+     2048
+    ],
+    [
+     29,
+     134326272,
+     2048
+    ],
+    [
+     30,
+     134328320,
+     2048
+    ],
+    [
+     31,
+     134330368,
+     2048
+    ],
+    [
+     255,
+     134739968,
+     2048
+    ]
+   ],
+   "protected": [
+    [
+     134217728,
+     134283264
+    ]
+   ],
+   "protect": [],
+   "keep_codec_supported": false,
+   "first_stage": null,
+   "codec_tool": "codec_extract",
+   "codec_stock": [
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "codec": {
+    "id": null,
+    "windows": null,
+    "installed": [],
+    "sources": null
+   },
+   "codec_code": null,
+   "codec_slot": null,
+   "codec_run": null,
+   "codec_tables": null,
+   "loader_id": null,
+   "loader_keys": "PTT (hold while powering on) — unverified; check service manual",
+   "loader_sign": "",
+   "bootloader_steps": [
+    "Power off the radio.",
+    "Hold PTT and connect USB.",
+    "The radio should enumerate as a DFU device (verify with lsusb)."
+   ],
+   "stock_download": null,
+   "key_sha256": null,
+   "key_prefix": null,
+   "dfu_ids": null,
+   "dfu_string1": null,
+   "dfu_product": null,
+   "stub": null,
+   "build_options": [],
+   "cps_radio_types": []
+  },
   "dm1701": {
    "id": "dm1701",
    "name": "Baofeng DM-1701",

@@ -20,7 +20,7 @@ ifeq ($(MCU),gd32f303)
 MCU_DEFS += -DGD32F303xx
 # GD32F30x startup file: same vector table layout as STM32F103 (identical Cortex-M4 start-up sequence).
 # We supply our own since there is no cmsis-device-gd32f30x in third_party.
-MCU_STARTUP := platform/gd32f30x/startup_gd32f303.s
+MCU_STARTUP := platform/gd32f30x/startup_gd32f303.S
 else
 $(error boards/$(BOARD)/board.mk: MCU must name a supported part (gd32f303), not "$(MCU)")
 endif
@@ -36,6 +36,6 @@ LDSCRIPT ?= boards/$(BOARD)/memory.ld
 PLATFORM_DIRS := platform/gd32f30x
 PLATFORM_INC  := -I$(CMSIS_CORE)/Include -I$(RTOS)/include -I$(RTOS)/portable/GCC/ARM_CM4F
 
-PLATFORM_3P_SRC := $(MCU_STARTUP) \
+PLATFORM_3P_SRC := \
 	$(RTOS)/tasks.c $(RTOS)/queue.c $(RTOS)/list.c $(RTOS)/timers.c $(RTOS)/event_groups.c \
 	$(RTOS)/portable/GCC/ARM_CM4F/port.c $(RTOS)/portable/MemMang/heap_4.c
