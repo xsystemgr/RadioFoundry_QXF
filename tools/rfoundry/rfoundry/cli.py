@@ -16,6 +16,7 @@ from . import __version__, boards, bootkey, codecsave, debuglink, manifest as mf
 from . import dfu as dfumod
 from . import gd32dfu
 from . import release as relmod
+from . import anytonecdc
 from . import serialflash
 
 EPILOG = """\
@@ -551,6 +552,8 @@ def cmd_flash(args):
         return cmd_flash_serial(args, board, man, image, merged)
     if board.family == "serial-iap":
         raise UsageError("%s is installed with the web flasher or stub/stubtool.py, not with rfoundry" % board.name)
+    if board.family == "usb-cdc-anytone":
+        return cmd_flash_cdc(args, board, man, image)
     if args.route != serialflash.AUTO:
         raise UsageError("--route is for the radios flashed over a programming cable (DM-1801 Pro, DM-32UV)")
     stock = load_stock(args)
@@ -782,6 +785,83 @@ def cmd_flash_serial(args, board, man, app, slot):
     return verify_serial(dev, board, man, expect_codec)
 
 
+def cmd_flash_cdc(args, board, man, image):
+    """GD32-based radios using the Anytone USB-CDC update protocol (anytonecdc.py)."""
+    if args.simulate:
+        raise UsageError("--simulate is not supported for the Anytone CDC flash path")
+    if args.key or args.stock_installed:
+        raise UsageError("the %s needs no bootloader key and no --stock-installed" % board.name)
+    if args.route != serialflash.AUTO:
+        raise UsageError("--route is for the radios flashed over a programming cable")
+    if args.codec not in (planmod.KEEP, None):
+        raise UsageError("the %s carries its vocoder in the DMR chip's own flash; use --codec keep (the default)"
+                         % board.name)
+
+    # Find the port — either --port from the user, else scan for the CDC device by VID:PID
+    port = getattr(args, "port", None)
+    if not port:
+        say("scanning  for %s in update mode (VID %04X PID %04X)..." % (
+            board.name, board.cdc_ids[0], board.cdc_ids[1]))
+        port = _find_cdc_port(board)
+        if port is None:
+            say("")
+            for step in board.bootloader_steps:
+                say("  " + step)
+            say("")
+            raise UsageError(
+                "no %s found in update mode (VID %04X:%04X — %s). "
+                "Hold PTT, connect USB, then run rfoundry again." % (
+                    board.name, board.cdc_ids[0], board.cdc_ids[1], board.cdc_product))
+        say("found     %s on %s" % (board.name, port))
+    else:
+        say("port      %s (from --port)" % port)
+
+    say("")
+    say("plan:")
+    say("  %s, Anytone CDC protocol" % board.name)
+    say("  write application image (%d bytes) at 0x%08X" % (len(image), board.app_base))
+    say("  bootloader (0x08000000..0x08003FFF) is never touched")
+    say("  vocoder is in the SCT3258 DMR chip's own flash; this flash path never touches it")
+    say("")
+
+    if args.dry_run:
+        say("dry run: nothing was erased or written")
+        return 0
+
+    if not args.yes and not ask_yes("Write %s now?" % board.name, default=True):
+        say("nothing done")
+        return 1
+
+    started = flash_started(args, board, man)
+    try:
+        anytonecdc.flash_port(port, image, app_base=board.app_base, log=say,
+                              progress=_progress("blocks"))
+    except anytonecdc.CDCError as e:
+        flash_finished(started, e)
+        raise UsageError(str(e))
+    except BaseException as e:
+        flash_finished(started, e)
+        raise
+    flash_finished(started)
+    say("done     the radio will restart; power-cycle it if the screen stays dark")
+    return 0
+
+
+def _find_cdc_port(board):
+    """Scan serial ports for a CDC device matching board.cdc_ids; return the port name or None."""
+    try:
+        import serial.tools.list_ports
+    except ImportError:
+        return None
+    vid, pid = board.cdc_ids
+    for info in serial.tools.list_ports.comports():
+        if getattr(info, "vid", None) == vid and getattr(info, "pid", None) == pid:
+            model = anytonecdc.probe_port(info.device, log=lambda m: None)
+            if model is not None:
+                return info.device
+    return None
+
+
 def verify_serial(dev, board, man, expect_codec, wait_s=25, probe_fn=None, sleep=time.sleep):
     """After the restart: RadioFoundry's VERSION over the cable, compared with what was flashed."""
     say("checking the radio after the restart (up to %d s; --no-verify skips this)..." % wait_s)
@@ -894,27 +974,56 @@ def cmd_detect(args):
             devs += [(b, d) for d in dfu_module(b).find(usb, b)]
     if not devs:
         say("DFU      no bootloader (%s) found" % ", ".join("%04X:%04X" % i for i in ids))
-        return 0 if p else 1
-    for board, dev in devs:
-        try:
-            fp = dfu_module(board).fingerprint(usb, dev)
-        except (NotImplementedError, usb.core.USBError) as e:
-            say("DFU      %04X:%04X found — install WinUSB via Zadig to read its strings (%s)"
-                % (board.dfu_ids + (e,)))
-            say("         " + dfu_module(board).WINDOWS_DRIVER_STEPS.split("\n")[0])
-            continue
-        say("DFU      %04X:%04X string 1 %r, manufacturer %r, product %r, serial %r"
-            % (board.dfu_ids + (fp["string1"], fp["manufacturer"], fp["product"], fp["serial"])))
-        for i in fp["interfaces"]:
-            say("         layout %r" % i)
-        if "AnyRoad" in (fp["string1"] or ""):
-            say("         a TYT/Baofeng AnyRoad bootloader (DM-1701, MD-UV380, MD-9600 and others share it; the model "
-                "isn't reported, rfoundry goes by the image, the debug link probe or --board)")
-        elif fp["string1"] and "GD32" in fp["string1"]:
-            say("         GD32 DFU bootloader — rfoundry will flash it directly (no key needed)")
-        else:
-            say("         not the radio's own bootloader (ST's ROM loader?): rfoundry won't flash it")
-    return 0
+    else:
+        for board, dev in devs:
+            try:
+                fp = dfu_module(board).fingerprint(usb, dev)
+            except (NotImplementedError, usb.core.USBError) as e:
+                say("DFU      %04X:%04X found — install WinUSB via Zadig to read its strings (%s)"
+                    % (board.dfu_ids + (e,)))
+                say("         " + dfu_module(board).WINDOWS_DRIVER_STEPS.split("\n")[0])
+                continue
+            say("DFU      %04X:%04X string 1 %r, manufacturer %r, product %r, serial %r"
+                % (board.dfu_ids + (fp["string1"], fp["manufacturer"], fp["product"], fp["serial"])))
+            for i in fp["interfaces"]:
+                say("         layout %r" % i)
+            if "AnyRoad" in (fp["string1"] or ""):
+                say("         a TYT/Baofeng AnyRoad bootloader (DM-1701, MD-UV380, MD-9600 and others share it; the model "
+                    "isn't reported, rfoundry goes by the image, the debug link probe or --board)")
+            elif fp["string1"] and "GD32" in fp["string1"]:
+                say("         GD32 DFU bootloader — rfoundry will flash it directly (no key needed)")
+            else:
+                say("         not the radio's own bootloader (ST's ROM loader?): rfoundry won't flash it")
+
+    # Anytone CDC radios in update mode (GD32 Virtual ComPort)
+    cdc_cands = [boards.get(args.board)] if args.board else boards.by(family="usb-cdc-anytone")
+    cdc_found = False
+    try:
+        import serial.tools.list_ports
+        for b in cdc_cands:
+            if not b.cdc_ids:
+                continue
+            vid, pid = b.cdc_ids
+            for info in serial.tools.list_ports.comports():
+                if getattr(info, "vid", None) == vid and getattr(info, "pid", None) == pid:
+                    model = anytonecdc.probe_port(info.device, log=lambda m: None)
+                    if model is not None:
+                        model_str = model.rstrip(b"\x00").replace(b"\x00", b" ").decode("ascii", errors="replace")
+                        say("CDC      %04X:%04X on %s — %s in update mode (model ID: %r)" % (
+                            vid, pid, info.device, b.name, model_str))
+                        cdc_found = True
+                    else:
+                        say("CDC      %04X:%04X on %s — %s CDC port found but radio didn't answer handshake "
+                            "(is it in update mode?)" % (vid, pid, info.device, b.name))
+                        cdc_found = True
+        if not cdc_found:
+            cdc_ids_str = ", ".join("%04X:%04X" % tuple(b.cdc_ids) for b in cdc_cands if b.cdc_ids)
+            if cdc_ids_str:
+                say("CDC      no update-mode radio found (%s)" % cdc_ids_str)
+    except ImportError:
+        say("CDC      (pyserial not installed: not checked)")
+
+    return 0 if (p or devs or cdc_found) else 1
 
 
 def cmd_key(args):

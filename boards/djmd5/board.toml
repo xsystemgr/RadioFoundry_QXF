@@ -27,7 +27,7 @@ summary = "Port in progress. SCT3258 HPI driver complete. RF front-end chip not 
 release = "testing"
 
 [flash]
-family = "usb-dfu"
+family = "usb-cdc-anytone"
 keep_codec = true   # SCT3258 vocoder is in the modem chip's own flash; the host image never touches it
 stock_versions = []
 backup = { stock = "full", rfoundry = "full", spi_size = 0 }
@@ -38,15 +38,17 @@ hold  = ["ptt"]
 steps = [
     "Power off the radio.",
     "Hold PTT and connect USB.",
-    "The radio enumerates as GD32 DFU Bootloader (USB ID 28E9:018A).",
+    "The radio enumerates as 'GD32 Virtual ComPort in FS Mode' (USB ID 28E9:018A).",
+    "Windows: install the CDC serial driver (usbser.sys) via Device Manager if needed.",
+    "rfoundry will find the COM port and use the Anytone update protocol automatically.",
 ]
 
-# GigaDevice GD32 ROM DFU bootloader — no XOR key (see tools/rfoundry/rfoundry/gd32dfu.py)
-[flash.dfu]
+# USB CDC serial device in update mode — Anytone update protocol
+# (see tools/rfoundry/rfoundry/anytonecdc.py)
+[flash.cdc]
 vid     = 0x28E9
 pid     = 0x018A
-string1 = "GD32 DFU Bootloader(V3.0.1.5882)"
-product = "GD32 DFU Bootloader"
+product = "GD32 Virtual ComPort in FS Mode"
 
 # The SCT3258 DMR chip carries its own AMBE+2 vocoder in its own on-chip flash.
 # There is no codec blob in the GD32F303 host flash; the host image never touches it.

@@ -67,6 +67,8 @@ FAMILIES = {
     # combination, speaking its own file format (tools/serial_loader.py)
     "serial-iap": {"link": "serial-cable", "needs": (), "web": "c7000-stub", "update_mode": "iap"},	# a vendor IAP
     # loader on the cable, through the RAM stub
+    "usb-cdc-anytone": {"link": "usb", "needs": ("flash.cdc",), "web": None, "update_mode": None},	# USB CDC serial
+    # update mode (Anytone/Alinco protocol: PROGRAM/QX\x06 handshake, then 32-byte packets)
 }
 # [flash.stub] stock_console: the debug console a stock firmware answers on the cable, by protocol (the web flasher
 # loads the stub through it before RadioFoundry is installed: site/static/js/flasher/usmart.js)
@@ -191,6 +193,8 @@ BOARD_SCHEMA = {
                             "hold": _opt(STR_LIST)}),
         "dfu": _opt({"vid": _req(int), "pid": _req(int), "string1": _req(str), "product": _req(str),
                      "key_sha256": _opt(str), "key_prefix": _opt(str)}),
+        # usb-cdc-anytone: the CDC serial device the radio enumerates as in update mode
+        "cdc": _opt({"vid": _req(int), "pid": _req(int), "product": _req(str)}),
         # flash no tool may erase or write (PROTECT_MEMS): the factory calibration and other factory data that can't
         # be made again. start and end (exclusive) are offsets in the memory, on its erase boundaries; what says
         # what it is and where the spec says so (docs/dev/board-registry.md, "Protected regions")
@@ -1265,6 +1269,8 @@ def rfoundry_view(boards):
             "key_sha256": dfu.get("key_sha256") if dfu else None, "key_prefix": dfu.get("key_prefix") if dfu else None,
             "dfu_ids": [dfu["vid"], dfu["pid"]] if dfu else None,
             "dfu_string1": dfu["string1"] if dfu else None, "dfu_product": dfu["product"] if dfu else None,
+            "cdc_ids": [fl["cdc"]["vid"], fl["cdc"]["pid"]] if fl.get("cdc") else None,
+            "cdc_product": fl["cdc"]["product"] if fl.get("cdc") else None,
             "stub": b.stub(),
             "build_options": d.get("build_options", []),		# rfoundry asks with the same words as the site
             # the radio types another open firmware's CPS radio info reports for this radio (board.toml [cps])

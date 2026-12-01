@@ -115,6 +115,8 @@
    "dfu_ids": null,
    "dfu_string1": null,
    "dfu_product": null,
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "stubtool",
     "id": 3,
@@ -142,7 +144,7 @@
    "part_of": null,
    "platform": "gd32f30x",
    "platform_stubs": [],
-   "family": "usb-dfu",
+   "family": "usb-cdc-anytone",
    "link": "usb",
    "release": "testing",
    "debuglink_names": [
@@ -310,17 +312,21 @@
    "bootloader_steps": [
     "Power off the radio.",
     "Hold PTT and connect USB.",
-    "The radio enumerates as GD32 DFU Bootloader (USB ID 28E9:018A)."
+    "The radio enumerates as 'GD32 Virtual ComPort in FS Mode' (USB ID 28E9:018A).",
+    "Windows: install the CDC serial driver (usbser.sys) via Device Manager if needed.",
+    "rfoundry will find the COM port and use the Anytone update protocol automatically."
    ],
    "stock_download": null,
    "key_sha256": null,
    "key_prefix": null,
-   "dfu_ids": [
+   "dfu_ids": null,
+   "dfu_string1": null,
+   "dfu_product": null,
+   "cdc_ids": [
     10473,
     394
    ],
-   "dfu_string1": "GD32 DFU Bootloader(V3.0.1.5882)",
-   "dfu_product": "GD32 DFU Bootloader",
+   "cdc_product": "GD32 Virtual ComPort in FS Mode",
    "stub": null,
    "build_options": [],
    "cps_radio_types": []
@@ -475,6 +481,8 @@
    ],
    "dfu_string1": "AnyRoad Technology",
    "dfu_product": "Digital Radio in USB mode",
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "f4stub",
     "id": 1,
@@ -592,6 +600,8 @@
    "dfu_ids": null,
    "dfu_string1": null,
    "dfu_product": null,
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "stubtool",
     "id": 2,
@@ -709,6 +719,8 @@
    "dfu_ids": null,
    "dfu_string1": null,
    "dfu_product": null,
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "stubtool",
     "id": 1,
@@ -867,6 +879,8 @@
    ],
    "dfu_string1": "AnyRoad Technology",
    "dfu_product": "Digital Radio in USB mode",
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "f4stub",
     "id": 2,
@@ -1064,6 +1078,8 @@
    ],
    "dfu_string1": "AnyRoad Technology",
    "dfu_product": "Digital Radio in USB mode",
+   "cdc_ids": null,
+   "cdc_product": null,
    "stub": {
     "tool": "f4stub",
     "id": 5,
