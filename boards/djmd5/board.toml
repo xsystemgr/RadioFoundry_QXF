@@ -27,19 +27,26 @@ summary = "Port in progress. SCT3258 HPI driver complete. RF front-end chip not 
 release = "testing"
 
 [flash]
-family = "usb-dfu"  # placeholder; verify Alinco's actual flashing protocol
+family = "usb-dfu"
 keep_codec = false  # SCT3258 firmware stays in the SCT3258's own flash (not host flash)
 stock_versions = []
 backup = { stock = "full", rfoundry = "full", spi_size = 0 }
 
 [flash.bootloader]
-keys  = "PTT (hold while powering on) — unverified; check service manual"
+keys  = "PTT (hold while powering on)"
 hold  = ["ptt"]
 steps = [
     "Power off the radio.",
     "Hold PTT and connect USB.",
-    "The radio should enumerate as a DFU device (verify with lsusb).",
+    "The radio enumerates as GD32 DFU Bootloader (USB ID 28E9:018A).",
 ]
+
+# GigaDevice GD32 ROM DFU bootloader — no XOR key (see tools/rfoundry/rfoundry/gd32dfu.py)
+[flash.dfu]
+vid     = 0x28E9
+pid     = 0x018A
+string1 = "GD32 DFU Bootloader(V3.0.1.5882)"
+product = "GD32 DFU Bootloader"
 
 # The SCT3258 DMR chip carries its own AMBE+2 vocoder in its own on-chip flash.
 # There is no codec blob in the GD32F303 host flash; the host image never touches it.

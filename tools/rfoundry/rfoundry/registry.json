@@ -305,12 +305,12 @@
    "codec_run": null,
    "codec_tables": null,
    "loader_id": null,
-   "loader_keys": "PTT (hold while powering on) \u2014 unverified; check service manual",
+   "loader_keys": "PTT (hold while powering on)",
    "loader_sign": "",
    "bootloader_steps": [
     "Power off the radio.",
     "Hold PTT and connect USB.",
-    "The radio should enumerate as a DFU device (verify with lsusb)."
+    "The radio enumerates as GD32 DFU Bootloader (USB ID 28E9:018A)."
    ],
    "stock_download": null,
    "key_sha256": null,

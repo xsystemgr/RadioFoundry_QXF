@@ -190,7 +190,7 @@ BOARD_SCHEMA = {
         "bootloader": _req({"keys": _opt(str), "steps": _req(STR_LIST), "id": _opt(str), "sign": _opt(str),
                             "hold": _opt(STR_LIST)}),
         "dfu": _opt({"vid": _req(int), "pid": _req(int), "string1": _req(str), "product": _req(str),
-                     "key_sha256": _req(str), "key_prefix": _req(str)}),
+                     "key_sha256": _opt(str), "key_prefix": _opt(str)}),
         # flash no tool may erase or write (PROTECT_MEMS): the factory calibration and other factory data that can't
         # be made again. start and end (exclusive) are offsets in the memory, on its erase boundaries; what says
         # what it is and where the spec says so (docs/dev/board-registry.md, "Protected regions")
@@ -1128,9 +1128,11 @@ def check(root=ROOT):
         if "dfu" in fl and "flash.dfu" not in b.family["needs"]:
             bad("[flash.dfu] is for a family that needs it (%s)"
                 % ", ".join(f for f, v in FAMILIES.items() if "flash.dfu" in v["needs"]))
-        if "dfu" in fl and (not re.fullmatch(r"[0-9a-f]{64}", fl["dfu"]["key_sha256"])
-                            or not re.fullmatch(r"[0-9A-F]{8}", fl["dfu"]["key_prefix"])):
-            bad("flash.dfu key_sha256 is 64 lower-case hex digits, key_prefix 8 upper-case")
+        if "dfu" in fl and (fl["dfu"].get("key_sha256") or fl["dfu"].get("key_prefix")):
+            # key_sha256/key_prefix are optional (GD32 DFU has no XOR key); validate only when present
+            if (not re.fullmatch(r"[0-9a-f]{64}", fl["dfu"].get("key_sha256", ""))
+                    or not re.fullmatch(r"[0-9A-F]{8}", fl["dfu"].get("key_prefix", ""))):
+                bad("flash.dfu key_sha256 is 64 lower-case hex digits, key_prefix 8 upper-case")
         stub = fl.get("stub")
         bs = b.platform.data.get("board_stub")
         if stub is not None:
@@ -1260,7 +1262,7 @@ def rfoundry_view(boards):
             "loader_sign": fl["bootloader"].get("sign", ""),
             # what rfoundry tells the user: how to reach the bootloader, where the stock files come from
             "bootloader_steps": list(fl["bootloader"].get("steps", [])), "stock_download": fl.get("stock_download"),
-            "key_sha256": dfu["key_sha256"] if dfu else None, "key_prefix": dfu["key_prefix"] if dfu else None,
+            "key_sha256": dfu.get("key_sha256") if dfu else None, "key_prefix": dfu.get("key_prefix") if dfu else None,
             "dfu_ids": [dfu["vid"], dfu["pid"]] if dfu else None,
             "dfu_string1": dfu["string1"] if dfu else None, "dfu_product": dfu["product"] if dfu else None,
             "stub": b.stub(),
