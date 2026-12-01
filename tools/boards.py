@@ -71,7 +71,7 @@ FAMILIES = {
 # [flash.stub] stock_console: the debug console a stock firmware answers on the cable, by protocol (the web flasher
 # loads the stub through it before RadioFoundry is installed: site/static/js/flasher/usmart.js)
 STOCK_CONSOLES = ("usmart",)
-CODEC_TOOLS = ("codec_extract", "hrc7000_codec")
+CODEC_TOOLS = ("codec_extract", "hrc7000_codec", "none")
 RFOUNDRY_JSON = "tools/rfoundry/rfoundry/registry.json"	# the flashing tools' view, generated and committed
 # hal_flash_map_t fields the site reads (the codeplug editor): the open-firmware image's data flash address, the end of
 # the room for it and the DMR ID database, the TFTP staging area. The open-firmware flash image follows the EEPROM image
@@ -702,8 +702,17 @@ class Board:
     def codec(self):
         """{"profile", "windows": [(addr, length)], "sources", "installed", "code"} for a codec in a linker slot, or
         None for a stock-file placement ([codec] stock, the SHA-256 of each stock file the codec merges from: rfoundry
-        reads each file's windows from its stock-file tables, and the board's are their union)."""
+        reads each file's windows from its stock-file tables, and the board's are their union).
+        For tool=none (on-chip codec with no host-flash windows), returns a profile with an empty windows list."""
         c = self.data["codec"]
+        if c.get("tool") == "none":
+            # On-chip codec (e.g. SCT3258): the vocoder lives entirely in the modem chip's own flash.
+            # No host-flash windows exist; the profile name identifies the codec without reserving any space.
+            profile = c.get("profile")
+            if not profile:
+                raise RegistryError("%s: [codec] tool=none requires a profile name" % self.id)
+            return {"profile": profile, "windows": [], "sources": c.get("sources", []),
+                    "installed": c.get("installed", []), "code": None}
         if c.get("stock"):
             return None
         slot = self.codec_slot
@@ -1104,7 +1113,8 @@ def check(root=ROOT):
             for k in ("profile", "sources"):
                 if k in d["codec"]:
                     bad("codec.%s comes from the stock files' profiles when codec.stock is set" % k)
-        if not os.path.isfile(os.path.join(root, "tools", d["codec"]["tool"] + ".py")):
+        # tool=none means the codec lives in the modem chip's own flash; no host-side tool or script needed
+        if d["codec"]["tool"] != "none" and not os.path.isfile(os.path.join(root, "tools", d["codec"]["tool"] + ".py")):
             bad("codec.tool tools/%s.py doesn't exist" % d["codec"]["tool"])
         if codec is not None and not codec["profile"].startswith(bid + "-"):
             bad("codec.profile %r must start with %r: the firmware reports <id>-<stock tag> (RFOUNDRY_BOARD_ID)"

@@ -41,18 +41,14 @@ steps = [
     "The radio should enumerate as a DFU device (verify with lsusb).",
 ]
 
-# The SCT3258 bootloader blob (1024 words, 2048 bytes) is sourced from the Wuxi Sicomm
-# production firmware on the original chip.  It is NOT stored in this repository.
-# See docs/dev/djmd5-bringup.md for the extraction and linking procedure.
-# The SCT3258 DMR chip carries its own AMBE+2 vocoder in its on-chip flash.  There is no
-# codec blob linked into the GD32F303 host image.  The host MCU downloads the SCT3258
-# bootloader via HPI at power-on (boards/djmd5/sct_boot.h, not committed — see AGENTS.md §2).
-# codec_extract does not apply here; this entry exists only to satisfy the registry schema.
-# The placeholder stock hash below is a sentinel (all-zeros) indicating no stock codec file
-# is associated with this board.  rfoundry will not prompt for one.
+# The SCT3258 DMR chip carries its own AMBE+2 vocoder in its own on-chip flash.
+# There is no codec blob in the GD32F303 host flash; the host image never touches it.
+# profile = "djmd5-sct3258" marks this board as having a known, fixed codec identity
+# with no flash windows so rfoundry does not try to merge or place any codec bytes.
 [codec]
-tool   = "codec_extract"
-stock  = ["0000000000000000000000000000000000000000000000000000000000000000"]
+tool    = "none"
+profile = "djmd5-sct3258"
+stock   = []
 
 [frame]
 shape  = "handheld-tall"

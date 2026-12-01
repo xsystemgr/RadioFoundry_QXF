@@ -14,6 +14,7 @@ import uuid
 
 from . import __version__, boards, bootkey, codecsave, debuglink, manifest as mf, plan as planmod, state, stockfw
 from . import dfu as dfumod
+from . import gd32dfu
 from . import release as relmod
 from . import serialflash
 
@@ -490,8 +491,16 @@ def get_probe(args, log=say):
     return p
 
 
+def dfu_module(board):
+    """Return the DFU driver module for this board: gd32dfu for GigaDevice (VID 0x28E9), dfu for AnyRoad STM32."""
+    if board.dfu_ids and board.dfu_ids[0] == 0x28E9:
+        return gd32dfu
+    return dfumod
+
+
 def wait_for_dfu(usb, board, wait_s, log=say):
-    devs = dfumod.find(usb, board)
+    mod = dfu_module(board)
+    devs = mod.find(usb, board)
     if not devs and wait_s > 0:
         log("")
         log("Put the %s in its bootloader now: %s" % (board.name, bootloader_steps(board)))
@@ -499,9 +508,9 @@ def wait_for_dfu(usb, board, wait_s, log=say):
         end = time.monotonic() + wait_s
         while not devs and time.monotonic() < end:
             time.sleep(0.5)
-            devs = dfumod.find(usb, board)
+            devs = mod.find(usb, board)
     if not devs:
-        win = "\n" + dfumod.WINDOWS_DRIVER_STEPS if sys.platform == "win32" else ""
+        win = "\n" + mod.WINDOWS_DRIVER_STEPS if sys.platform == "win32" else ""
         raise UsageError("no radio bootloader found (USB %04X:%04X). Check that the cable carries data and that the "
                          "radio is in its bootloader: %s%s" % (board.dfu_ids + (bootloader_steps(board), win)))
     if len(devs) > 1:
@@ -510,7 +519,8 @@ def wait_for_dfu(usb, board, wait_s, log=say):
 
 
 def check_bootloader(usb, dev, board, log=say):
-    fp = dfumod.fingerprint(usb, dev)
+    mod = dfu_module(board)
+    fp = mod.fingerprint(usb, dev)
     log("found    bootloader: %r, product %r, serial %r" % (fp["string1"], fp["product"], fp["serial"]))
     for i in fp["interfaces"]:
         log("         layout %r" % i)
@@ -607,7 +617,9 @@ def cmd_flash(args):
         say("dry run: nothing was erased or written")
         return 0
 
-    if key is None:
+    mod = dfu_module(board)
+    # GD32 DFU (VID 0x28E9) has no XOR obfuscation layer; key is not needed.
+    if key is None and board.key_sha256 is not None:
         key = get_key(args, board, stock if isinstance(stock, bytes) else None, sim_key)
     if board.family != "usb-dfu":
         raise UsageError("flashing the %s isn't supported by rfoundry yet" % board.name)
@@ -620,13 +632,13 @@ def cmd_flash(args):
         usb = fakedfu.FakeUsb([dev])
         before = bytes(dev.flash)
     else:
-        usb = dfumod.import_usb()
+        usb = mod.import_usb()
         dev = wait_for_dfu(usb, board, args.wait)
     check_bootloader(usb, dev, board)
     if not args.yes and not sim and not ask_yes("Erase and write %d sector(s) now?" % len(p.erase), default=True):
         say("nothing done")
         return 1
-    intf = dfumod.open_device(usb, dev)
+    intf = mod.open_device(usb, dev)
     started = None if sim else flash_started(args, board, man)
 
     tty = sys.stdout.isatty()
@@ -642,16 +654,16 @@ def cmd_flash(args):
         sys.stdout.flush()
 
     try:
-        dfumod.Dfu(dev, intf, log=lambda m: say("         " + m), sleep=(lambda s: None) if sim else time.sleep) \
+        mod.Dfu(dev, intf, log=lambda m: say("         " + m), sleep=(lambda s: None) if sim else time.sleep) \
             .run(p, key, progress)
     except BaseException as e:
         flash_finished(started, e)
-        if isinstance(e, dfumod.DfuError) or not isinstance(e, Exception):
+        if isinstance(e, (dfumod.DfuError, gd32dfu.DfuError)) or not isinstance(e, Exception):
             raise
-        raise dfumod.DfuError("USB error while flashing: %s. The bootloader is never erased: put the radio in its "
-                              "bootloader again (%s) and run the same command" % (e, bootloader_steps(board)))
+        raise mod.DfuError("USB error while flashing: %s. The bootloader is never erased: put the radio in its "
+                           "bootloader again (%s) and run the same command" % (e, bootloader_steps(board)))
     finally:
-        dfumod.release(usb, dev)
+        mod.release(usb, dev)
     flash_finished(started)
     if not sim:
         state.forget_probe()
@@ -874,12 +886,12 @@ def cmd_detect(args):
     for b in cands:
         if b.dfu_ids not in ids:
             ids.append(b.dfu_ids)
-            devs += [(b, d) for d in dfumod.find(usb, b)]
+            devs += [(b, d) for d in dfu_module(b).find(usb, b)]
     if not devs:
         say("DFU      no bootloader (%s) found" % ", ".join("%04X:%04X" % i for i in ids))
         return 0 if p else 1
     for board, dev in devs:
-        fp = dfumod.fingerprint(usb, dev)
+        fp = dfu_module(board).fingerprint(usb, dev)
         say("DFU      %04X:%04X string 1 %r, manufacturer %r, product %r, serial %r"
             % (board.dfu_ids + (fp["string1"], fp["manufacturer"], fp["product"], fp["serial"])))
         for i in fp["interfaces"]:
@@ -1053,8 +1065,8 @@ def main(argv=None):
         return 2
     try:
         return args.fn(args)
-    except (UsageError, mf.ManifestError, planmod.PlanError, dfumod.DfuError, relmod.ReleaseError,
-            stockfw.StockError, serialflash.SerialError, KeyError) as e:
+    except (UsageError, mf.ManifestError, planmod.PlanError, dfumod.DfuError, gd32dfu.DfuError,
+            relmod.ReleaseError, stockfw.StockError, serialflash.SerialError, KeyError) as e:
         print("error: %s" % (e.args[0] if isinstance(e, KeyError) and e.args else e), file=sys.stderr)
         return 2
     except OSError as e:

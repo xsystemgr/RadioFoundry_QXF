@@ -63,7 +63,9 @@ def main():
     args = ap.parse_args()
 
     tool = CODEC_TOOLS.get(args.board)
-    if tool is None or not os.path.isdir(args.dir):
+    # tool "none" means the codec lives in the modem chip's own flash (e.g. SCT3258 on-chip);
+    # there is nothing to merge into the host image.
+    if tool is None or tool == "none" or not os.path.isdir(args.dir):
         return 0
     # one tool may serve several boards: only this board's stock files count
     mod = __import__(tool)

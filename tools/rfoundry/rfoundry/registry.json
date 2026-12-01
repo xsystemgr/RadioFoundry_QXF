@@ -292,13 +292,11 @@
    "protect": [],
    "keep_codec_supported": false,
    "first_stage": null,
-   "codec_tool": "codec_extract",
-   "codec_stock": [
-    "0000000000000000000000000000000000000000000000000000000000000000"
-   ],
+   "codec_tool": "none",
+   "codec_stock": [],
    "codec": {
-    "id": null,
-    "windows": null,
+    "id": "djmd5-sct3258",
+    "windows": [],
     "installed": [],
     "sources": null
    },
@@ -307,7 +305,7 @@
    "codec_run": null,
    "codec_tables": null,
    "loader_id": null,
-   "loader_keys": "PTT (hold while powering on) — unverified; check service manual",
+   "loader_keys": "PTT (hold while powering on) \u2014 unverified; check service manual",
    "loader_sign": "",
    "bootloader_steps": [
     "Power off the radio.",
@@ -317,9 +315,12 @@
    "stock_download": null,
    "key_sha256": null,
    "key_prefix": null,
-   "dfu_ids": null,
-   "dfu_string1": null,
-   "dfu_product": null,
+   "dfu_ids": [
+    10473,
+    394
+   ],
+   "dfu_string1": "GD32 DFU Bootloader(V3.0.1.5882)",
+   "dfu_product": "GD32 DFU Bootloader",
    "stub": null,
    "build_options": [],
    "cps_radio_types": []
