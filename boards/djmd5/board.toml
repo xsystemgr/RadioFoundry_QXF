@@ -28,7 +28,7 @@ release = "testing"
 
 [flash]
 family = "usb-dfu"
-keep_codec = false  # SCT3258 firmware stays in the SCT3258's own flash (not host flash)
+keep_codec = true   # SCT3258 vocoder is in the modem chip's own flash; the host image never touches it
 stock_versions = []
 backup = { stock = "full", rfoundry = "full", spi_size = 0 }
 

@@ -290,7 +290,7 @@
     ]
    ],
    "protect": [],
-   "keep_codec_supported": false,
+   "keep_codec_supported": true,
    "first_stage": null,
    "codec_tool": "none",
    "codec_stock": [],
