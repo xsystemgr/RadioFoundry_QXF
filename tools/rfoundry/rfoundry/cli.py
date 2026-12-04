@@ -956,6 +956,18 @@ def cmd_probe(args):
     return 0
 
 
+def cmd_loader_gui(args):
+    """Open the PySide6 GUI loader for USB-CDC radios."""
+    from . import loader_gui
+    board_id = getattr(args, "board", "djmd5")
+    board = next((b for b in loader_gui.BOARDS if b["id"] == board_id), None)
+    if board is None:
+        raise UsageError("loader-gui: unknown board %r (supported: %s)"
+                         % (board_id, ", ".join(b["id"] for b in loader_gui.BOARDS)))
+    loader_gui.main(board=board)
+    return 0
+
+
 def cmd_detect(args):
     p = debuglink.probe(args.port, log=say) if not args.no_probe else None
     if p:
@@ -1176,6 +1188,11 @@ def build_parser():
     g.add_argument("--board")
     g.add_argument("--option", action="append", metavar="NAME=VALUE", help="a hardware build option (BAND=vhf)")
     g.set_defaults(fn=cmd_download)
+
+    lg = sub.add_parser("loader-gui", help="open the PySide6 GUI firmware loader (USB-CDC radios)")
+    lg.add_argument("--board", default="djmd5", help="radio model (default: djmd5)")
+    lg.set_defaults(fn=cmd_loader_gui)
+
     return ap
 
 
