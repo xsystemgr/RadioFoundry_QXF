@@ -182,12 +182,10 @@ static void hw_init(void)
     pin_cfg(&GPIOB_CRH, 4u, 0x3u);         // PB12 CS
     pin_cfg(&GPIOB_CRH, 5u, 0x3u);         // PB13 WR
 
-    // --- PB0: plain GPIO output HIGH — backlight ON (GPIO test, no PWM) -----
-    // Using output PP 50 MHz (nibble 0x3) instead of AF PP to bypass TIMER7
-    // entirely. If backlight lights, PB0 wiring is confirmed and TIMER7 is
-    // the only remaining unknown.
-    pin_cfg(&GPIOB_CRL, 0u, 0x3u);
-    GPIOB_BSRR = (1u << 0);     // PB0 = HIGH → backlight on
+    // --- PB0: AF push-pull (nibble 0xB) for TIMER7 CH1N ----------------------
+    // AF PP is required: plain GPIO PP (0x3) cannot drive the timer output.
+    // Factory trace confirms nibble 0xB (input 00 | AF PP 10, speed bits 11).
+    pin_cfg(&GPIOB_CRL, 0u, 0xBu);
 
     // --- Data bus PE7-PE14 output PP 50 MHz ---------------------------------
     pin_cfg(&GPIOE_CRL, 7u, 0x3u);         // PE7  D0
@@ -197,13 +195,36 @@ static void hw_init(void)
 
     // --- PE15: actively drive low (stock clears; role unconfirmed) ----------
     GPIOE_BRR = (1u << 15);
+    pin_cfg(&GPIOE_CRH, 7u, 0x3u);         // PE15 output PP 50 MHz
 
     // Initial states: control pins high (idle), data bus zero
     GPIOB_BSRR = PIN_DC | PIN_RST | PIN_CS | PIN_WR;
     GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);
 
-    // --- TIMER7 PWM: SKIPPED for GPIO backlight test -------------------------
-    // PB0 is driven HIGH as plain GPIO above. TIMER7 not started.
+    // --- TIMER7 PWM init (factory-verified register sequence) ----------------
+    // Peripheral reset: clears any bootloader leftovers in TIMER7 only.
+    volatile uint32_t *apb2rst = (volatile uint32_t *)(GD32_RCC + 0x0Cu);
+    *apb2rst |=  (1u << 13);
+    *apb2rst &= ~(1u << 13);
+
+    T7_PSC   = 3u;              // prescaler = 3 → f_timer = 120MHz/4 = 30MHz
+    T7_ARR   = 4095u;           // period: gives ~7.3 kHz PWM
+    T7_CCR1N = 0u;              // compare at +0x38 (factory writes only CCR1N)
+    // CCMR1 +0x18: upper byte = 0x78 → CH2 PWM mode 1 + preload
+    //              (factory uses CH2 of TIMER7 for CH1N complementary output)
+    uint16_t ccmr = T7_CCMR1;
+    T7_CCMR1 = (uint16_t)((ccmr & 0x00FFu) | 0x7800u);
+    // CCER +0x20: bits[6:4] = 0x7 → CC2NE + CC2NP + CC2E
+    uint16_t ccer = T7_CCER;
+    T7_CCER  = (uint16_t)((ccer & 0xFF0Fu) | 0x0070u);
+    // CR2 +0x04: bit 11 = 1 → OIS2N = 1 (idle state for complementary)
+    uint16_t cr2 = T7_CR2;
+    T7_CR2   = (uint16_t)((cr2 & 0xF4FFu) | 0x0800u);
+    // BDTR +0x44: bit 15 = 1 → MOE (main output enable)
+    uint16_t bdtr = T7_BDTR;
+    T7_BDTR  = (uint16_t)(bdtr | 0x8000u);
+    T7_EGR   = 1u;              // update event: latch prescaler + preloads
+    T7_CR1   = (uint16_t)(T7_CR1 | 0x0081u); // ARPE + CEN: start
 }
 
 // ---- ST7735S init sequence (from stock 0x08031822) -------------------------
@@ -270,10 +291,11 @@ static void fill_screen(uint16_t color)
 }
 
 // ---- Backlight level (0..4095) ----------------------------------------------
+// Factory trace writes only CCR1N (+0x38); CCR1 (+0x34) is left at zero.
+// This matches the stock firmware behavior exactly.
 static inline void bl_set(uint16_t level)
 {
-    T7_CCR1  = level;
-    T7_CCR1N = level;
+    T7_CCR1N = level;   // +0x38 only — factory-confirmed
 }
 
 // ---- Color test entry point -------------------------------------------------
@@ -283,8 +305,8 @@ void djmd5_lcd_colortest(void)
     hw_init();
     lcd_init();
 
-    // Backlight: PB0 already HIGH (plain GPIO, set in hw_init)
-    // bl_set() not called — TIMER7 bypassed for this test
+    // Backlight full brightness: TIMER7 running, set compare to max
+    bl_set(BL_FULL);
 
     // RGB565 color constants
     // Red   = 0xF800 (R=31, G=0,  B=0)
