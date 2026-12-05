@@ -2,38 +2,122 @@
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 # DJ-MD5 bring-up guide
 
-Alinco DJ-MD5 — GD32F303 MCU + SCT3258 DMR baseband.
+Alinco DJ-MD5 — GD32F303VGT6 MCU (Cortex-M4, 120 MHz) + SCT3258 DMR baseband.
+
+Hardware reference: [docs/spec/hardware-djmd5.md](../spec/hardware-djmd5.md).
 
 ## Status
 
-Port skeleton complete (`boards/djmd5`, `platform/gd32f30x`, `drivers/modem/sct3258`).
-The following items are needed before a first working build:
-
 | Item | Status |
 |------|--------|
-| RF front-end chip identification | ❌ unknown |
-| Pin map verification (continuity test) | ❌ needed |
-| SCT3258 bootloader blob | ❌ not in repo (see §3) |
-| Display chip identification | ❌ unknown |
-| Keypad matrix mapping | ❌ placeholder |
-| APP_BASE confirmation (bootloader size) | ❌ placeholder (0x08010000) |
+| APP_BASE (bootloader size) | ✅ 0x08004000 — confirmed from stock loader analysis |
+| Flash protocol | ✅ Anytone UPDATE command, single-byte 0x06 ACK, 32-byte blocks |
+| Bootloader entry | ✅ PF1 + PF2 held at power-on (top and lower side keys) |
+| RF front-end chip | ✅ RDA1846S (U200, QFN32-5×5) — from parts list |
+| FM receiver chip | ✅ RDA5802N (U800, QFN24-4×4) — from parts list |
+| EEPROM | ✅ TC58CVGOS3HRA1G (U204, 256 Kbit, WSON8) |
+| SCT3258 wiring (HPI) | ✅ driver skeleton complete; bootloader blob needed (§3) |
+| Display panel | ✅ ZEL1008 (flex cable, 32-pin 0.5 mm pitch at J204) — no external controller IC |
+| Display controller | ⚠️ integrated in ZEL1008 panel; probe needed to identify (§5) |
+| Keypad matrix | ⚠️ schematic confirmed; mapping needs verification on hardware |
+| First boot (black screen) | ✅ firmware flashes and runs; CONFIG_DISPLAY_STUB=1 active |
+
+Firmware flashed and confirmed running (2026-12). Screen is black because the display driver
+is a stub pending controller identification.
 
 ---
 
-## 1. Hardware analysis checklist
+## 0. Before anything
 
-Before flashing anything, complete these measurements on a donor radio:
+1. **Back up flash** with the stock loader (`DJ_Firmware_Update.exe`) before making any
+   changes. The stock tool reads back the current image. Keep the `.bin` somewhere safe —
+   it is the only recovery if an image does not boot.
+2. Confirm update mode works with stock firmware: hold **PF1 + PF2** (top side key and lower
+   side key) while pressing Power On. Release when the radio enumerates as
+   `GD32 Virtual ComPort in FS Mode` (USB ID 28E9:018A) on the host.
+3. Build and flash:
 
-1. **GD32F303 package** — confirm 100-pin LQFP or 144-pin LQFP; affects pin numbering.
-2. **RF chip**: desolder shield can, photograph top, read markings. Likely candidates:
-   - RFAXIS RDA1846S / RDA1846T (common in Chinese DMR portables)
-   - Alinco custom ASIC (less likely on cost grounds)
-3. **SCT3258 wiring**: with radio powered off, continuity from SCT3258 HPI pads to MCU:
-   - HPIDATA[7:0], HCSN, HRDN, HWRN, HOBIB (verify against `pins.h` PA[0:11])
-   - SCT3258 PIO1 pull: LOW for Intel mode, HIGH for Motorola mode (drives driver flag `motorola_mode`)
-4. **Display**: identify chip from PCB or service manual. Update `display_djmd5.c`.
-5. **Power key / latch**: confirm PIN_POWER_LATCH (PD14) with logic analyser at power-on.
-6. **SCT3258 clock**: confirm 12.288 MHz crystal on the SCT3258 (not 12.0 MHz, which would miss the ×5 PLL target).
+   ```sh
+   make BOARD=djmd5
+   python3 tools/rfoundry/rfoundry-cli.py flash --board djmd5 build/djmd5/rfoundry_djmd5.bin
+   ```
+
+   Or use the rfoundry GUI (`tools/rfoundry/loader_gui.py`), which shows the bootloader
+   instructions and finds the COM port automatically.
+
+---
+
+## 1. What is confirmed from hardware analysis
+
+### 1.1 MCU
+
+- **GD32F303VGT6** — LQFP100, Cortex-M4, 120 MHz, 1 MB flash, 96 KB SRAM.
+- Crystal Y200: 12.000 MHz (confirmed from service manual §5).
+- RTC crystal Y201: 32.768 KHz.
+- U203 is the MCU designator; U204 is the external EEPROM.
+
+### 1.2 Flash layout
+
+| Region | Address | Size | Notes |
+|--------|---------|------|-------|
+| Bootloader | 0x08000000 | 16 KB | Stock Alinco bootloader (read-only) |
+| Application | 0x08004000 | ~1008 KB | RadioFoundry image |
+
+APP_BASE 0x08004000 is confirmed: the stock loader sends `UPDATE`, receives a single
+`0x06` ACK, then writes 32-byte blocks starting at this address.
+
+### 1.3 RF front-end
+
+- **RDA1846S** (U200) — covers both VHF (144–148 MHz) and UHF (430–440 MHz) bands.
+  Controlled by the GD32F303 via I²C (service manual circuit confirms `RDA1846/LHF-TX`,
+  `RDA1846/VHF-TX`, `RDA1846/A-RX`).
+- **RDA5802N** (U800) — FM broadcast receiver (87.5–108 MHz). I²C bus,
+  controlled via `FM/I2C-SDA` / `FM/I2C-SCL`. Not related to DMR operation.
+
+### 1.4 RF module pin map (from service manual schematic, sheet 3)
+
+The MCU drives the RDA1846S via a parallel HPI-style interface shared with the SCT3258:
+
+| MCU signal | Purpose |
+|-----------|---------|
+| HPIDATA[7:0] | 8-bit parallel data bus to SCT3258 |
+| HCSN | SCT3258 chip-select |
+| HRDN | SCT3258 read strobe |
+| HWRN | SCT3258 write strobe |
+| HOBIB | SCT3258 output buffer indicator |
+| INT0 | SCT3258 interrupt |
+| NIMI | SCT3258 NIM interface |
+| RSIN | SCT3258 reset input |
+
+Exact MCU pin assignments are in `boards/djmd5/pins.h`.
+
+### 1.5 Display
+
+The LCD panel part number is **ZEL1008** (service manual teardown page).
+The panel appears as a ~2.4-inch color TFT, connecting via a 32-pin 0.5 mm pitch FPC
+cable at connector J204 (designator in the LCD & GPS sub-board section).
+
+**There is no discrete display controller IC** in either the main board or LCD sub-board
+parts lists. The controller is integrated in the ZEL1008 panel module.
+
+The GD32F303 EXMC (External Memory Controller) peripheral drives the panel via its
+8080-compatible parallel interface. See §5 for the identification procedure.
+
+### 1.6 Keypad
+
+The 16-key keypad (S1–S16 on the LCD sub-board) connects to the main board via PCJ
+(key connector). The service manual parts list gives the key functions:
+UP, FUNC, 1, DN, 2, ESC, 3, 4, 7, *, 5, 8, 0, 6, 9, #.
+
+Backlight LEDs D1–D7 are driven from PB0 (service manual §6).
+
+### 1.7 LEDs
+
+| Color | Function | MCU pin |
+|-------|---------|---------|
+| Blue | Digital RX | PE4 |
+| Green | Analog RX | PE3 |
+| Red | TX | PE2 |
 
 ---
 
@@ -43,28 +127,28 @@ Before flashing anything, complete these measurements on a donor radio:
 make BOARD=djmd5
 ```
 
-The build will fail until `SCT3258_BOOT_BLOB_AVAILABLE` is defined and
-`boards/djmd5/sct_boot.h` exists (§3).
+The build succeeds with `CONFIG_DISPLAY_STUB=1` (current default). This produces a
+262 KB image that boots to a black screen — the MCU and all non-display subsystems run.
 
-To build a stub image with no SCT3258 (LED blink, UART console only):
-```sh
-make BOARD=djmd5 EXTRA_DEFS="-DDJMD5_NO_SCT=1"
-```
-*(Add a `#ifdef DJMD5_NO_SCT` guard in `radio_djmd5.c` around the `djmd5_sct_poweron()` call.)*
+To confirm the image is running, attach a 3.3 V UART to the debug header and watch for
+the boot banner. With `CONFIG_DISPLAY_STUB=1` the UART console is the only output.
 
 ---
 
-## 3. SCT3258 bootloader
+## 3. SCT3258 bootloader blob
 
-The SCT3258 requires a 1024-word (2048-byte) bootloader downloaded via HPI at every power-on.
-This bootloader is Wuxi Sicomm proprietary firmware and is **not stored in this repository**.
+The SCT3258 requires a 2048-byte (1024-word) bootloader downloaded via HPI at every
+power-on. This is Wuxi Sicomm proprietary firmware and is **not stored in this
+repository**.
 
-Acquisition procedure (clean-room; do not read from a disassembly):
-1. The bootloader resides in the SCT3258's on-chip flash at address 0x0000 (first 1024 words).
-2. Using a JTAG probe on the GD32F303 during the DJ-MD5 boot sequence, capture the HPI
-   write burst between `HCSN` assertion and the first `HOBIB` pulse. The 2048 bytes written
-   are the bootloader in MSB-first word order.
-3. Store the blob as `boards/djmd5/sct_boot.c` (not checked in; listed in `.gitignore`):
+**Acquisition procedure (clean-room; no disassembly):**
+
+1. The stock GD32F303 firmware downloads the bootloader via HPI on each power-on.
+2. Attach a logic analyser to HCSN, HRDN, HWRN, HPIDATA[7:0] and HOBIB.
+3. Power the radio from stock firmware. Capture the first HPI write burst after HCSN
+   asserts (before the first HOBIB pulse). The 2048 bytes transferred are the bootloader
+   in MSB-first word order.
+4. Store as `boards/djmd5/sct_boot.c` (not checked in; listed in `.gitignore`):
 
 ```c
 // SPDX-License-Identifier: LicenseRef-Proprietary-WuxiSicomm
@@ -73,41 +157,94 @@ Acquisition procedure (clean-room; do not read from a disassembly):
 const uint8_t sct3258_bootloader[SCT_BOOT_BYTES] = { /* 2048 bytes */ };
 ```
 
-4. Add `boards/djmd5/sct_boot.c` to `BOARD_DIRS` in `board.mk` and define
+5. Add `boards/djmd5/sct_boot.c` to `BOARD_DIRS` in `board.mk` and uncomment
    `-DSCT3258_BOOT_BLOB_AVAILABLE=1` in `MCU_DEFS`.
 
 ---
 
-## 4. First boot sequence
+## 4. First real boot sequence
 
-With bootloader in hand and pins verified:
+With the bootloader blob in place:
 
-1. Flash the image via the GD32F303's built-in DFU or via SWD.
-2. Power on. The boot sequence in `board.c → djmd5_sct_poweron()` will:
-   - Assert SCT_RESET, power-on SCT3258, release reset, download bootloader.
+1. Flash: `make BOARD=djmd5 && rfoundry flash build/djmd5/rfoundry_djmd5.bin`
+2. Power on. `board.c → djmd5_sct_poweron()` will:
+   - Assert SCT_RESET, power SCT3258, release reset, download bootloader.
    - Wait up to 500 ms for the boot banner `84 A9 61 00 02 20 17 01`.
-3. If `djmd5_led(true, false)` appears (green LED on), the SCT3258 is running.
-4. If red LED → banner timeout; check HPI wiring and clock.
+3. Green LED on → SCT3258 running.
+4. Red LED → banner timeout; check HPI wiring and the 12.288 MHz crystal on the SCT3258.
 
 ---
 
-## 5. SCT3258 bring-up diagnostic
+## 5. Display controller identification
 
-Add `DJMD5_SCT_DIAG=1` to the build (not yet implemented) to enable a UART console that
-dumps every SCT3258 packet sent and received. This traces WORK_MODE ack, CARRIER_READY and
-RSSI (SQ_LEVEL) to confirm the RF–baseband link before testing on air.
+The ZEL1008 panel has an integrated TFT controller. Based on the panel size (~2.4 in,
+~240×320 resolution) and the GD32F303 EXMC 8080 bus, the most likely candidates are:
+
+| Controller | Resolution | Used in |
+|-----------|-----------|--------|
+| **ST7789V** | 240×240 to 240×320 | Very common in Chinese portable electronics |
+| **ILI9341** | 240×320 | Common in similar-sized panels |
+| **ST7735S** | 128×160 | Smaller; possible but panel appears larger |
+
+**Identification procedure (probe method — preferred):**
+
+1. Add a small identification routine in `display_djmd5.c` that reads the display ID
+   register (command 0x04 on ST7789/ILI9341, returns 3 bytes):
+
+```c
+static void djmd5_display_read_id(void) {
+    display_write_cmd(0x04);        /* RDDID: read display identification */
+    uint8_t id1 = display_read_data();
+    uint8_t id2 = display_read_data();
+    uint8_t id3 = display_read_data();
+    debug_printf("display ID: %02X %02X %02X\n", id1, id2, id3);
+}
+```
+
+2. ST7789V returns `0x85 0x85 0x52` (or similar); ILI9341 returns `0x00 0x93 0x41`.
+3. Record the ID on `results/djmd5-display-id.txt` and update `display_djmd5.c`.
+
+**Fallback:** try `ST7789V` first (most common); if the display stays blank after a
+correct init sequence, try `ILI9341`.
+
+**After identification:**
+
+1. Remove `-DCONFIG_DISPLAY_STUB=1` from `board.mk`.
+2. Set `GFX_FB_BYTES`, `GFX_MAX_ROWS`, `GFX_MAX_COLS` to match the actual resolution.
+3. Update `board.toml` `[hardware]` `display` and `gallery` fields.
+4. Run `make -C tests/host ui-gallery` and commit the updated PNGs.
 
 ---
 
-## 6. Known gaps (TODO before `bringup → alpha`)
+## 6. Keypad matrix verification
 
-- RF driver: `stub_rf_rx/tx/pa/lna` must be replaced with the real RF chip driver.
-- Display driver: implement `display_djmd5.c` once chip is identified.
-- Keypad matrix: confirm row/column assignments and implement full scan.
-- CTCSS/DCS: wire `rx_tone` to the SCT3258 analog sub-audio path (`SCT_FLD_ANALOG_FEATURE`).
-- Audio codec path: SCT3258 PIO0/PIO1 drive an external codec via I²C simulation; identify
-  the codec chip and wire it up (I²S master is on SCT3258 Serial Port 1).
-- WORK_MODE field format: the exact byte layout of the WORK_MODE (0x18) field data was not
-  confirmed from the full CT3258 Packet Interface document (pages 20+). The placeholder in
-  `sct3258_set_work_mode()` uses `{mode, slot, cc}` — verify against the datasheet §1 field
-  table once the full document is available.
+The keypad schematic shows a matrix with rows from the MCU driving LEDs and columns
+read back. Verify the matrix by toggling rows and reading columns while pressing each
+key. Update `boards/djmd5/keypad_djmd5.c` with the confirmed row/column mapping.
+
+---
+
+## 7. Known gaps (TODO before `bringup → alpha`)
+
+| Gap | File to edit |
+|-----|------------|
+| Display controller identified and driver written | `boards/djmd5/display_djmd5.c` |
+| SCT3258 bootloader blob acquired | `boards/djmd5/sct_boot.c` (gitignored) |
+| Keypad matrix confirmed | `boards/djmd5/keypad_djmd5.c` |
+| CTCSS/DCS: wire `rx_tone` to SCT3258 analog sub-audio path | `boards/djmd5/radio_djmd5.c` |
+| Audio codec path: identify I²C codec on SCT3258 PIO0/PIO1 | `drivers/codec/` |
+| WORK_MODE field byte layout confirmed against SCT3258 datasheet | `drivers/modem/sct3258/sct3258.c` |
+| RDA1846S calibration procedure | `boards/djmd5/radio_djmd5.c` |
+
+---
+
+## 8. Useful references
+
+- Service manual: Alinco DJ-MD5 service manual (PDF, Scribd ID 588935462)
+  - §5 Control Circuit: MCU U203 (GD32F303VGT6), EEPROM U204 (TC58CVGOS3HRA1G)
+  - §6 Display Circuit: PB0 → key backlight LEDs; PE4/PE3/PE2 → blue/green/red LEDs
+  - §7 Power Supply: U101 (5 V boost), U102/U103 (3.3 V LDOs)
+  - Parts list row 719: U200 = RDA1846S; row 734: U506 = SCT3258TD; row 735: U800 = RDA5802N
+- Flash protocol: `tools/rfoundry/rfoundry/anytonecdc.py` (UPDATE command, 0x06 ACK)
+- Board config: `boards/djmd5/board.mk`, `boards/djmd5/board.toml`
+- Pin definitions: `boards/djmd5/pins.h`
