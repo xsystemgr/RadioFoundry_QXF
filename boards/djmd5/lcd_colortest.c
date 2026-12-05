@@ -152,21 +152,24 @@ static void lcd_color(uint16_t px)
 // Uses a simple spin loop so it works even if SysTick is broken.
 static void diag_spin_ms(uint32_t ms)
 {
-    // At 120 MHz, ~12000 iterations ≈ 100 µs (conservatively).
-    // We loop ms * 1200 times; each iteration is ~1 cycle pair.
-    volatile uint32_t n = ms * 12000u;
+    // Conservative: 8000 iterations ≈ 1 ms even at HSI (8 MHz).
+    // At 120 MHz this overestimates by 15×, making each blink longer — that
+    // is fine for visibility.  Pure spin: no SysTick dependency.
+    volatile uint32_t n = ms * 8000u;
     while (n--) {}
 }
 
 static void diag_blink(unsigned count)
 {
+    // Long pause before the group so the observer is ready
+    diag_spin_ms(500u);
     for (unsigned i = 0u; i < count; i++) {
         GPIOC_BSRR = PIN_LED_GREEN;
-        diag_spin_ms(250u);
+        diag_spin_ms(500u);   // 500 ms on  — clearly visible
         GPIOC_BRR  = PIN_LED_GREEN;
-        diag_spin_ms(250u);
+        diag_spin_ms(500u);   // 500 ms off
     }
-    diag_spin_ms(600u);  // pause between groups
+    diag_spin_ms(1500u);  // 1.5 s dark pause between groups
 }
 
 // ---- Hardware init ----------------------------------------------------------
