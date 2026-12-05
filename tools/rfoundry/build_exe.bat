@@ -11,22 +11,27 @@ REM   pip install pyinstaller PySide6 pyserial
 setlocal
 cd /d "%~dp0"
 
-echo [rfoundry] Checking dependencies...
-python -c "import PyInstaller" 2>nul || (
-    echo   PyInstaller not found. Installing...
-    pip install pyinstaller
+REM --- locate Python (py launcher > python > python3) ---
+set PY=
+where py    >nul 2>&1 && set PY=py
+if "%PY%"=="" where python  >nul 2>&1 && set PY=python
+if "%PY%"=="" where python3 >nul 2>&1 && set PY=python3
+if "%PY%"=="" (
+    echo ERROR: Python not found on PATH.
+    echo Install Python from https://python.org and tick "Add Python to PATH".
+    exit /b 1
 )
-python -c "import PySide6" 2>nul || (
-    echo   PySide6 not found. Installing...
-    pip install PySide6
-)
-python -c "import serial" 2>nul || (
-    echo   pyserial not found. Installing...
-    pip install pyserial
+echo [rfoundry] Using Python: %PY%
+
+echo [rfoundry] Installing / checking dependencies...
+%PY% -m pip install --quiet --upgrade pyinstaller PySide6 pyserial
+if errorlevel 1 (
+    echo ERROR: pip install failed. Check your internet connection.
+    exit /b 1
 )
 
 echo [rfoundry] Building exe...
-pyinstaller loader_gui.spec --clean --noconfirm
+%PY% -m PyInstaller loader_gui.spec --clean --noconfirm
 
 if exist "dist\rfoundry-loader-gui.exe" (
     echo.
