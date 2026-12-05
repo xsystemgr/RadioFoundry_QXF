@@ -40,7 +40,7 @@ Sources (clean-room, prose only):
 import struct
 import time
 
-BAUD = 921600           # matches Alinco DJ-MD5 stock loader (mysetup.ini PortSpeed=921600)
+BAUD = 921600           # Alinco DJ-MD5 stock loader baud (mysetup.ini PortSpeed=921600; USB CDC ignores it)
 BLOCK_SIZE = 32         # bytes per flash packet
 TIMEOUT_HANDSHAKE = 5   # seconds
 TIMEOUT_FLASH = 10      # seconds per block (generous)
