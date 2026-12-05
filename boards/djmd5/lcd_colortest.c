@@ -182,9 +182,12 @@ static void hw_init(void)
     pin_cfg(&GPIOB_CRH, 4u, 0x3u);         // PB12 CS
     pin_cfg(&GPIOB_CRH, 5u, 0x3u);         // PB13 WR
 
-    // --- PB0: TIMER7 CH1N — AF push-pull 50 MHz (nibble 0xB) ---------------
-    // MODE[1:0]=11 (50 MHz), CNF[1:0]=10 (AF PP) → nibble = 0xB
-    pin_cfg(&GPIOB_CRL, 0u, 0xBu);
+    // --- PB0: plain GPIO output HIGH — backlight ON (GPIO test, no PWM) -----
+    // Using output PP 50 MHz (nibble 0x3) instead of AF PP to bypass TIMER7
+    // entirely. If backlight lights, PB0 wiring is confirmed and TIMER7 is
+    // the only remaining unknown.
+    pin_cfg(&GPIOB_CRL, 0u, 0x3u);
+    GPIOB_BSRR = (1u << 0);     // PB0 = HIGH → backlight on
 
     // --- Data bus PE7-PE14 output PP 50 MHz ---------------------------------
     pin_cfg(&GPIOE_CRL, 7u, 0x3u);         // PE7  D0
@@ -199,24 +202,8 @@ static void hw_init(void)
     GPIOB_BSRR = PIN_DC | PIN_RST | PIN_CS | PIN_WR;
     GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);
 
-    // --- TIMER7 PWM for backlight -------------------------------------------
-    // TIMER7 at 0x40013400; APB2ENR bit 13 enabled above.
-    T7_CR1   = 0x0000u;                        // stop while configuring
-    T7_PSC   = 3u;                             // stock prescaler
-    T7_ARR   = (uint16_t)BL_FULL;             // stock period = 4095
-    T7_CCR1  = 0u;                             // compare = 0 → off initially
-    T7_CCR1N = 0u;
-    // CCMR1: OC1M=PWM mode 1 (110), OC1PE=1 → 0x0068
-    T7_CCMR1 = 0x0068u;
-    // CCER: CC1NE (bit 2) = CH1N output enable
-    T7_CCER  = (1u << 2);
-    // BDTR: MOE (bit 15) = main output enable
-    T7_BDTR  = 0x8000u;
-    T7_CR2   = 0x0000u;
-    // Update event: loads PSC/ARR into shadow registers
-    T7_EGR   = 0x0001u;
-    // Start: CEN=1, ARPE=1
-    T7_CR1   = 0x0081u;
+    // --- TIMER7 PWM: SKIPPED for GPIO backlight test -------------------------
+    // PB0 is driven HIGH as plain GPIO above. TIMER7 not started.
 }
 
 // ---- ST7735S init sequence (from stock 0x08031822) -------------------------
@@ -296,8 +283,8 @@ void djmd5_lcd_colortest(void)
     hw_init();
     lcd_init();
 
-    // Backlight on at full brightness
-    bl_set((uint16_t)BL_FULL);
+    // Backlight: PB0 already HIGH (plain GPIO, set in hw_init)
+    // bl_set() not called — TIMER7 bypassed for this test
 
     // RGB565 color constants
     // Red   = 0xF800 (R=31, G=0,  B=0)
