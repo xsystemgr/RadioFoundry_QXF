@@ -152,10 +152,10 @@
     "djmd5"
    ],
    "rom_base": 134217728,
-   "app_base": 134283264,
+   "app_base": 134234112,
    "flash_end": 134742016,
    "app_region": [
-    134283264,
+    134234112,
     134742016
    ],
    "sectors": [
@@ -288,7 +288,7 @@
    "protected": [
     [
      134217728,
-     134283264
+     134234112
     ]
    ],
    "protect": [],
@@ -307,12 +307,14 @@
    "codec_run": null,
    "codec_tables": null,
    "loader_id": null,
-   "loader_keys": "PTT (hold while powering on)",
+   "loader_keys": "PF1 + PF2 (hold while powering on)",
    "loader_sign": "",
    "bootloader_steps": [
     "Power off the radio.",
-    "Hold PTT and connect USB.",
-    "The radio enumerates as 'GD32 Virtual ComPort in FS Mode' (USB ID 28E9:018A).",
+    "Hold PF1 (top side key) and PF2 (lower side key) simultaneously.",
+    "While holding both keys, press Power On.",
+    "Release when the radio enumerates as 'GD32 Virtual ComPort in FS Mode' (USB ID 28E9:018A).",
+    "Connect USB cable.",
     "Windows: install the CDC serial driver (usbser.sys) via Device Manager if needed.",
     "rfoundry will find the COM port and use the Anytone update protocol automatically."
    ],
