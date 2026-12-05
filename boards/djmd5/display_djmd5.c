@@ -3,20 +3,30 @@
 // Alinco DJ-MD5 display driver — ZEL1008 TFT panel.
 //
 // Transport: GPIO bit-bang 8080 parallel, 8-bit data bus.
-// Confirmed from stock firmware binary (DJ-MD5-COM_V1.13e) static analysis:
-//   D0-D7  = PE7-PE14   (write-modify via GPIOE OCTL, mask 0x807F, shift 7)
+// Confirmed from stock firmware binary (DJ-MD5-COM_V1.13e) static analysis (v2):
+//   D0-D7  = PE7-PE14   (write-modify via GPIOE ODR, mask 0x807F, shift 7)
 //   DC     = PB10       (low=command, high=data)
 //   RESET  = PB11       (active low)
 //   CS     = PB12       (active low)
 //   WR     = PB13       (active low, write strobe)
-//   RD     = PE15       (held high; no readback needed)
-//   BL     = PB0        (confirmed from service manual §6)
+//   RD     = PE15       (stock clears this in general GPIO setup; held LOW)
+//   BL     = PB0        (TIM1 CH1N, AF push-pull — nibble 0xB in CRL)
 //
-// Controller: ST7735S-compatible command set (B1/B2/B3/B4/C0-C5/E0/E1 gamma).
-// Init sequence extracted verbatim from stock function at 0x08031822.
-// Window: 128×160 (CASET 0x00-0x7F, RASET 0x00-0x9F in stock init).
-// MADCTL = 0xE8 (from stock), COLMOD = 0x55 (16-bit RGB565).
-// Display On (0x29) is a separate call in stock — not part of the init function.
+// Controller: ST7735S-compatible.
+// Init sequence: verbatim from stock 0x08031822.
+// MADCTL = 0xE8 → MX+MY+MV+BGR → panel rotated: 160 columns × 128 rows.
+// COLMOD = 0x55 (16-bit RGB565, high byte first).
+//
+// Window (from stock full-screen fill at 0x08023682):
+//   2A (column): 0x00 00 00 9F  → 0..159  (160 columns)
+//   2B (row):    0x00 00 00 7F  → 0..127  (128 rows)
+// This differs from the init-only window (2A..80 / 2B..A0); the flush
+// always sets its own window before writing pixels.
+//
+// Backlight: PB0 on TIM1 (base 0x40013400), CH1N (complementary channel 1).
+// Stock: period=0x0FFF (4095), prescaler=3, compare at offset +0x38.
+// Stock brightness table: 2400, 2660, 3120, 3800, 4095 (uint16, 0x080AE3CE).
+// We set compare directly for bring-up; a proper PWM HAL can be added later.
 
 #include "djmd5.h"
 #include "hal_display.h"
@@ -24,48 +34,66 @@
 #include "config.h"
 #include "platform.h"
 
-// ---- Panel geometry -------------------------------------------------------
-// Stock CASET/RASET: 0x00-0x80 (128 columns), 0x00-0xA0 (160 rows)
-#define PANEL_W     128u
-#define PANEL_H     160u
+// ---- Panel geometry (MADCTL=0xE8: MX+MY+MV — landscape, 160×128) ----------
+#define PANEL_W     160u
+#define PANEL_H     128u
 
-// ---- GPIO bases -----------------------------------------------------------
-#define GPIOB_ODR   (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_ODR))
+// ---- GPIO register shortcuts -----------------------------------------------
+#define GPIOB_CRL   (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_CRL))
+#define GPIOB_CRH   (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_CRH))
 #define GPIOB_BSRR  (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_BSRR))
 #define GPIOB_BRR   (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_BRR))
+
+#define GPIOE_CRL   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_CRL))
+#define GPIOE_CRH   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_CRH))
 #define GPIOE_ODR   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_ODR))
 #define GPIOE_BSRR  (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BSRR))
 #define GPIOE_BRR   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BRR))
 
-// ---- GPIOB pin masks (stock-confirmed) ------------------------------------
-#define PIN_BL      (1u << 0)   // PB0  — backlight
-#define PIN_DC      (1u << 10)  // PB10 — data/command
+// ---- GPIOB pin masks -------------------------------------------------------
+#define PIN_DC      (1u << 10)  // PB10 — RS/DC
 #define PIN_RST     (1u << 11)  // PB11 — reset (active low)
 #define PIN_CS      (1u << 12)  // PB12 — chip select (active low)
 #define PIN_WR      (1u << 13)  // PB13 — write strobe (active low)
+// PB0 is TIM1 CH1N (AF PP) — do not drive it as a plain GPIO output
 
-// ---- GPIOE constants (stock-confirmed) ------------------------------------
-// D0-D7 live at PE7-PE14. The stock read-modify-write:
-//   new_odr = (old_odr & 0x807F) | (byte << 7)
-// preserves PE0-PE6 and PE15, writes the byte into PE7-PE14.
-#define PE_DATA_MASK    0x7F80u     // bits 7-14
-#define PE_KEEP_MASK    0x807Fu     // bits 0-6, 15
-#define PE_DATA_SHIFT   7
+// ---- GPIOE data bus -------------------------------------------------------
+// D0-D7 on PE7-PE14. Stock read-modify-write:
+//   ODR = (ODR & 0x807F) | (byte << 7)
+// PE15 is left LOW (stock clears it in general GPIO setup; it is not RD).
+#define PE_KEEP_MASK    0x807Fu
+#define PE_DATA_SHIFT   7u
 
-// RD (PE15) stays high: set once in init and never touched again.
-#define PIN_RD      (1u << 15)  // PE15
+// ---- TIM1 backlight (stock: base 0x40013400, CH1N compare at +0x38) -------
+#define TIM1_BASE       0x40013400u
+#define TIM1_CR1        (*(volatile uint16_t *)(TIM1_BASE + 0x00u))
+#define TIM1_CR2        (*(volatile uint16_t *)(TIM1_BASE + 0x04u))
+#define TIM1_SMCR       (*(volatile uint16_t *)(TIM1_BASE + 0x08u))
+#define TIM1_CCER       (*(volatile uint16_t *)(TIM1_BASE + 0x20u))
+#define TIM1_PSC        (*(volatile uint16_t *)(TIM1_BASE + 0x28u))
+#define TIM1_ARR        (*(volatile uint16_t *)(TIM1_BASE + 0x2Cu))
+#define TIM1_CCR1       (*(volatile uint16_t *)(TIM1_BASE + 0x34u))  // CH1 compare
+#define TIM1_CCR1N      (*(volatile uint16_t *)(TIM1_BASE + 0x38u))  // CH1N compare (stock)
+#define TIM1_BDTR       (*(volatile uint16_t *)(TIM1_BASE + 0x44u))
 
-// ---- Low-level GPIO helpers -----------------------------------------------
-static inline void dc_low(void)   { GPIOB_BRR  = PIN_DC; }
-static inline void dc_high(void)  { GPIOB_BSRR = PIN_DC; }
-static inline void cs_low(void)   { GPIOB_BRR  = PIN_CS; }
-static inline void cs_high(void)  { GPIOB_BSRR = PIN_CS; }
-static inline void wr_low(void)   { GPIOB_BRR  = PIN_WR; }
-static inline void wr_high(void)  { GPIOB_BSRR = PIN_WR; }
+#define TIM1_PERIOD     0x0FFFu     // stock: ARR = 4095
+#define TIM1_PRESCALER  3u          // stock: PSC = 3
+#define BL_FULL         4095u       // stock brightness table max
+
+// ---- RCC clock enables -----------------------------------------------------
+// APB2ENR bit for TIM1 (bit 11) and AFIO (bit 0)
+#define RCC_APB2ENR_TIM1EN  (1u << 11)
+#define RCC_APB2ENR_AFIOEN  (1u << 0)
+
+// ---- Low-level GPIO helpers ------------------------------------------------
+static inline void dc_low(void)   { GPIOB_BRR  = PIN_DC;  }
+static inline void dc_high(void)  { GPIOB_BSRR = PIN_DC;  }
+static inline void cs_low(void)   { GPIOB_BRR  = PIN_CS;  }
+static inline void cs_high(void)  { GPIOB_BSRR = PIN_CS;  }
+static inline void wr_low(void)   { GPIOB_BRR  = PIN_WR;  }
+static inline void wr_high(void)  { GPIOB_BSRR = PIN_WR;  }
 static inline void rst_low(void)  { GPIOB_BRR  = PIN_RST; }
 static inline void rst_high(void) { GPIOB_BSRR = PIN_RST; }
-static inline void bl_on(void)    { GPIOB_BSRR = PIN_BL; }
-static inline void bl_off(void)   { GPIOB_BRR  = PIN_BL; }
 
 // Write byte to PE7-PE14 (read-modify-write, confirmed from stock 0x080572FE)
 static inline void pe_data_byte(uint8_t b)
@@ -75,8 +103,7 @@ static inline void pe_data_byte(uint8_t b)
     GPIOE_ODR = odr;
 }
 
-// Send one command byte (DC low, CS low, data, WR strobe, CS high)
-// Matches stock lcd_write_command at 0x0805731C.
+// Send command byte (DC low)
 static void lcd_cmd(uint8_t c)
 {
     dc_low();
@@ -87,8 +114,7 @@ static void lcd_cmd(uint8_t c)
     cs_high();
 }
 
-// Send one data byte (DC high, CS low, data, WR strobe, CS high)
-// Matches stock lcd_write_data at 0x080573A0.
+// Send data byte (DC high)
 static void lcd_data(uint8_t d)
 {
     dc_high();
@@ -99,58 +125,101 @@ static void lcd_data(uint8_t d)
     cs_high();
 }
 
-// Send a 16-bit pixel (high byte first, confirmed COLMOD=0x55 RGB565)
+// Send 16-bit pixel high byte first (COLMOD=0x55 RGB565)
 static inline void lcd_pixel(uint16_t px)
 {
     lcd_data((uint8_t)(px >> 8));
     lcd_data((uint8_t)(px & 0xFFu));
 }
 
-// ---- GPIO / clock init ----------------------------------------------------
+// ---- Helper: set one CRL/CRH nibble (pins 0-7 → CRL, 8-15 → CRH) ---------
+// nibble_val = (CNF[1:0] << 2) | MODE[1:0]; e.g. 0x3 = out PP 50 MHz
+static inline void pin_cfg(volatile uint32_t *reg, unsigned pin_in_word,
+                            uint32_t nibble_val)
+{
+    *reg = (*reg & ~(0xFu << (pin_in_word * 4u))) |
+           (nibble_val << (pin_in_word * 4u));
+}
+
+// ---- GPIO / clock / TIM1 init ----------------------------------------------
 static void gpio_init(void)
 {
     volatile uint32_t *apb2enr = (volatile uint32_t *)(GD32_RCC + RCC_APB2ENR);
-    *apb2enr |= RCC_APB2ENR_IOPBEN | RCC_APB2ENR_IOPEEN;
 
-    volatile uint32_t *b_crl = (volatile uint32_t *)(GD32_GPIO_B + GPIO_CRL);
-    volatile uint32_t *b_crh = (volatile uint32_t *)(GD32_GPIO_B + GPIO_CRH);
-    volatile uint32_t *e_crh = (volatile uint32_t *)(GD32_GPIO_E + GPIO_CRH);
+    // Enable clocks: AFIO, GPIOB, GPIOE, TIM1
+    *apb2enr |= RCC_APB2ENR_AFIOEN | RCC_APB2ENR_IOPBEN |
+                RCC_APB2ENR_IOPEEN | RCC_APB2ENR_TIM1EN;
 
-    // Helper: set one pin to push-pull output 50 MHz (nibble 0x3)
-    #define OUT_PP_50(word, pin_in_word)                                    \
-        (word) = ((word) & ~(0xFu << ((pin_in_word) * 4))) |               \
-                 (0x3u << ((pin_in_word) * 4))
+    // PB0 — TIM1 CH1N, AF push-pull 50 MHz.
+    // Stock nibble: mode=3 (50 MHz), CNF=0x10 → (0x10 >> 2) | mode → but
+    // in GD32F30x CRL format: MODE[1:0]|CNF[1:0] per 4 bits:
+    // bits [1:0]=MODE=11 (50 MHz), bits [3:2]=CNF=10 (AF PP) → nibble = 0xB
+    pin_cfg(&GPIOB_CRL, 0u, 0xBu);     // PB0 AF PP 50 MHz — TIM1 CH1N
 
-    // PB0 (BL), PB10 (DC), PB11 (RST), PB12 (CS), PB13 (WR) — output PP
-    OUT_PP_50(*b_crl, 0);           // PB0
-    OUT_PP_50(*b_crh, 2);           // PB10
-    OUT_PP_50(*b_crh, 3);           // PB11
-    OUT_PP_50(*b_crh, 4);           // PB12
-    OUT_PP_50(*b_crh, 5);           // PB13
+    // PB10 (DC), PB11 (RST), PB12 (CS), PB13 (WR) — output PP 50 MHz (0x3)
+    pin_cfg(&GPIOB_CRH, 2u, 0x3u);     // PB10
+    pin_cfg(&GPIOB_CRH, 3u, 0x3u);     // PB11
+    pin_cfg(&GPIOB_CRH, 4u, 0x3u);     // PB12
+    pin_cfg(&GPIOB_CRH, 5u, 0x3u);     // PB13
 
-    // PE7 (D0) is in CRL (pins 0-7); PE8-PE14 (D1-D7) and PE15 (RD) are in CRH.
-    volatile uint32_t *e_crl = (volatile uint32_t *)(GD32_GPIO_E + GPIO_CRL);
-    OUT_PP_50(*e_crl, 7);           // PE7  — D0
-    for (int i = 0; i <= 6; i++) {  // PE8-PE14 — D1-D7
-        OUT_PP_50(*e_crh, i);
+    // PE7 (D0) — output PP 50 MHz; in CRL (pins 0-7)
+    pin_cfg(&GPIOE_CRL, 7u, 0x3u);
+
+    // PE8-PE14 (D1-D7) — output PP 50 MHz; in CRH (pins 8-15)
+    for (unsigned i = 0u; i <= 6u; i++) {
+        pin_cfg(&GPIOE_CRH, i, 0x3u);
     }
-    OUT_PP_50(*e_crh, 7);           // PE15 — RD (held high, no readback)
 
-    #undef OUT_PP_50
+    // PE15 — stock clears this in general GPIO setup; leave low (default after reset).
+    // Do NOT set high — previous assumption was wrong per v2 handoff.
 
-    // Initial pin states: everything idle (CS/WR/RST/DC/RD high, BL off)
+    // Initial control pin states: DC/RST/CS/WR all high (idle); data bus 0
     GPIOB_BSRR = PIN_DC | PIN_RST | PIN_CS | PIN_WR;
-    bl_off();
-    GPIOE_BSRR = PIN_RD;
+    GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);   // data pins 0, PE15 low
 }
 
-// ---- Stock init sequence (extracted from 0x08031822) ----------------------
-// Verbatim command/data pairs as disassembled from stock binary.
-// MADCTL=0xE8 and COLMOD=0x55 preserved exactly as in stock.
+// Set up TIM1 for PWM on PB0 (CH1N, complementary channel).
+// Stock: period=4095, prescaler=3, compare at register offset +0x38.
+// BDTR bit 15 (MOE — main output enable) must be set for TIM1 advanced outputs.
+static void tim1_pwm_init(void)
+{
+    // Stop timer while configuring
+    TIM1_CR1   = 0x0000u;
+
+    TIM1_PSC   = (uint16_t)TIM1_PRESCALER;
+    TIM1_ARR   = (uint16_t)TIM1_PERIOD;
+    TIM1_CCR1N = 0u;        // compare = 0 → backlight off initially
+
+    // CH1 output compare: PWM mode 1 (OC1M=110), preload enable
+    // CCMR1 (offset +0x18): OC1M[2:0]=110, OC1PE=1 → 0x0068
+    *(volatile uint16_t *)(TIM1_BASE + 0x18u) = 0x0068u;
+
+    // CCER: CC1NE (CH1N output enable) = bit 2
+    TIM1_CCER  = (1u << 2);
+
+    // BDTR: MOE (bit 15) = main output enable; stock also sets bit 15 (0x8000)
+    TIM1_BDTR  = 0x8000u;
+
+    // CR2: nothing special needed
+    TIM1_CR2   = 0x0000u;
+
+    // Start timer: CEN=1, ARPE=1 (auto-reload preload)
+    TIM1_CR1   = 0x0081u;
+
+    // Generate update event to load PSC/ARR into shadow registers
+    *(volatile uint16_t *)(TIM1_BASE + 0x14u) = 0x0001u;  // EGR: UG=1
+}
+
+// Set backlight brightness (0 = off, 4095 = max)
+static void bl_set(uint16_t level)
+{
+    TIM1_CCR1N = level;
+}
+
+// ---- Stock init sequence (extracted verbatim from 0x08031822) --------------
 static void lcd_init_seq(void)
 {
-    // Reset sequence (from stock: RST high, delay 100, RST low, delay 100,
-    //   RST high, delay 500, then CMD 0x11 + delay 120)
+    // Reset sequence: high 100 ms, low 100 ms, high 500 ms
     rst_high();
     gd32_delay_ms(100);
     rst_low();
@@ -161,13 +230,13 @@ static void lcd_init_seq(void)
     lcd_cmd(0x11);              // SLPOUT
     gd32_delay_ms(120);
 
-    lcd_cmd(0xB1);              // Frame rate control (normal mode)
+    lcd_cmd(0xB1);              // Frame rate (normal mode)
     lcd_data(0x01); lcd_data(0x01); lcd_data(0x01);
 
-    lcd_cmd(0xB2);              // Frame rate control (idle mode)
+    lcd_cmd(0xB2);              // Frame rate (idle mode)
     lcd_data(0x01); lcd_data(0x01); lcd_data(0x01);
 
-    lcd_cmd(0xB3);              // Frame rate control (partial mode)
+    lcd_cmd(0xB3);              // Frame rate (partial mode)
     lcd_data(0x01); lcd_data(0x01); lcd_data(0x01);
     lcd_data(0x01); lcd_data(0x01); lcd_data(0x01);
 
@@ -192,16 +261,16 @@ static void lcd_init_seq(void)
     lcd_cmd(0xC5);              // VCOM control
     lcd_data(0x0C);
 
-    lcd_cmd(0x36);              // MADCTL — memory access control
-    lcd_data(0xE8);             // ← stock value; do NOT change to 0x88
+    lcd_cmd(0x36);              // MADCTL
+    lcd_data(0xE8);             // MX+MY+MV+BGR → 160 columns × 128 rows
 
-    lcd_cmd(0xE0);              // Positive gamma
+    lcd_cmd(0xE0);              // Positive gamma (16 bytes)
     lcd_data(0x05); lcd_data(0x1A); lcd_data(0x0C); lcd_data(0x0E);
     lcd_data(0x3A); lcd_data(0x34); lcd_data(0x2D); lcd_data(0x2F);
     lcd_data(0x2D); lcd_data(0x2A); lcd_data(0x2F); lcd_data(0x3C);
     lcd_data(0x00); lcd_data(0x01); lcd_data(0x02); lcd_data(0x10);
 
-    lcd_cmd(0xE1);              // Negative gamma
+    lcd_cmd(0xE1);              // Negative gamma (16 bytes)
     lcd_data(0x04); lcd_data(0x1B); lcd_data(0x0D); lcd_data(0x0E);
     lcd_data(0x2D); lcd_data(0x29); lcd_data(0x24); lcd_data(0x29);
     lcd_data(0x28); lcd_data(0x26); lcd_data(0x31); lcd_data(0x3B);
@@ -210,46 +279,44 @@ static void lcd_init_seq(void)
     lcd_cmd(0x3A);              // COLMOD: 16-bit RGB565
     lcd_data(0x55);
 
-    // Stock clears the window: RAMWR, CASET 0x00-0x7F, RASET 0x00-0xA0
-    lcd_cmd(0x2C);              // RAMWR (begin pixel write; stock uses this to clear)
+    lcd_cmd(0x2C);              // RAMWR (init; stock uses it to begin clear)
 
-    lcd_cmd(0x2A);              // CASET (column address)
-    lcd_data(0x00); lcd_data(0x00);
-    lcd_data(0x00); lcd_data(0x80);    // end col 0x80 = 128
+    // Init-only window (stock init table values, before full-screen redraw)
+    lcd_cmd(0x2A); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x80);
+    lcd_cmd(0x2B); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0xA0);
 
-    lcd_cmd(0x2B);              // RASET (row address)
-    lcd_data(0x00); lcd_data(0x00);
-    lcd_data(0x00); lcd_data(0xA0);    // end row 0xA0 = 160
-
-    // Stock: delay 200, then calls 0x08023674(0) then Display Off (0x28).
-    // We skip Display Off and go straight to Display On.
     gd32_delay_ms(200);
 
-    lcd_cmd(0x29);              // DISPON — Display On (stock: separate call at 0x08031AE2)
+    lcd_cmd(0x29);              // DISPON
 }
 
-// ---- Window + pixel burst -------------------------------------------------
+// ---- Pixel window for framebuffer flush ------------------------------------
+// From stock full-screen fill at 0x08023682:
+//   2A: 00 00 00 9F → columns 0..159 (MADCTL MV swaps axes)
+//   2B: 00 00 00 7F → rows    0..127
+// This window must be set before every RAMWR burst.
 static void set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
     lcd_cmd(0x2A);
     lcd_data(0x00); lcd_data((uint8_t)x0);
-    lcd_data(0x00); lcd_data((uint8_t)(x1 - 1));
+    lcd_data(0x00); lcd_data((uint8_t)(x1 - 1u));
 
     lcd_cmd(0x2B);
     lcd_data(0x00); lcd_data((uint8_t)y0);
-    lcd_data(0x00); lcd_data((uint8_t)(y1 - 1));
+    lcd_data(0x00); lcd_data((uint8_t)(y1 - 1u));
 
     lcd_cmd(0x2C);  // RAMWR
 }
 
-// ---- hal_display_t callbacks ----------------------------------------------
+// ---- hal_display_t callbacks -----------------------------------------------
 static bool disp_ready;
 
 static void display_init(void)
 {
     gpio_init();
+    tim1_pwm_init();
     lcd_init_seq();
-    bl_on();
+    bl_set(BL_FULL);    // backlight on after Display On
     disp_ready = true;
 }
 
@@ -261,16 +328,16 @@ static void display_flush(const void *fb, const uint16_t *palette,
     }
     // Frame buffer: 4bpp indexed, GFX_MAX_COLS wide.
     // Two pixels per byte: high nibble = left pixel, low nibble = right pixel.
-    uint32_t fbw = PANEL_W;
+    uint32_t fbw    = PANEL_W;
     uint32_t stride = (fbw + 1u) / 2u;
-    const uint8_t *src = (const uint8_t *)fb + y0 * stride;
+    const uint8_t *src = (const uint8_t *)fb + (uint32_t)y0 * stride;
 
-    set_window(0, y0, (uint16_t)fbw, y1);
+    set_window(0u, y0, (uint16_t)fbw, y1);
 
     for (uint16_t y = y0; y < y1; y++) {
-        for (uint32_t x = 0; x < fbw; x++) {
-            uint8_t nib = src[x >> 1];
-            uint8_t idx = (x & 1u) ? (nib & 0x0Fu) : (nib >> 4);
+        for (uint32_t x = 0u; x < fbw; x++) {
+            uint8_t nib = src[x >> 1u];
+            uint8_t idx = (x & 1u) ? (nib & 0x0Fu) : (nib >> 4u);
             lcd_pixel(palette[idx]);
         }
         src += stride;
@@ -279,15 +346,11 @@ static void display_flush(const void *fb, const uint16_t *palette,
 
 static void display_set_backlight(uint8_t percent)
 {
-    // Simple on/off; wire to TIM3 PWM later for dimming
-    if (percent > 0) {
-        bl_on();
-    } else {
-        bl_off();
-    }
+    uint16_t level = (uint16_t)(((uint32_t)percent * BL_FULL) / 100u);
+    bl_set(level);
 }
 
-// ---- HAL export -----------------------------------------------------------
+// ---- HAL export ------------------------------------------------------------
 const hal_display_t djmd5_display = {
     .width         = PANEL_W,
     .height        = PANEL_H,

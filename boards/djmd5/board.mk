@@ -22,11 +22,13 @@ BOARD_DIRS := boards/djmd5 \
 MCU_DEFS   += -DCONFIG_DMR=1
 
 # DJ-MD5 display: ZEL1008 TFT panel, GPIO bit-bang 8080 parallel (8-bit data bus on PE7-PE14).
-# Controller: ST7735S-compatible (confirmed from stock binary 0x08031822).
-# Init sequence extracted verbatim from stock; no external driver library required.
-# Panel: 128×160. Frame buffer: 128×160 at 4 bpp (16-color palette) = 10240 bytes.
-# 96 KB RAM constraint: 128×160 at 4bpp fits comfortably alongside FreeRTOS.
-MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=160u -DGFX_MAX_COLS=128u
+# Controller: ST7735S-compatible (confirmed from stock binary 0x08031822, v2 handoff).
+# MADCTL=0xE8 (MX+MY+MV+BGR) → panel is landscape: 160 columns × 128 rows.
+# Full-screen window from stock: 2A 0..159 (cols), 2B 0..127 (rows).
+# Backlight: PB0 on TIM1 CH1N (AF PP), period=4095, prescaler=3.
+# Frame buffer: 160×128 at 4 bpp (16-color palette) = 10240 bytes.
+# 96 KB RAM constraint: 160×128 at 4bpp fits comfortably alongside FreeRTOS.
+MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
 
 # SCT3258 bootloader: define this when the board has a bootloader blob linked in.
 # See boards/djmd5/sct_boot.h (not in this repo) for the blob declaration.
