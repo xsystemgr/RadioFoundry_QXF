@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# Build rfoundry-loader-gui.exe on Windows and upload it as a workflow artifact.
+# Triggered on every push to djmd5-port that touches the loader GUI sources,
+# and manually from the Actions tab (workflow_dispatch).
+#
+# Download the exe from the run's "Artifacts" section after the job finishes.
+
+name: Loader GUI (Windows exe)
+
+on:
+  push:
+    branches: [djmd5-port, main]
+    paths:
+      - 'tools/rfoundry/rfoundry/loader_gui.py'
+      - 'tools/rfoundry/rfoundry/anytonecdc.py'
+      - 'tools/rfoundry/rfoundry/cli.py'
+      - 'tools/rfoundry/loader_gui.spec'
+      - 'tools/rfoundry/rfoundry_loader_gui_entry.py'
+      - 'tools/rfoundry/build_exe.bat'
+      - '.github/workflows/loader-gui-exe.yml'
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    name: Build rfoundry-loader-gui.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        working-directory: tools/rfoundry
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller PySide6 pyserial
+
+      - name: Build exe
+        working-directory: tools/rfoundry
+        run: python -m PyInstaller loader_gui.spec --clean --noconfirm
+
+      - name: Verify output
+        working-directory: tools/rfoundry
+        run: |
+          if (!(Test-Path "dist\rfoundry-loader-gui.exe")) {
+            Write-Error "Build failed: exe not found"
+            exit 1
+          }
+          $size = (Get-Item "dist\rfoundry-loader-gui.exe").Length
+          Write-Host "rfoundry-loader-gui.exe size: $([math]::Round($size/1MB, 1)) MB"
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rfoundry-loader-gui-windows
+          path: tools/rfoundry/dist/rfoundry-loader-gui.exe
+          retention-days: 30
