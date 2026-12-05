@@ -146,6 +146,29 @@ static void lcd_color(uint16_t px)
     lcd_data((uint8_t)(px & 0xFFu));
 }
 
+// ---- Diagnostic: blink green LED N times so we know where we are -----------
+// Each blink = 200 ms on + 200 ms off (pure spin, no SysTick).
+// Called at checkpoints; count the flashes to find the hang point.
+// Uses a simple spin loop so it works even if SysTick is broken.
+static void diag_spin_ms(uint32_t ms)
+{
+    // At 120 MHz, ~12000 iterations ≈ 100 µs (conservatively).
+    // We loop ms * 1200 times; each iteration is ~1 cycle pair.
+    volatile uint32_t n = ms * 12000u;
+    while (n--) {}
+}
+
+static void diag_blink(unsigned count)
+{
+    for (unsigned i = 0u; i < count; i++) {
+        GPIOC_BSRR = PIN_LED_GREEN;
+        diag_spin_ms(250u);
+        GPIOC_BRR  = PIN_LED_GREEN;
+        diag_spin_ms(250u);
+    }
+    diag_spin_ms(600u);  // pause between groups
+}
+
 // ---- Hardware init ----------------------------------------------------------
 static void hw_init(void)
 {
@@ -170,11 +193,13 @@ static void hw_init(void)
     pin_cfg(&GPIOC_CRH, 2u, 0x3u);         // PC10 SPK AMP
     GPIOC_BRR = PIN_VHF_PA | PIN_UHF_PA | PIN_SPK_AMP_EN;
 
-    // --- LEDs: green on (shows init running), red off ----------------------
+    // --- LEDs: configure outputs -------------------------------------------
     pin_cfg(&GPIOC_CRH, 3u, 0x3u);         // PC11 LED green
     pin_cfg(&GPIOC_CRH, 4u, 0x3u);         // PC12 LED red
-    GPIOC_BSRR = PIN_LED_GREEN;
-    GPIOC_BRR  = PIN_LED_RED;
+    GPIOC_BRR = PIN_LED_GREEN | PIN_LED_RED;
+
+    // CHECKPOINT 1: GPIO clocks + power latch + LEDs configured
+    diag_blink(1u);
 
     // --- Display control pins: PB10-PB13 output PP 50 MHz ------------------
     pin_cfg(&GPIOB_CRH, 2u, 0x3u);         // PB10 DC
@@ -201,6 +226,9 @@ static void hw_init(void)
     GPIOB_BSRR = PIN_DC | PIN_RST | PIN_CS | PIN_WR;
     GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);
 
+    // CHECKPOINT 2: all GPIO pins configured, control pins idle-high
+    diag_blink(2u);
+
     // --- TIMER7 PWM init (factory-verified register sequence) ----------------
     // Peripheral reset: clears any bootloader leftovers in TIMER7 only.
     volatile uint32_t *apb2rst = (volatile uint32_t *)(GD32_RCC + 0x0Cu);
@@ -225,14 +253,23 @@ static void hw_init(void)
     T7_BDTR  = (uint16_t)(bdtr | 0x8000u);
     T7_EGR   = 1u;              // update event: latch prescaler + preloads
     T7_CR1   = (uint16_t)(T7_CR1 | 0x0081u); // ARPE + CEN: start
+
+    // CHECKPOINT 3: TIMER7 started
+    diag_blink(3u);
 }
 
 // ---- ST7735S init sequence (from stock 0x08031822) -------------------------
 static void lcd_init(void)
 {
+    // CHECKPOINT 4: entering lcd_init
+    diag_blink(4u);
+
     rst_high(); gd32_delay_ms(100);
     rst_low();  gd32_delay_ms(100);
     rst_high(); gd32_delay_ms(500);
+
+    // CHECKPOINT 5: after RST sequence, before SLPOUT
+    diag_blink(5u);
 
     lcd_cmd(0x11); gd32_delay_ms(120);     // SLPOUT
 
@@ -271,8 +308,14 @@ static void lcd_init(void)
     lcd_cmd(0x2A); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x80);
     lcd_cmd(0x2B); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0xA0);
 
+    // CHECKPOINT 6: before DISPON
+    diag_blink(6u);
+
     gd32_delay_ms(200);
     lcd_cmd(0x29);                          // DISPON
+
+    // CHECKPOINT 7: lcd_init complete
+    diag_blink(7u);
 }
 
 // ---- Fill full screen with one RGB565 color ---------------------------------
@@ -304,6 +347,9 @@ void djmd5_lcd_colortest(void)
 {
     hw_init();
     lcd_init();
+
+    // CHECKPOINT 8: backlight on
+    diag_blink(8u);
 
     // Backlight full brightness: TIMER7 running, set compare to max
     bl_set(BL_FULL);
