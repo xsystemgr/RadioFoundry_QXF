@@ -192,6 +192,12 @@ APP_SRC += core/debuglink/dl_fmt.c
 endif
 endif
 
+# Board-specific source exclusions (set in board.mk before APP_SRC is assembled).
+# Used by the DJ-MD5 colortest build to replace the platform FreeRTOS main.
+ifneq ($(DJMD5_COLORTEST_EXCL),)
+APP_SRC := $(filter-out $(DJMD5_COLORTEST_EXCL),$(APP_SRC))
+endif
+
 INCLUDES := -Ihal -Icore -Idrivers -Iboards/$(BOARD) -Iplatform/$(PLATFORM) -I$(BUILD)/gen $(PLATFORM_INC)
 
 # Firmware version: the commit, with -dirty when tracked files differ from it or untracked sources sit in the built

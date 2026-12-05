@@ -23,8 +23,13 @@
 // This differs from the init-only window (2A..80 / 2B..A0); the flush
 // always sets its own window before writing pixels.
 //
-// Backlight: PB0 on TIM1 (base 0x40013400), CH1N (complementary channel 1).
-// Stock: period=0x0FFF (4095), prescaler=3, compare at offset +0x38.
+// Backlight: PB0 on TIMER7 (GD32F30x base 0x40013400), CH1N (complementary channel 1).
+// IMPORTANT: on GD32F30x the advanced timer at 0x40013400 is TIMER7, not TIM1.
+//   TIM1 is at 0x40012C00 (APB2ENR bit 11).
+//   TIMER7 is at 0x40013400 (APB2ENR bit 13).
+// Stock: period=0x0FFF (4095), prescaler=3, compare at offset +0x38 ← stock CCR1N.
+// CH1N is the complementary output of CH1; both share CCR1 (offset +0x34).
+// Stock appears to use the shadow CCR1N register directly at +0x38 for brightness.
 // Stock brightness table: 2400, 2660, 3120, 3800, 4095 (uint16, 0x080AE3CE).
 // We set compare directly for bring-up; a proper PWM HAL can be added later.
 
@@ -64,26 +69,32 @@
 #define PE_KEEP_MASK    0x807Fu
 #define PE_DATA_SHIFT   7u
 
-// ---- TIM1 backlight (stock: base 0x40013400, CH1N compare at +0x38) -------
-#define TIM1_BASE       0x40013400u
-#define TIM1_CR1        (*(volatile uint16_t *)(TIM1_BASE + 0x00u))
-#define TIM1_CR2        (*(volatile uint16_t *)(TIM1_BASE + 0x04u))
-#define TIM1_SMCR       (*(volatile uint16_t *)(TIM1_BASE + 0x08u))
-#define TIM1_CCER       (*(volatile uint16_t *)(TIM1_BASE + 0x20u))
-#define TIM1_PSC        (*(volatile uint16_t *)(TIM1_BASE + 0x28u))
-#define TIM1_ARR        (*(volatile uint16_t *)(TIM1_BASE + 0x2Cu))
-#define TIM1_CCR1       (*(volatile uint16_t *)(TIM1_BASE + 0x34u))  // CH1 compare
-#define TIM1_CCR1N      (*(volatile uint16_t *)(TIM1_BASE + 0x38u))  // CH1N compare (stock)
-#define TIM1_BDTR       (*(volatile uint16_t *)(TIM1_BASE + 0x44u))
+// ---- TIMER7 backlight (GD32F30x: base 0x40013400, APB2ENR bit 13) ---------
+// TIMER7 is the advanced timer whose PB0 output is CH1N (complementary).
+// CH1N is the inverted/complementary output of CH1; they share CCR1 at +0x34.
+// Stock firmware uses register offset +0x38 (CCR1N shadow) for the compare value.
+// BDTR bit 15 (MOE) must be set to enable any complementary output.
+#define TIMER7_BASE     0x40013400u
+#define TIMER7_CR1      (*(volatile uint16_t *)(TIMER7_BASE + 0x00u))
+#define TIMER7_CR2      (*(volatile uint16_t *)(TIMER7_BASE + 0x04u))
+#define TIMER7_CCER     (*(volatile uint16_t *)(TIMER7_BASE + 0x20u))
+#define TIMER7_PSC      (*(volatile uint16_t *)(TIMER7_BASE + 0x28u))
+#define TIMER7_ARR      (*(volatile uint16_t *)(TIMER7_BASE + 0x2Cu))
+#define TIMER7_CCR1     (*(volatile uint16_t *)(TIMER7_BASE + 0x34u))  // CH1 compare
+#define TIMER7_CCR1N    (*(volatile uint16_t *)(TIMER7_BASE + 0x38u))  // stock uses this
+#define TIMER7_BDTR     (*(volatile uint16_t *)(TIMER7_BASE + 0x44u))
+#define TIMER7_EGR      (*(volatile uint16_t *)(TIMER7_BASE + 0x14u))
+#define TIMER7_CCMR1    (*(volatile uint16_t *)(TIMER7_BASE + 0x18u))
 
-#define TIM1_PERIOD     0x0FFFu     // stock: ARR = 4095
-#define TIM1_PRESCALER  3u          // stock: PSC = 3
+#define TIMER7_PERIOD   0x0FFFu     // stock: ARR = 4095
+#define TIMER7_PRESCALER 3u         // stock: PSC = 3
 #define BL_FULL         4095u       // stock brightness table max
 
 // ---- RCC clock enables -----------------------------------------------------
-// APB2ENR bit for TIM1 (bit 11) and AFIO (bit 0)
-#define RCC_APB2ENR_TIM1EN  (1u << 11)
-#define RCC_APB2ENR_AFIOEN  (1u << 0)
+// APB2ENR bit 13 = TIMER7 (NOT bit 11 = TIM1; TIM1 is at 0x40012C00)
+// APB2ENR bit 0  = AFIO
+#define RCC_APB2ENR_TIMER7EN (1u << 13)
+#define RCC_APB2ENR_AFIOEN   (1u << 0)
 
 // ---- Low-level GPIO helpers ------------------------------------------------
 static inline void dc_low(void)   { GPIOB_BRR  = PIN_DC;  }
@@ -146,9 +157,10 @@ static void gpio_init(void)
 {
     volatile uint32_t *apb2enr = (volatile uint32_t *)(GD32_RCC + RCC_APB2ENR);
 
-    // Enable clocks: AFIO, GPIOB, GPIOE, TIM1
+    // Enable clocks: AFIO, GPIOB, GPIOE, TIMER7
+    // TIMER7 is at 0x40013400 → APB2ENR bit 13 (not bit 11, which is TIM1)
     *apb2enr |= RCC_APB2ENR_AFIOEN | RCC_APB2ENR_IOPBEN |
-                RCC_APB2ENR_IOPEEN | RCC_APB2ENR_TIM1EN;
+                RCC_APB2ENR_IOPEEN | RCC_APB2ENR_TIMER7EN;
 
     // PB0 — TIM1 CH1N, AF push-pull 50 MHz.
     // Stock nibble: mode=3 (50 MHz), CNF=0x10 → (0x10 >> 2) | mode → but
@@ -170,50 +182,60 @@ static void gpio_init(void)
         pin_cfg(&GPIOE_CRH, i, 0x3u);
     }
 
-    // PE15 — stock clears this in general GPIO setup; leave low (default after reset).
-    // Do NOT set high — previous assumption was wrong per v2 handoff.
+    // PE15 — stock clears this in general GPIO setup (0x0805729C).
+    // Actively drive it low now, in case the reset-state default isn't 0.
+    // Role unconfirmed (possibly RD or a panel enable); stock held it low, so do we.
+    GPIOE_BRR = (1u << 15);
 
     // Initial control pin states: DC/RST/CS/WR all high (idle); data bus 0
     GPIOB_BSRR = PIN_DC | PIN_RST | PIN_CS | PIN_WR;
-    GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);   // data pins 0, PE15 low
+    GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);   // data pins 0, PE15 already cleared
 }
 
-// Set up TIM1 for PWM on PB0 (CH1N, complementary channel).
-// Stock: period=4095, prescaler=3, compare at register offset +0x38.
-// BDTR bit 15 (MOE — main output enable) must be set for TIM1 advanced outputs.
-static void tim1_pwm_init(void)
+// Set up TIMER7 for PWM on PB0 (CH1N, complementary channel 1).
+// TIMER7 base = 0x40013400 on GD32F30x (confirmed from stock binary address).
+// APB2ENR bit 13 enables TIMER7.
+// PB0 is CH1N (complementary output of CH1) in alternate function mode.
+// BDTR bit 15 (MOE — main output enable) must be set for advanced timer outputs.
+// Both CCR1 (+0x34) and the shadow CCR1N (+0x38) control CH1/CH1N duty cycle.
+// Stock uses offset +0x38 for brightness writes; we write both to be safe.
+static void timer7_pwm_init(void)
 {
     // Stop timer while configuring
-    TIM1_CR1   = 0x0000u;
+    TIMER7_CR1  = 0x0000u;
 
-    TIM1_PSC   = (uint16_t)TIM1_PRESCALER;
-    TIM1_ARR   = (uint16_t)TIM1_PERIOD;
-    TIM1_CCR1N = 0u;        // compare = 0 → backlight off initially
+    TIMER7_PSC  = (uint16_t)TIMER7_PRESCALER;
+    TIMER7_ARR  = (uint16_t)TIMER7_PERIOD;
+    TIMER7_CCR1 = 0u;       // CCR1 (CH1 compare) = 0 → backlight off initially
+    TIMER7_CCR1N= 0u;       // CCR1N shadow = 0
 
-    // CH1 output compare: PWM mode 1 (OC1M=110), preload enable
-    // CCMR1 (offset +0x18): OC1M[2:0]=110, OC1PE=1 → 0x0068
-    *(volatile uint16_t *)(TIM1_BASE + 0x18u) = 0x0068u;
+    // CCMR1: CH1 output mode = PWM mode 1 (OC1M=110), preload enable (OC1PE=1)
+    // bits [6:4]=OC1M=110, bit 3=OC1PE=1 → 0x0068
+    TIMER7_CCMR1 = 0x0068u;
 
-    // CCER: CC1NE (CH1N output enable) = bit 2
-    TIM1_CCER  = (1u << 2);
+    // CCER: CC1NE (bit 2) = CH1N output enable; CC1P=0 (active high for CH1)
+    // CC1NP=0 for CH1N active-high complementary output
+    TIMER7_CCER = (1u << 2);
 
-    // BDTR: MOE (bit 15) = main output enable; stock also sets bit 15 (0x8000)
-    TIM1_BDTR  = 0x8000u;
+    // BDTR: MOE (bit 15) = main output enable; required for all advanced timer outputs
+    TIMER7_BDTR = 0x8000u;
 
-    // CR2: nothing special needed
-    TIM1_CR2   = 0x0000u;
+    // CR2: nothing special needed for backlight
+    TIMER7_CR2  = 0x0000u;
 
-    // Start timer: CEN=1, ARPE=1 (auto-reload preload)
-    TIM1_CR1   = 0x0081u;
+    // Generate update event to load PSC/ARR shadow registers before starting
+    TIMER7_EGR  = 0x0001u;  // UG=1
 
-    // Generate update event to load PSC/ARR into shadow registers
-    *(volatile uint16_t *)(TIM1_BASE + 0x14u) = 0x0001u;  // EGR: UG=1
+    // Start timer: CEN=1 (count enable), ARPE=1 (auto-reload preload enable)
+    TIMER7_CR1  = 0x0081u;
 }
 
-// Set backlight brightness (0 = off, 4095 = max)
+// Set backlight brightness (0 = off, 4095 = max).
+// Write to both CCR1 and CCR1N; stock wrote +0x38 (CCR1N shadow) for brightness.
 static void bl_set(uint16_t level)
 {
-    TIM1_CCR1N = level;
+    TIMER7_CCR1  = level;
+    TIMER7_CCR1N = level;
 }
 
 // ---- Stock init sequence (extracted verbatim from 0x08031822) --------------
@@ -314,7 +336,7 @@ static bool disp_ready;
 static void display_init(void)
 {
     gpio_init();
-    tim1_pwm_init();
+    timer7_pwm_init();
     lcd_init_seq();
     bl_set(BL_FULL);    // backlight on after Display On
     disp_ready = true;

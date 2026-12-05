@@ -25,7 +25,8 @@ MCU_DEFS   += -DCONFIG_DMR=1
 # Controller: ST7735S-compatible (confirmed from stock binary 0x08031822, v2 handoff).
 # MADCTL=0xE8 (MX+MY+MV+BGR) → panel is landscape: 160 columns × 128 rows.
 # Full-screen window from stock: 2A 0..159 (cols), 2B 0..127 (rows).
-# Backlight: PB0 on TIM1 CH1N (AF PP), period=4095, prescaler=3.
+# Backlight: PB0 on TIMER7 CH1N (AF PP), period=4095, prescaler=3.
+# TIMER7 base = 0x40013400 (APB2ENR bit 13); confirmed from stock binary analysis.
 # Frame buffer: 160×128 at 4 bpp (16-color palette) = 10240 bytes.
 # 96 KB RAM constraint: 160×128 at 4bpp fits comfortably alongside FreeRTOS.
 MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
@@ -33,3 +34,21 @@ MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
 # SCT3258 bootloader: define this when the board has a bootloader blob linked in.
 # See boards/djmd5/sct_boot.h (not in this repo) for the blob declaration.
 # MCU_DEFS   += -DSCT3258_BOOT_BLOB_AVAILABLE=1
+
+# ---------------------------------------------------------------------------
+# LCD color test build (bring-up only: bare-metal, no RTOS, no SCT3258, no RF)
+# Usage:
+#   make BOARD=djmd5 DJMD5_COLORTEST=1 BUILD=build/djmd5-colortest
+# The resulting bin cycles red → green → blue → white on the display.
+# ---------------------------------------------------------------------------
+ifeq ($(DJMD5_COLORTEST),1)
+MCU_DEFS          += -DDJMD5_COLORTEST=1
+# Replace the platform FreeRTOS main with our bare-metal color test entry point.
+# APP_SRC filtering runs after Makefile includes board.mk; use APP_SRC_EXCLUDE.
+PLATFORM_MAIN_EXCLUDE := platform/gd32f30x/main.c
+# The Makefile's APP_SRC line picks up all *.c; remove the platform main here
+# so our lcd_colortest_main.c (which defines main()) is the only entry point.
+# This hook is applied after APP_SRC is assembled (see Makefile APP_SRC filter).
+# Because board.mk is included before APP_SRC is computed, we can set a var:
+DJMD5_COLORTEST_EXCL := platform/$(PLATFORM)/main.c
+endif

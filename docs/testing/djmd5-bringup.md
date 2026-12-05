@@ -18,12 +18,14 @@ Hardware reference: [docs/spec/hardware-djmd5.md](../spec/hardware-djmd5.md).
 | EEPROM | ✅ TC58CVGOS3HRA1G (U204, 256 Kbit, WSON8) |
 | SCT3258 wiring (HPI) | ✅ driver skeleton complete; bootloader blob needed (§3) |
 | Display panel | ✅ ZEL1008 (flex cable, 32-pin 0.5 mm pitch at J204) — no external controller IC |
-| Display controller | ⚠️ integrated in ZEL1008 panel; probe needed to identify (§5) |
+| Display controller | ✅ ST7735S-compatible; init sequence extracted from stock (§5) |
 | Keypad matrix | ⚠️ schematic confirmed; mapping needs verification on hardware |
-| First boot (black screen) | ✅ firmware flashes and runs; CONFIG_DISPLAY_STUB=1 active |
+| Display driver (GPIO bit-bang, ST7735S) | ✅ driver complete; color test binary available (§5) |
+| Backlight PWM (TIMER7 CH1N on PB0) | ✅ confirmed; APB2ENR bit 13 for TIMER7 |
+| First boot (green LED) | ✅ firmware flashes and runs; green LED confirms execution |
 
-Firmware flashed and confirmed running (2026-12). Screen is black because the display driver
-is a stub pending controller identification.
+Firmware flashed and confirmed running (2026-12). Green LED lights on power-on.
+Display under active bring-up; use the color test binary (§5.1) to verify the panel.
 
 ---
 
@@ -100,8 +102,28 @@ cable at connector J204 (designator in the LCD & GPS sub-board section).
 **There is no discrete display controller IC** in either the main board or LCD sub-board
 parts lists. The controller is integrated in the ZEL1008 panel module.
 
-The GD32F303 EXMC (External Memory Controller) peripheral drives the panel via its
-8080-compatible parallel interface. See §5 for the identification procedure.
+Confirmed from stock binary static analysis (v2 handoff, 2026-12):
+
+| Item | Value |
+|------|-------|
+| Transport | GPIO bit-bang 8080 parallel, 8-bit data bus |
+| Data pins | D0-D7 = PE7-PE14 (ODR read-modify-write, mask 0x807F, shift 7) |
+| DC | PB10 (low=command, high=data) |
+| RESET | PB11 (active low) |
+| CS | PB12 (active low) |
+| WR | PB13 (active low, write strobe) |
+| PE15 | Held LOW (stock clears in GPIO init; role unconfirmed) |
+| Backlight | PB0 → TIMER7 CH1N (AF PP), period=4095, prescaler=3 |
+| Controller | ST7735S-compatible |
+| MADCTL | 0xE8 (MX+MY+MV+BGR) → landscape: 160 columns × 128 rows |
+| COLMOD | 0x55 (16-bit RGB565, high byte first) |
+| Full-screen window | 2A: 0..159 (cols), 2B: 0..127 (rows) |
+
+**TIMER7 note:** on GD32F30x the advanced timer at 0x40013400 is TIMER7, not TIM1.
+TIM1 is at 0x40012C00 (APB2ENR bit 11). TIMER7 uses APB2ENR bit 13.
+
+See `boards/djmd5/display_djmd5.c` for the full driver and init sequence (extracted
+verbatim from stock binary at 0x08031822).
 
 ### 1.6 Keypad
 
@@ -127,11 +149,15 @@ Backlight LEDs D1–D7 are driven from PB0 (service manual §6).
 make BOARD=djmd5
 ```
 
-The build succeeds with `CONFIG_DISPLAY_STUB=1` (current default). This produces a
-262 KB image that boots to a black screen — the MCU and all non-display subsystems run.
+The normal build includes the full display driver (ST7735S-compatible, GPIO bit-bang).
+For a minimal display-only test with no RTOS or SCT3258 initialization:
 
-To confirm the image is running, attach a 3.3 V UART to the debug header and watch for
-the boot banner. With `CONFIG_DISPLAY_STUB=1` the UART console is the only output.
+```sh
+make BOARD=djmd5 DJMD5_COLORTEST=1 BUILD=build/djmd5-colortest
+```
+
+See §5.1 for the expected result. To confirm the main firmware is running, the green LED
+lights immediately on power-on (driven from `board_early_init()`).
 
 ---
 
@@ -175,44 +201,37 @@ With the bootloader blob in place:
 
 ---
 
-## 5. Display controller identification
+## 5. Display bring-up
 
-The ZEL1008 panel has an integrated TFT controller. Based on the panel size (~2.4 in,
-~240×320 resolution) and the GD32F303 EXMC 8080 bus, the most likely candidates are:
+The display subsystem (transport, controller, backlight) is confirmed from stock binary
+static analysis. The driver in `boards/djmd5/display_djmd5.c` implements the full init
+sequence extracted from stock 0x08031822 and the full-screen flush from 0x08023682.
 
-| Controller | Resolution | Used in |
-|-----------|-----------|--------|
-| **ST7789V** | 240×240 to 240×320 | Very common in Chinese portable electronics |
-| **ILI9341** | 240×320 | Common in similar-sized panels |
-| **ST7735S** | 128×160 | Smaller; possible but panel appears larger |
+### 5.1 LCD color test (bare-metal, no RTOS, no SCT3258)
 
-**Identification procedure (probe method — preferred):**
+A standalone color test binary cycles red → green → blue → white at 1.5 s per color,
+with backlight at full brightness. Use this to verify the display subsystem independently
+of the full firmware.
 
-1. Add a small identification routine in `display_djmd5.c` that reads the display ID
-   register (command 0x04 on ST7789/ILI9341, returns 3 bytes):
-
-```c
-static void djmd5_display_read_id(void) {
-    display_write_cmd(0x04);        /* RDDID: read display identification */
-    uint8_t id1 = display_read_data();
-    uint8_t id2 = display_read_data();
-    uint8_t id3 = display_read_data();
-    debug_printf("display ID: %02X %02X %02X\n", id1, id2, id3);
-}
+```sh
+make BOARD=djmd5 DJMD5_COLORTEST=1 BUILD=build/djmd5-colortest
+python3 tools/rfoundry/rfoundry-cli.py flash --board djmd5 \
+    build/djmd5-colortest/rfoundry_djmd5.bin
 ```
 
-2. ST7789V returns `0x85 0x85 0x52` (or similar); ILI9341 returns `0x00 0x93 0x41`.
-3. Record the ID on `results/djmd5-display-id.txt` and update `display_djmd5.c`.
+Expected result:
+- Backlight lights immediately on power-on.
+- Screen cycles: solid red → solid green → solid blue → solid white → repeat.
+- Green LED on (init running).
 
-**Fallback:** try `ST7789V` first (most common); if the display stays blank after a
-correct init sequence, try `ILI9341`.
+If backlight is dark: check PB0 wiring; TIMER7 at 0x40013400 must have APB2ENR bit 13
+set (not bit 11). If screen shows no image but backlight is on: check PE7-PE14 data bus.
 
-**After identification:**
+### 5.2 After color test passes
 
-1. Remove `-DCONFIG_DISPLAY_STUB=1` from `board.mk`.
-2. Set `GFX_FB_BYTES`, `GFX_MAX_ROWS`, `GFX_MAX_COLS` to match the actual resolution.
-3. Update `board.toml` `[hardware]` `display` and `gallery` fields.
-4. Run `make -C tests/host ui-gallery` and commit the updated PNGs.
+1. Confirm full firmware display works (`make BOARD=djmd5`).
+2. Update `board.toml` `[hardware]` `display` and `gallery` fields.
+3. Run `make -C tests/host ui-gallery` and commit the updated PNGs.
 
 ---
 
@@ -228,7 +247,7 @@ key. Update `boards/djmd5/keypad_djmd5.c` with the confirmed row/column mapping.
 
 | Gap | File to edit |
 |-----|------------|
-| Display controller identified and driver written | `boards/djmd5/display_djmd5.c` |
+| Display on hardware (color test must pass) | `boards/djmd5/display_djmd5.c` |
 | SCT3258 bootloader blob acquired | `boards/djmd5/sct_boot.c` (gitignored) |
 | Keypad matrix confirmed | `boards/djmd5/keypad_djmd5.c` |
 | CTCSS/DCS: wire `rx_tone` to SCT3258 analog sub-audio path | `boards/djmd5/radio_djmd5.c` |
