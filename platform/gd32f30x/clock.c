@@ -57,13 +57,17 @@ void gd32_clock_init(void)
     *rcc_cfg = RCC_CFGR_PLLSRC_HSE | RCC_CFGR_PLLXTPRE_DIV1 | PLLMF_15 |
                RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1;
 
-    // 5. Enable PLL
+    // 5. Enable PLL (with timeout — a stuck PLL would otherwise hang forever)
     *rcc_cr |= RCC_CR_PLLON;
-    while (!(*rcc_cr & RCC_CR_PLLRDY));
+    t = 0x5000;
+    while (!(*rcc_cr & RCC_CR_PLLRDY) && --t);
+    if (!(*rcc_cr & RCC_CR_PLLRDY))
+        return;                 // stay on HSI at 8 MHz
 
-    // 6. Switch SYSCLK to PLL
+    // 6. Switch SYSCLK to PLL (with timeout)
     *rcc_cfg = (*rcc_cfg & ~3u) | RCC_CFGR_SW_PLL;
-    while ((*rcc_cfg & (3u << 2)) != RCC_CFGR_SWS_PLL);
+    t = 0x5000;
+    while ((*rcc_cfg & (3u << 2)) != RCC_CFGR_SWS_PLL && --t);
 
     SystemCoreClock = GD32_CORE_HZ;
 }
