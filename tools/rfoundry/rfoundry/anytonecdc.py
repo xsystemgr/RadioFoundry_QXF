@@ -27,7 +27,7 @@ update protocol over the CDC port:
   address from the board's CDI record (0x08004000 on the DJ-MD5).
 
   Baud-rate selection has no effect over USB CDC; the port is opened at
-  115200 (Alinco guide default) but the radio ignores it.
+  921600 (Alinco DJ-MD5 stock loader default, mysetup.ini PortSpeed=921600).
 
 Sources (clean-room, prose only):
   - anytone-flash-tools/at-d878uv_protocol.md (GitHub, prose description)
@@ -40,7 +40,7 @@ Sources (clean-room, prose only):
 import struct
 import time
 
-BAUD = 115200           # USB CDC; baud is cosmetic
+BAUD = 921600           # matches Alinco DJ-MD5 stock loader (mysetup.ini PortSpeed=921600)
 BLOCK_SIZE = 32         # bytes per flash packet
 TIMEOUT_HANDSHAKE = 5   # seconds
 TIMEOUT_FLASH = 10      # seconds per block (generous)
