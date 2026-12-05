@@ -57,11 +57,9 @@ BOARDS: list[dict] = [
         "app_base": 0x08010000,
         "bootloader_steps": (
             "1. Power off the radio.\n"
-            "2. Hold PTT + orange alarm button (top side key).\n"
-            "3. While holding both, power on the radio.\n"
-            "4. Release when the red LED starts blinking.\n"
-            "5. Connect the USB cable to this computer.\n"
-            "   The port should appear in the list above."
+            "2. Hold PF1 (top side key) + PF2 (lower side key) simultaneously.\n"
+            "3. While holding both keys, press Power On.\n"
+            "4. Connect the USB cable — the port should appear in the list above."
         ),
     },
 ]
