@@ -100,12 +100,18 @@ def _checksum(addr, payload):
 
 
 def handshake(s, timeout=TIMEOUT_HANDSHAKE):
-    """Send PROGRAM, expect QX\x06.  Returns the 3-byte radio response."""
-    s.write(CMD_HANDSHAKE)
-    resp = _recv_exact(s, 3, timeout=timeout, label="QX\\x06 handshake")
-    if resp != CMD_ACK_HS:
-        raise CDCError("unexpected handshake response: %r (expected %r) — "
-                       "is the radio in update mode? (hold PTT at power-on)" % (resp, CMD_ACK_HS))
+    """Send UPDATE, expect single 0x06 ACK.
+
+    The Alinco DJ-MD5 stock loader (DJ_Firmware_Update.exe) uses the
+    "UPDATE" command for the firmware-update path (not "PROGRAM", which is
+    the legacy identification path).  The radio replies with a single 0x06
+    ACK byte.
+    """
+    s.write(CMD_UPDATE)
+    resp = _recv_exact(s, 1, timeout=timeout, label="UPDATE ACK")
+    if resp != CMD_ACK:
+        raise CDCError("unexpected handshake response: %r (expected 0x06 ACK) — "
+                       "is the radio in update mode? (hold PF1+PF2 at power-on)" % resp)
     return resp
 
 

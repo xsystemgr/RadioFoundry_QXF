@@ -4,9 +4,11 @@
 PLATFORM   := gd32f30x
 MCU        := gd32f303
 HSE_VALUE  := 8000000       # 8 MHz crystal (verify on hardware)
-# Application image base — placeholder; depends on the bootloader present on this radio.
-# The DJ-MD5 may use a DFU or Alinco-proprietary loader; update when confirmed.
-APP_BASE   := 0x08010000
+# Application image base confirmed from stock loader analysis (DJ_Firmware_Update.exe):
+# the stock bootloader expects the application at 0x08004000. The loader uses the
+# "UPDATE" command (not "PROGRAM") and writes 32-byte blocks with the Anytone packet
+# format (0x01 | addr_LE32 | payload[32] | cksum_LE16 | 0x06).
+APP_BASE   := 0x08004000
 
 BOARD_DIRS := boards/djmd5 \
 	drivers/modem/sct3258 \
