@@ -100,37 +100,19 @@ def _checksum(addr, payload):
 
 
 def handshake(s, timeout=TIMEOUT_HANDSHAKE):
-    """Full DJ-MD5 handshake: PROGRAM → QX\\x06, then 0x02 identify, then UPDATE → 0x06.
+    """DJ-MD5 handshake: UPDATE → 0x06 ACK.
 
-    The Alinco DJ_Firmware_Update.exe sequence (from static analysis):
-      1. host → "PROGRAM" (7 bytes)
-         radio → "QX\\x06" (3 bytes)
-      2. host → 0x02
-         radio → model-ID string (variable, NUL-terminated fields)
-      3. host → "UPDATE" (6 bytes)
-         radio → 0x06 (ACK) — radio now in flash-write mode
+    The DJ-MD5 bootloader (GD32F303, Anytone CDC) enters flash mode on
+    "UPDATE" directly — it does not go through the PROGRAM/QX\\x06 path.
 
-    Returns the raw model-ID bytes received in step 2.
+    Returns b'' (no model ID on this path; use probe_port() to identify).
     """
-    # Step 1: PROGRAM handshake
-    s.write(CMD_HANDSHAKE)
-    resp = _recv_exact(s, 3, timeout=timeout, label="PROGRAM response")
-    if resp != CMD_ACK_HS:
-        raise CDCError("unexpected PROGRAM response: %r (expected QX\\x06) — "
-                       "is the radio in update mode? (hold PTT at power-on)" % resp)
-
-    # Step 2: identify
-    s.write(CMD_IDENTIFY)
-    time.sleep(0.3)
-    model = s.read(256)
-
-    # Step 3: UPDATE → enter flash mode
     s.write(CMD_UPDATE)
     ack = _recv_exact(s, 1, timeout=timeout, label="UPDATE ACK")
     if ack != CMD_ACK:
-        raise CDCError("unexpected UPDATE response: %r (expected 0x06 ACK)" % ack)
-
-    return model
+        raise CDCError("unexpected UPDATE response: %r (expected 0x06 ACK) — "
+                       "is the radio in update mode? (hold PTT at power-on)" % ack)
+    return b""
 
 
 def identify(s, timeout=TIMEOUT_HANDSHAKE):
@@ -187,11 +169,12 @@ def flash(s, image, app_base, log=print, progress=None, timeout_block=TIMEOUT_FL
 
 
 def probe_port(port, log=print):
-    """Try PROGRAM handshake on *port*.  Returns model-ID bytes on success, None if no radio answers.
+    """Try UPDATE handshake on *port*.  Returns b'' on success, None if no radio answers.
 
-    Uses only the PROGRAM → QX\\x06 → 0x02 → model-ID steps (no UPDATE),
-    so the radio stays in identify mode and can be re-probed or flashed
-    without a power cycle.
+    The DJ-MD5 enters flash mode on UPDATE; there is no separate identify
+    step without committing to a flash session.  Returns b'' (not a model
+    string) to signal presence; the caller should treat any truthy return
+    as "radio answered".
     """
     try:
         s = _open(port)
@@ -199,12 +182,11 @@ def probe_port(port, log=print):
         log("  %s" % e)
         return None
     try:
-        s.write(CMD_HANDSHAKE)
-        resp = _recv_exact(s, 3, timeout=2, label="PROGRAM response")
-        if resp != CMD_ACK_HS:
-            return None
-        model = identify(s)
-        return model
+        s.write(CMD_UPDATE)
+        resp = _recv_exact(s, 1, timeout=2, label="UPDATE ACK")
+        if resp == CMD_ACK:
+            return b""
+        return None
     except CDCError:
         return None
     finally:
