@@ -23,6 +23,7 @@ enum {
 extern const hal_display_t  djmd5_display;
 extern const hal_input_t    djmd5_input;
 extern const hal_radio_t    djmd5_radio;
+extern const hal_power_t    djmd5_power;
 
 // Called from board_init() (sysboot sequence)
 void djmd5_power_init(void);

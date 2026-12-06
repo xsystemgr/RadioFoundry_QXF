@@ -31,6 +31,11 @@ MCU_DEFS   += -DCONFIG_DMR=1
 # 96 KB RAM constraint: 160×128 at 4bpp fits comfortably alongside FreeRTOS.
 MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
 
+# Power key: pin not yet confirmed from hardware analysis.  With this defined,
+# switch_on() always returns true (radio stays on); remove once PIN_POWER_KEY
+# is confirmed and the GPIO read is validated on hardware.
+MCU_DEFS   += -DDJMD5_POWER_KEY_PLACEHOLDER=1
+
 # SCT3258 bootloader: define this when the board has a bootloader blob linked in.
 # See boards/djmd5/sct_boot.h (not in this repo) for the blob declaration.
 # MCU_DEFS   += -DSCT3258_BOOT_BLOB_AVAILABLE=1

@@ -68,6 +68,9 @@ static const char *const side_key_names[] = { "SK1", "SK2" };
 // ---------------------------------------------------------------------------
 const board_t board = {
     .name            = "Alinco DJ-MD5",
+    // CAP_NO_BATTERY not set: the DJ-MD5 is a handheld with a Li-ion pack.
+    // battery_mv/battery_pct are NULL until the ADC channel is identified from
+    // hardware analysis; the UI will show no battery bar until then.
     .caps            = CAP_KEYPAD |
                        (CONFIG_DMR   ? CAP_DMR   : 0) |
                        (CONFIG_AM_RX ? CAP_AM_RX  : 0),
@@ -84,6 +87,7 @@ const board_t board = {
     .side_key_names  = side_key_names,
     .side_key_count  = sizeof(side_keys),
     .radio           = &djmd5_radio,
+    .power           = &djmd5_power,
 };
 
 // ---------------------------------------------------------------------------
