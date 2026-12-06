@@ -100,23 +100,45 @@ def _checksum(addr, payload):
 
 
 def handshake(s, timeout=TIMEOUT_HANDSHAKE):
-    """Send UPDATE, expect single 0x06 ACK.
+    """Full DJ-MD5 handshake: PROGRAM → QX\\x06, then 0x02 identify, then UPDATE → 0x06.
 
-    The Alinco DJ-MD5 stock loader (DJ_Firmware_Update.exe) uses the
-    "UPDATE" command for the firmware-update path (not "PROGRAM", which is
-    the legacy identification path).  The radio replies with a single 0x06
-    ACK byte.
+    The Alinco DJ_Firmware_Update.exe sequence (from static analysis):
+      1. host → "PROGRAM" (7 bytes)
+         radio → "QX\\x06" (3 bytes)
+      2. host → 0x02
+         radio → model-ID string (variable, NUL-terminated fields)
+      3. host → "UPDATE" (6 bytes)
+         radio → 0x06 (ACK) — radio now in flash-write mode
+
+    Returns the raw model-ID bytes received in step 2.
     """
+    # Step 1: PROGRAM handshake
+    s.write(CMD_HANDSHAKE)
+    resp = _recv_exact(s, 3, timeout=timeout, label="PROGRAM response")
+    if resp != CMD_ACK_HS:
+        raise CDCError("unexpected PROGRAM response: %r (expected QX\\x06) — "
+                       "is the radio in update mode? (hold PTT at power-on)" % resp)
+
+    # Step 2: identify
+    s.write(CMD_IDENTIFY)
+    time.sleep(0.3)
+    model = s.read(256)
+
+    # Step 3: UPDATE → enter flash mode
     s.write(CMD_UPDATE)
-    resp = _recv_exact(s, 1, timeout=timeout, label="UPDATE ACK")
-    if resp != CMD_ACK:
-        raise CDCError("unexpected handshake response: %r (expected 0x06 ACK) — "
-                       "is the radio in update mode? (hold PF1+PF2 at power-on)" % resp)
-    return resp
+    ack = _recv_exact(s, 1, timeout=timeout, label="UPDATE ACK")
+    if ack != CMD_ACK:
+        raise CDCError("unexpected UPDATE response: %r (expected 0x06 ACK)" % ack)
+
+    return model
 
 
 def identify(s, timeout=TIMEOUT_HANDSHAKE):
-    """Send 0x02, return the raw model-ID bytes the radio sends back."""
+    """Send 0x02, return the raw model-ID bytes the radio sends back.
+
+    Deprecated: identification is now done inside handshake().  Kept for
+    probe_port() which does a quick PROGRAM-only probe without flashing.
+    """
     s.write(CMD_IDENTIFY)
     # Radio sends a NUL-terminated or fixed-length string; read until timeout
     time.sleep(0.3)
@@ -126,6 +148,9 @@ def identify(s, timeout=TIMEOUT_HANDSHAKE):
 
 def flash(s, image, app_base, log=print, progress=None, timeout_block=TIMEOUT_FLASH):
     """Write *image* to the radio starting at *app_base*.
+
+    Assumes handshake() has already been called and the radio is in flash mode
+    (UPDATE ACK already received).
 
     *image* is the raw binary (CDD payload, stripped of any trailer).
     *app_base* is the destination address (0x08004000 on the DJ-MD5).
@@ -139,12 +164,7 @@ def flash(s, image, app_base, log=print, progress=None, timeout_block=TIMEOUT_FL
     total_blocks = len(image) // BLOCK_SIZE
     total_bytes = len(image)
 
-    # Send UPDATE and wait for ACK
-    s.write(CMD_UPDATE)
-    ack = _recv_exact(s, 1, timeout=TIMEOUT_HANDSHAKE, label="UPDATE ack")
-    if ack != CMD_ACK:
-        raise CDCError("no ACK after UPDATE command (got %r)" % ack)
-    log("radio entered flash mode; writing %d blocks (%d bytes)" % (total_blocks, total_bytes))
+    log("writing %d blocks (%d bytes)" % (total_blocks, total_bytes))
 
     for blk in range(total_blocks):
         addr = app_base + blk * BLOCK_SIZE
@@ -167,14 +187,22 @@ def flash(s, image, app_base, log=print, progress=None, timeout_block=TIMEOUT_FL
 
 
 def probe_port(port, log=print):
-    """Try PROGRAM handshake on *port*.  Returns model-ID bytes on success, None if no radio answers."""
+    """Try PROGRAM handshake on *port*.  Returns model-ID bytes on success, None if no radio answers.
+
+    Uses only the PROGRAM → QX\\x06 → 0x02 → model-ID steps (no UPDATE),
+    so the radio stays in identify mode and can be re-probed or flashed
+    without a power cycle.
+    """
     try:
         s = _open(port)
     except CDCError as e:
         log("  %s" % e)
         return None
     try:
-        handshake(s, timeout=2)
+        s.write(CMD_HANDSHAKE)
+        resp = _recv_exact(s, 3, timeout=2, label="PROGRAM response")
+        if resp != CMD_ACK_HS:
+            return None
         model = identify(s)
         return model
     except CDCError:
@@ -187,20 +215,19 @@ def probe_port(port, log=print):
 
 
 def flash_port(port, image, app_base=0x08004000, log=print, progress=None):
-    """Full flash sequence on *port*: open → handshake → identify → flash → close.
+    """Full flash sequence on *port*: open → handshake (PROGRAM/identify/UPDATE) → flash → close.
 
     Raises CDCError on any failure.
     """
     s = _open(port)
     try:
         log("connected to %s" % port)
-        resp = handshake(s)
-        log("handshake OK: radio answered %r" % resp)
-        model = identify(s)
+        model = handshake(s)
         if model:
             # strip NULs and control chars for display
             model_str = model.rstrip(b"\x00").replace(b"\x00", b" ").decode("ascii", errors="replace")
             log("model ID: %r" % model_str)
+        log("handshake OK; radio in flash mode")
         flash(s, image, app_base=app_base, log=log, progress=progress)
     finally:
         try:
