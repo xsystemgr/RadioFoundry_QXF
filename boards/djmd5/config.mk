@@ -28,6 +28,19 @@ CONFIG_APRS_IGATE  ?= n
 CONFIG_CPS_FAST    ?= n
 CONFIG_DEBUGLINK   ?= n
 
-# Heap: tasks + queues only (20 KB leaves ~4 KB headroom at bring-up)
-configTOTAL_HEAP_SIZE := $(shell echo $$((20 * 1024)))
+# No GPS module fitted on the DJ-MD5 (connector TBD — verify on hardware)
+CONFIG_GPS         ?= n
+
+# No broadcast FM chip (the DJ-MD5 is DMR/FM analog only; no Si4703 or similar)
+CONFIG_BCAST_FM    ?= n
+
+# Zone share and zone edit require DMR data service TX, which needs the SCT3258
+# bootloader blob; disable at bring-up to save RAM (assembly[] = 1040 bytes).
+CONFIG_ZONE_SHARE  ?= n
+
+# Heap: 12 KB on the GD32F303 (96 KB RAM).
+# 20 KB (the platform default) left only 3.5 KB of RAM free — insufficient for
+# MSP + task stacks.  12 KB still supports the base task set (radio_sm, ui, app,
+# idle) with ~11 KB headroom.  Revisit when SCT3258 bring-up is complete.
+configTOTAL_HEAP_SIZE := $(shell echo $$((12 * 1024)))
 MCU_DEFS += -DconfigTOTAL_HEAP_SIZE=$(configTOTAL_HEAP_SIZE)
