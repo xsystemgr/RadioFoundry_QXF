@@ -63,6 +63,8 @@ Reset_Handler:
     .size Reset_Handler, .-Reset_Handler
 
     .section .text.Default_Handler,"ax",%progbits
+    .weak  Default_Handler
+    .thumb_func
 Default_Handler:
     b   Default_Handler
     .size Default_Handler, .-Default_Handler
@@ -150,10 +152,13 @@ g_pfnVectors:
     .word   DMA1_Channel2_IRQHandler
     .word   DMA1_Channel3_4_IRQHandler
 
-/* Weak aliases so boards only define the ones they use */
+/* Weak aliases so boards only define the ones they use.
+ * .thumb_set (not .set) ensures the alias inherits the Thumb interwork bit,
+ * so every handler pointer in the vector table has bit 0 = 1 as required
+ * by the ARM Architecture Reference Manual. */
     .macro WEAK_IRQ name
-    .weak \name
-    .set  \name, Default_Handler
+    .weak       \name
+    .thumb_set  \name, Default_Handler
     .endm
 
     WEAK_IRQ NMI_Handler
