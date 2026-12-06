@@ -57,3 +57,16 @@ PLATFORM_MAIN_EXCLUDE := platform/gd32f30x/main.c
 # Because board.mk is included before APP_SRC is computed, we can set a var:
 DJMD5_COLORTEST_EXCL := platform/$(PLATFORM)/main.c
 endif
+
+# ---------------------------------------------------------------------------
+# Checkpoint blink diagnostic build (bring-up: FreeRTOS + display, no SCT3258)
+# Usage:
+#   make BOARD=djmd5 DJMD5_CHECKPOINT=1 BUILD=build/djmd5-checkpoint
+# The resulting bin blinks PE4 LED in a Morse-like count code at each step of
+# the display driver path, so the display blank can be narrowed to a specific
+# phase. See boards/djmd5/checkpoint_main.c for the code table.
+# ---------------------------------------------------------------------------
+ifeq ($(DJMD5_CHECKPOINT),1)
+MCU_DEFS          += -DDJMD5_CHECKPOINT=1
+DJMD5_COLORTEST_EXCL := platform/$(PLATFORM)/main.c
+endif
