@@ -54,7 +54,7 @@ BOARDS: list[dict] = [
         "name": "Alinco DJ-MD5",
         "vid": 0x28E9,
         "pid": 0x018A,
-        "app_base": 0x08010000,
+        "app_base": 0x08004000,
         "bootloader_steps": (
             "1. Power off the radio.\n"
             "2. Hold PF1 (top side key) + PF2 (lower side key) simultaneously.\n"
