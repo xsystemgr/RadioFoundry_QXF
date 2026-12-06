@@ -24,6 +24,14 @@
     .weak Reset_Handler
     .type Reset_Handler, %function
 Reset_Handler:
+    /* Relocate the vector table to our application base.
+     * The stock bootloader leaves VTOR pointing at 0x08000000; we must
+     * update it before any exception or interrupt can fire correctly.
+     * VTOR is at 0xE000ED08 (SCB base 0xE000ED00 + 0x08). */
+    ldr r0, =0xE000ED08
+    ldr r1, =g_pfnVectors
+    str r1, [r0]
+
     /* copy .data from flash to RAM */
     ldr r0, =_sidata
     ldr r1, =_sdata
