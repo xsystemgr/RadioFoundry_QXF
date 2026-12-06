@@ -45,9 +45,9 @@
 #define PIN_SPK_AMP_EN  0x24    // PC4  — speaker amplifier enable, HIGH = on
 #define PIN_MIC_PATH    0x25    // PC5  — mic to DMR path (1) or analog path (0)
 
-// --- LEDs (typical Alinco layout) ------------------------------------------
-#define PIN_LED_GREEN   0x26    // PC6  — green LED, HIGH = on
-#define PIN_LED_RED     0x27    // PC7  — red LED, HIGH = on
+// --- LEDs ------------------------------------------------------------------
+// Red LED confirmed PE4 (stock binary 5th init call at 0x08057ec4).
+// Green LED TBD — not yet located in stock binary; placeholder removed.
 
 // --- PTT and side keys -----------------------------------------------------
 #define PIN_PTT         0x2B    // PC11 — PTT, LOW = pressed
@@ -76,7 +76,11 @@
 #define PIN_KEY_ROW3    0x3E
 
 // --- Power management ------------------------------------------------------
-#define PIN_POWER_LATCH 0x3F    // PD15 — keep the radio on (active HIGH, placeholder)
+// Power latch confirmed from stock binary analysis (5th init call at 0x08057ec4):
+// configures PE3|PE4|PE5 as push-pull outputs; sets PE3 HIGH (latch), PE4 LOW (red LED).
+#define PIN_POWER_LATCH 0x43    // PE3  — keep the radio on (active HIGH, confirmed)
+#define PIN_LED_RED     0x44    // PE4  — red LED, active HIGH (confirmed boot = LOW)
+#define PIN_PE5         0x45    // PE5  — unknown (buzzer? green LED?), confirmed boot = LOW
 #define PIN_POWER_KEY   0x2F    // PC15 — power key sense, LOW = pressed (placeholder)
 
 // --- UART to optional GPS module -------------------------------------------

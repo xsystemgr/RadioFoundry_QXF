@@ -116,26 +116,29 @@ void board_init(void)
 // ---------------------------------------------------------------------------
 void djmd5_power_init(void)
 {
-    // Enable GPIO clocks (APB2: GPIOA, GPIOB, GPIOC, GPIOD)
+    // Enable GPIO clocks (APB2: GPIOA, GPIOB, GPIOC, GPIOE + AFIO).
+    // GPIOE: power latch (PE3), red LED (PE4), PE5 (unknown), display data bus (PE7-PE14).
     volatile uint32_t *apb2enr = (volatile uint32_t *)(GD32_RCC + RCC_APB2ENR);
     *apb2enr |= RCC_APB2ENR_IOPAEN | RCC_APB2ENR_IOPBEN |
-                RCC_APB2ENR_IOPCEN | RCC_APB2ENR_IOPDEN | RCC_APB2ENR_AFIOEN;
+                RCC_APB2ENR_IOPCEN | RCC_APB2ENR_IOPEEN | RCC_APB2ENR_AFIOEN;
 
-    // Hold power latch so the radio stays on when the user releases the power key
-    gd32_pin_output(GD32_GPIO_D, PIN_POWER_LATCH & 0xF);
-    gd32_pin_write(GD32_GPIO_D,  PIN_POWER_LATCH & 0xF, true);
+    // Hold power latch so the radio stays on when the user releases the power key.
+    // PE3 confirmed from stock binary: 5th init call at 0x08057ec4 sets PE3 HIGH via BSRR.
+    gd32_pin_output(GD32_GPIO_E, PIN_POWER_LATCH & 0xF);
+    gd32_pin_write(GD32_GPIO_E,  PIN_POWER_LATCH & 0xF, true);
 
-    // LEDs off
-    gd32_pin_output(GD32_GPIO_C, PIN_LED_GREEN & 0xF);
-    gd32_pin_output(GD32_GPIO_C, PIN_LED_RED   & 0xF);
-    gd32_pin_write(GD32_GPIO_C,  PIN_LED_GREEN & 0xF, false);
-    gd32_pin_write(GD32_GPIO_C,  PIN_LED_RED   & 0xF, false);
+    // Red LED off (PE4, confirmed boot = LOW from stock binary).
+    // Green LED / PE5 role unconfirmed; leave as input (reset state) for now.
+    gd32_pin_output(GD32_GPIO_E, PIN_LED_RED & 0xF);
+    gd32_pin_write(GD32_GPIO_E,  PIN_LED_RED & 0xF, false);
 }
 
 void djmd5_led(bool green, bool red)
 {
-    gd32_pin_write(GD32_GPIO_C, PIN_LED_GREEN & 0xF, green);
-    gd32_pin_write(GD32_GPIO_C, PIN_LED_RED   & 0xF, red);
+    // Red LED on PE4 (confirmed).  Green LED TBD — not yet located in stock binary;
+    // suppress the green argument until the pin is identified.
+    (void)green;
+    gd32_pin_write(GD32_GPIO_E, PIN_LED_RED & 0xF, red);
 }
 
 // ---------------------------------------------------------------------------

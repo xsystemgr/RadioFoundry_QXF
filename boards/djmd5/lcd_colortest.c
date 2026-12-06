@@ -24,6 +24,11 @@
 //   BL     = PB0        (TIMER7 CH1N, AF PP, nibble 0xB in CRL)
 //
 // TIMER7 (0x40013400) APB2ENR bit 13 — NOT TIM1 (0x40012C00) bit 11.
+//
+// Power latch (confirmed from stock binary 5th init call at 0x08057ec4):
+//   PE3 = power latch (HIGH = radio stays on)   confirmed
+//   PE4 = red LED    (LOW at boot)              confirmed
+//   PE5 = unknown    (LOW at boot, buzzer/LED?) confirmed
 
 #ifdef DJMD5_COLORTEST
 
@@ -50,17 +55,11 @@
 #define GPIOB_BSRR  (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_BSRR))
 #define GPIOB_BRR   (*(volatile uint32_t *)(GD32_GPIO_B + GPIO_BRR))
 
-#define GPIOC_CRH   (*(volatile uint32_t *)(GD32_GPIO_C + GPIO_CRH))
-#define GPIOC_BRR   (*(volatile uint32_t *)(GD32_GPIO_C + GPIO_BRR))
-#define GPIOC_BSRR  (*(volatile uint32_t *)(GD32_GPIO_C + GPIO_BSRR))
-
-#define GPIOD_CRL   (*(volatile uint32_t *)(GD32_GPIO_D + GPIO_CRL))
-#define GPIOD_BSRR  (*(volatile uint32_t *)(GD32_GPIO_D + GPIO_BSRR))
-
 #define GPIOE_CRL   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_CRL))
 #define GPIOE_CRH   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_CRH))
 #define GPIOE_ODR   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_ODR))
 #define GPIOE_BRR   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BRR))
+#define GPIOE_BSRR  (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BSRR))
 
 // ---- GPIOB display pin masks ------------------------------------------------
 #define PIN_DC      (1u << 10)
@@ -68,17 +67,12 @@
 #define PIN_CS      (1u << 12)
 #define PIN_WR      (1u << 13)
 
-// ---- GPIOC power + LED pins (from board.c) ----------------------------------
-// Keep radio silent: PA_VHF=PC8, PA_UHF=PC9, SPK_AMP=PC10 — deassert all.
-// LED_GREEN=PC11, LED_RED=PC12.
-#define PIN_VHF_PA      (1u << 8)
-#define PIN_UHF_PA      (1u << 9)
-#define PIN_SPK_AMP_EN  (1u << 10)
-#define PIN_LED_GREEN   (1u << 11)
-#define PIN_LED_RED     (1u << 12)
-
-// ---- GPIOD power latch (PD0 — board stays on while held high) ---------------
-#define PIN_POWER_LATCH (1u << 0)
+// ---- GPIOE power latch + LEDs (confirmed from stock binary analysis) --------
+// 5th init call at 0x08057ec4: configures PE3|PE4|PE5 as push-pull outputs,
+// then sets PE3 HIGH (power latch), PE4 LOW (red LED off), PE5 LOW (unknown).
+#define PIN_POWER_LATCH (1u << 3)   // PE3 HIGH = radio stays on (CONFIRMED)
+#define PIN_LED_RED_E   (1u << 4)   // PE4 = red LED, active HIGH (confirmed boot = LOW)
+#define PIN_PE5         (1u << 5)   // PE5 = unknown (buzzer? green LED?) boot = LOW
 
 // ---- Data bus ---------------------------------------------------------------
 #define PE_KEEP_MASK    0x807Fu
@@ -164,9 +158,10 @@ static void diag_blink(unsigned count)
     // Long pause before the group so the observer is ready
     diag_spin_ms(500u);
     for (unsigned i = 0u; i < count; i++) {
-        GPIOC_BSRR = PIN_LED_GREEN;
-        diag_spin_ms(500u);   // 500 ms on  — clearly visible
-        GPIOC_BRR  = PIN_LED_GREEN;
+        // Red LED is PE4 (confirmed from stock binary analysis).
+        GPIOE_BSRR = PIN_LED_RED_E;    // PE4 HIGH — LED on
+        diag_spin_ms(500u);            // 500 ms on  — clearly visible
+        GPIOE_BRR  = PIN_LED_RED_E;    // PE4 LOW  — LED off
         diag_spin_ms(500u);   // 500 ms off
     }
     diag_spin_ms(1500u);  // 1.5 s dark pause between groups
@@ -182,24 +177,16 @@ static void hw_init(void)
     // Enable GPIO clocks + AFIO + TIMER7
     *apb2 |= EN_AFIO | EN_GPIOB | EN_GPIOE | EN_TIMER7;
 
-    // Also enable GPIOC (PA deassert, LEDs) and GPIOD (power latch)
-    // RCC_APB2ENR bits: IOPCEN=bit4, IOPDEN=bit5
-    *apb2 |= RCC_APB2ENR_IOPCEN | RCC_APB2ENR_IOPDEN;
-
-    // --- Power latch: PD0 high so radio stays on after power key released ---
-    pin_cfg(&GPIOD_CRL, 0u, 0x3u);         // PD0 out PP 50 MHz
-    GPIOD_BSRR = PIN_POWER_LATCH;
-
-    // --- RF-safe: deassert PA enables and speaker amp (all active HIGH) ----
-    pin_cfg(&GPIOC_CRH, 0u, 0x3u);         // PC8  VHF PA
-    pin_cfg(&GPIOC_CRH, 1u, 0x3u);         // PC9  UHF PA
-    pin_cfg(&GPIOC_CRH, 2u, 0x3u);         // PC10 SPK AMP
-    GPIOC_BRR = PIN_VHF_PA | PIN_UHF_PA | PIN_SPK_AMP_EN;
-
-    // --- LEDs: configure outputs -------------------------------------------
-    pin_cfg(&GPIOC_CRH, 3u, 0x3u);         // PC11 LED green
-    pin_cfg(&GPIOC_CRH, 4u, 0x3u);         // PC12 LED red
-    GPIOC_BRR = PIN_LED_GREEN | PIN_LED_RED;
+    // --- Power latch: PE3 HIGH — radio stays on after power key released -----
+    // Confirmed from stock binary: 5th init call at 0x08057ec4 sets PE3 via BSRR.
+    // Also configure PE4 (red LED, LOW at boot) and PE5 (unknown, LOW at boot).
+    // GPIOE is already enabled above (EN_GPIOE).
+    pin_cfg(&GPIOE_CRL, 3u, 0x3u);         // PE3 out PP 50 MHz — power latch
+    pin_cfg(&GPIOE_CRL, 4u, 0x3u);         // PE4 out PP 50 MHz — red LED
+    pin_cfg(&GPIOE_CRL, 5u, 0x3u);         // PE5 out PP 50 MHz — unknown
+    // Set PE3 HIGH first so the radio stays on once the power key is released.
+    GPIOE_BSRR = PIN_POWER_LATCH;          // PE3 HIGH — power latch asserted
+    GPIOE_BRR  = PIN_LED_RED_E | PIN_PE5;  // PE4, PE5 LOW (LED off, PE5 inactive)
 
     // CHECKPOINT 1: GPIO clocks + power latch + LEDs configured
     diag_blink(1u);
