@@ -19,6 +19,8 @@ on:
       - 'tools/rfoundry/loader_gui.spec'
       - 'tools/rfoundry/rfoundry_loader_gui_entry.py'
       - 'tools/rfoundry/build_exe.bat'
+      - 'platform/gd32f30x/startup_gd32f303.S'
+      - 'boards/djmd5/**'
       - '.github/workflows/loader-gui-exe.yml'
   workflow_dispatch:
 
