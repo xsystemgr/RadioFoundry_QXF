@@ -297,11 +297,10 @@ static void lcd_init_seq(void)
     lcd_data(0x0C);
 
     lcd_cmd(0x36);              // MADCTL
-    lcd_data(0x28);             // MX+MV+BGR — landscape, mirror corrected in SW (v11)
-                                // 0xE8 (MX+MY+MV+BGR) = 180° upside-down (v5)
-                                // 0x28 (MX+MV+BGR) = landscape mirrored (v6, v9) → fix by x-reverse in flush
-                                // 0x68 (MY+MV+BGR) = 90° CCW (v7, v10)
-                                // 0xA8 (MV+BGR)    = 90° CCW (v8)
+    lcd_data(0xE8);             // MX+MY+MV+BGR — stock MADCTL (v12)
+                                // Stock firmware + colortest both use 0xE8.
+                                // v5 showed 180° → framebuffer y-order was wrong; fixed by
+                                // flushing rows bottom→top in display_flush.
                                 // 0x68 (MY+MV+BGR) = portrait/vertical
                                 // 0xA8 (MV+BGR) = next candidate
 
@@ -389,17 +388,23 @@ static void display_flush(const void *fb, const uint16_t *palette,
     uint32_t stride = (fbw + 1u) / 2u;
     const uint8_t *src = (const uint8_t *)fb + (uint32_t)y0 * stride;
 
+    // MADCTL=0xE8 (stock): MX+MY+MV+BGR. Stock fill_screen sends all pixels
+    // in natural order and shows correct colors (solid fills have no orientation).
+    // With real content (v5) the image was 180° → the framebuffer y-axis is
+    // inverted relative to what 0xE8 expects. Fix: send rows bottom→top.
+    uint32_t total_rows = (uint32_t)(y1 - y0);
+    // Point src at the LAST row of the dirty band and step backwards.
+    src += (total_rows - 1u) * stride;
+
     set_window(0u, y0, (uint16_t)fbw, y1);
 
-    // MADCTL=0x28 (MX+MV) gives correct landscape but horizontally mirrored.
-    // Reverse x-scan to correct the mirror without changing MADCTL.
     for (uint16_t y = y0; y < y1; y++) {
-        for (uint32_t x = fbw; x-- > 0u; ) {
+        for (uint32_t x = 0u; x < fbw; x++) {
             uint8_t nib = src[x >> 1u];
             uint8_t idx = (x & 1u) ? (nib & 0x0Fu) : (nib >> 4u);
             lcd_pixel(palette[idx]);
         }
-        src += stride;
+        src -= stride;   // walk backwards through framebuffer rows
     }
 }
 
