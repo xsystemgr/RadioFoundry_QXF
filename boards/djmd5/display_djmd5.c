@@ -77,14 +77,14 @@
 #define TIMER7_BASE     0x40013400u
 #define TIMER7_CR1      (*(volatile uint16_t *)(TIMER7_BASE + 0x00u))
 #define TIMER7_CR2      (*(volatile uint16_t *)(TIMER7_BASE + 0x04u))
+#define TIMER7_EGR      (*(volatile uint16_t *)(TIMER7_BASE + 0x14u))
+#define TIMER7_CCMR1    (*(volatile uint16_t *)(TIMER7_BASE + 0x18u))
 #define TIMER7_CCER     (*(volatile uint16_t *)(TIMER7_BASE + 0x20u))
 #define TIMER7_PSC      (*(volatile uint16_t *)(TIMER7_BASE + 0x28u))
 #define TIMER7_ARR      (*(volatile uint16_t *)(TIMER7_BASE + 0x2Cu))
-#define TIMER7_CCR1     (*(volatile uint16_t *)(TIMER7_BASE + 0x34u))  // CH1 compare
-#define TIMER7_CCR1N    (*(volatile uint16_t *)(TIMER7_BASE + 0x38u))  // stock uses this
+// CCR1 (+0x34) not used for backlight; CH2 uses CCR1N (+0x38) per colortest
+#define TIMER7_CCR1N    (*(volatile uint16_t *)(TIMER7_BASE + 0x38u))  // brightness
 #define TIMER7_BDTR     (*(volatile uint16_t *)(TIMER7_BASE + 0x44u))
-#define TIMER7_EGR      (*(volatile uint16_t *)(TIMER7_BASE + 0x14u))
-#define TIMER7_CCMR1    (*(volatile uint16_t *)(TIMER7_BASE + 0x18u))
 
 #define TIMER7_PERIOD   0x0FFFu     // stock: ARR = 4095
 #define TIMER7_PRESCALER 3u         // stock: PSC = 3
@@ -192,49 +192,59 @@ static void gpio_init(void)
     GPIOE_ODR  = (GPIOE_ODR & PE_KEEP_MASK);   // data pins 0, PE15 already cleared
 }
 
-// Set up TIMER7 for PWM on PB0 (CH1N, complementary channel 1).
+// Set up TIMER7 for PWM on PB0.
 // TIMER7 base = 0x40013400 on GD32F30x (confirmed from stock binary address).
 // APB2ENR bit 13 enables TIMER7.
-// PB0 is CH1N (complementary output of CH1) in alternate function mode.
-// BDTR bit 15 (MOE — main output enable) must be set for advanced timer outputs.
-// Both CCR1 (+0x34) and the shadow CCR1N (+0x38) control CH1/CH1N duty cycle.
-// Stock uses offset +0x38 for brightness writes; we write both to be safe.
+//
+// IMPORTANT: The working colortest uses CH2 of TIMER7, NOT CH1N.
+// The colortest register sequence (confirmed working on hardware):
+//   CCMR1 upper byte = 0x78 → CH2 PWM mode 1 + preload  (OC2M=110, OC2PE=1)
+//   CCER bits[6:4]   = 0x7  → CC2NE(bit6) + CC2NP(bit5) + CC2E(bit4) for CH2
+//   CR2 bit 11       = 1    → OIS2N = 1 (idle state for CH2 complementary)
+//   BDTR bit 15      = 1    → MOE (main output enable, required for adv. timer)
+//   CCR1N (+0x38) is the compare register used by colortest for brightness.
+//
+// CH2 / CC2NE on PB0: GD32F303 alternate function mapping for TIMER7 CH2N is PB0.
+// This matches the colortest behavior and overrides the earlier CH1N assumption.
 static void timer7_pwm_init(void)
 {
-    // Stop timer while configuring
-    TIMER7_CR1  = 0x0000u;
+    // Reset TIMER7 to clear any bootloader state
+    volatile uint32_t *apb2rst = (volatile uint32_t *)(GD32_RCC + 0x0Cu);
+    *apb2rst |=  (1u << 13);
+    *apb2rst &= ~(1u << 13);
 
     TIMER7_PSC  = (uint16_t)TIMER7_PRESCALER;
     TIMER7_ARR  = (uint16_t)TIMER7_PERIOD;
-    TIMER7_CCR1 = 0u;       // CCR1 (CH1 compare) = 0 → backlight off initially
-    TIMER7_CCR1N= 0u;       // CCR1N shadow = 0
+    TIMER7_CCR1N = 0u;      // brightness = 0 (backlight off initially)
 
-    // CCMR1: CH1 output mode = PWM mode 1 (OC1M=110), preload enable (OC1PE=1)
-    // bits [6:4]=OC1M=110, bit 3=OC1PE=1 → 0x0068
-    TIMER7_CCMR1 = 0x0068u;
+    // CCMR1 +0x18: upper byte 0x78 → CH2 PWM mode 1 (OC2M=110) + preload (OC2PE=1)
+    // Lower byte (CH1) left as-is (CH1 not used for backlight).
+    uint16_t ccmr = TIMER7_CCMR1;
+    TIMER7_CCMR1 = (uint16_t)((ccmr & 0x00FFu) | 0x7800u);
 
-    // CCER: CC1NE (bit 2) = CH1N output enable; CC1P=0 (active high for CH1)
-    // CC1NP=0 for CH1N active-high complementary output
-    TIMER7_CCER = (1u << 2);
+    // CCER +0x20: bits[6:4] = 0x7 → CC2NE(6) + CC2NP(5) + CC2E(4) for CH2 output
+    uint16_t ccer = TIMER7_CCER;
+    TIMER7_CCER  = (uint16_t)((ccer & 0xFF0Fu) | 0x0070u);
 
-    // BDTR: MOE (bit 15) = main output enable; required for all advanced timer outputs
-    TIMER7_BDTR = 0x8000u;
+    // CR2 +0x04: bit 11 = OIS2N = 1 (idle state for CH2 complementary output)
+    uint16_t cr2 = TIMER7_CR2;
+    TIMER7_CR2   = (uint16_t)((cr2 & 0xF4FFu) | 0x0800u);
 
-    // CR2: nothing special needed for backlight
-    TIMER7_CR2  = 0x0000u;
+    // BDTR +0x44: MOE (bit 15) = 1 — main output enable; required for adv. timer outputs
+    uint16_t bdtr = TIMER7_BDTR;
+    TIMER7_BDTR  = (uint16_t)(bdtr | 0x8000u);
 
-    // Generate update event to load PSC/ARR shadow registers before starting
-    TIMER7_EGR  = 0x0001u;  // UG=1
+    // UG: generate update event to latch PSC/ARR into shadow registers
+    TIMER7_EGR   = 0x0001u;
 
-    // Start timer: CEN=1 (count enable), ARPE=1 (auto-reload preload enable)
-    TIMER7_CR1  = 0x0081u;
+    // Start timer: CEN(0) + ARPE(7) → 0x0081
+    TIMER7_CR1   = (uint16_t)(TIMER7_CR1 | 0x0081u);
 }
 
 // Set backlight brightness (0 = off, 4095 = max).
-// Write to both CCR1 and CCR1N; stock wrote +0x38 (CCR1N shadow) for brightness.
+// Colortest confirmed: write only CCR1N (+0x38); CCR1 (+0x34) is not used.
 static void bl_set(uint16_t level)
 {
-    TIMER7_CCR1  = level;
     TIMER7_CCR1N = level;
 }
 
