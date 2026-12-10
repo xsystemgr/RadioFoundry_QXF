@@ -41,6 +41,14 @@ void gd32_time_init(void);   // platform/gd32f30x/time.c
 #define CP_GPIOE_BSRR   (*gd32_reg(GD32_GPIO_E,  GPIO_BSRR))
 #define CP_GPIOE_BRR    (*gd32_reg(GD32_GPIO_E,  GPIO_BRR))
 
+// FWDGT (free watchdog) — feed key 0xAAAA reloads the counter.
+// If the bootloader started the watchdog before jumping to us we must
+// keep feeding it; without this the radio resets every ~5 s.
+#define CP_FWDGT_CTL    (*(volatile uint32_t *)(GD32_FWDGT + 0x00u))
+#define CP_FWDGT_FEED   0xAAAAu
+
+static void cp_wdt_feed(void) { CP_FWDGT_CTL = CP_FWDGT_FEED; }
+
 #define PE3_LATCH_BIT   (1u << 3)   // power latch — keep HIGH
 #define PE4_LED_BIT     (1u << 4)   // red LED — blink this
 
@@ -62,10 +70,16 @@ static void cp_delay(volatile uint32_t n)
 static void blink_n(unsigned n)
 {
     for (unsigned i = 0; i < n; i++) {
+        cp_wdt_feed();
         cp_led_on();  cp_delay(BLINK_HALF);
+        cp_wdt_feed();
         cp_led_off(); cp_delay(BLINK_HALF);
     }
-    cp_delay(PAUSE_LONG);  // 2+ s pause between codes
+    // Feed watchdog during the long pause too (every ~200 ms worth of nops)
+    for (unsigned j = 0; j < 10u; j++) {
+        cp_wdt_feed();
+        cp_delay(BLINK_HALF);
+    }
 }
 
 // ---------------------------------------------------------------------------
