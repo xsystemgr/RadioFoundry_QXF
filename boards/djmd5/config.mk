@@ -38,6 +38,12 @@ CONFIG_BCAST_FM    ?= n
 # bootloader blob; disable at bring-up to save RAM (assembly[] = 1040 bytes).
 CONFIG_ZONE_SHARE  ?= n
 
+# Debug UART: polling TX on USART1 (PA9, 115200 baud).
+# Connect a 3.3 V USB-serial adapter to PA9 to see startup log.
+# Disable once bring-up is complete to free flash and the PA9 pin for HPI.
+CONFIG_DEBUG_UART  ?= y
+MCU_DEFS += -DCONFIG_DEBUG_UART=$(if $(filter y,$(CONFIG_DEBUG_UART)),1,0)
+
 # Heap: 20 KB on the GD32F303 (96 KB RAM).
 # Static .bss = 66 KB; heap at 20 KB leaves ~10 KB for the MSP/ISR stack.
 # Task stacks (startup=640w, radio=768w, input=256w, ui=1024w, timer=256w,

@@ -75,6 +75,18 @@
 #define USART_CR1_RE    (1u << 2)
 #define USART_CR1_TE    (1u << 3)
 
+// APB2ENR USART1 enable bit (bit 14, GD32F30x RM §5.3.5)
+#define RCC_APB2ENR_USART1EN  (1u << 14)
+
+// --- Debug UART (USART1, PA9=TX) — polling, no interrupts, no DMA ----
+// Enabled only when CONFIG_DEBUG_UART is set in config.h / board config.
+// Baud rate is set to 115200 at 120 MHz APB2 (BRR = 0x0412).
+// Use gd32_uart_debug_init() once before the scheduler, then
+// gd32_uart_debug_puts() / gd32_uart_debug_puthex() anywhere.
+void gd32_uart_debug_init(void);
+void gd32_uart_debug_puts(const char *s);
+void gd32_uart_debug_puthex(uint32_t v);  // 8-digit hex, no prefix
+
 // --- SPI (APB2: SPI1; APB1: SPI2/3) ----------------------------------
 #define GD32_SPI1       0x40013000u
 #define GD32_SPI2       0x40003800u
