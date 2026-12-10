@@ -96,13 +96,22 @@ static void blink_n(unsigned n)
 //     - PE3 (power latch) stays HIGH → radio stays on
 //     - PE4 (red LED) toggling correctly
 // ---------------------------------------------------------------------------
+// APB2ENR enable bits — same set as lcd_colortest.c hw_init() uses
+#define CP_EN_AFIO   (1u << 0)   // AFIO
+#define CP_EN_GPIOB  (1u << 3)   // GPIOB
+#define CP_EN_GPIOE  RCC_APB2ENR_IOPEEN   // GPIOE (bit 6)
+
 int main(void)
 {
-    // 1. Clocks: HSE → PLL → 120 MHz
+    // 1. Clocks: HSE → PLL → 120 MHz (already called in Reset_Handler;
+    //    calling again is harmless — same as colortest_main.c).
     gd32_clock_init();
+    gd32_time_init();   // arms SysTick for gd32_delay_ms (not used here, harmless)
 
-    // 2. Enable GPIOE APB2 clock (bit 6 of APB2ENR)
-    CP_RCC_APB2ENR |= RCC_APB2ENR_IOPEEN;
+    // 2. Enable AFIO + GPIOB + GPIOE APB2 clocks — identical to colortest hw_init().
+    //    AFIO must be clocked before any EXTI/remap; GPIOB clocked to avoid bus errors
+    //    if the bootloader left GPIOB peripherals configured.
+    CP_RCC_APB2ENR |= CP_EN_AFIO | CP_EN_GPIOB | CP_EN_GPIOE;
 
     // 3. Configure PE3 (power latch) and PE4 (red LED) as push-pull outputs 50 MHz.
     //    CRL bits: each pin uses 4 bits; pin 3 → bits [15:12], pin 4 → bits [19:16].
