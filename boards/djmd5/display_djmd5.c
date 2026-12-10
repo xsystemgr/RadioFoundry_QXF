@@ -167,11 +167,9 @@ static void gpio_init(void)
     *apb2enr |= RCC_APB2ENR_AFIOEN | RCC_APB2ENR_IOPBEN |
                 RCC_APB2ENR_IOPEEN | RCC_APB2ENR_TIMER7EN;
 
-    // PB0 — TIM1 CH1N, AF push-pull 50 MHz.
-    // Stock nibble: mode=3 (50 MHz), CNF=0x10 → (0x10 >> 2) | mode → but
-    // in GD32F30x CRL format: MODE[1:0]|CNF[1:0] per 4 bits:
-    // bits [1:0]=MODE=11 (50 MHz), bits [3:2]=CNF=10 (AF PP) → nibble = 0xB
-    pin_cfg(&GPIOB_CRL, 0u, 0xBu);     // PB0 AF PP 50 MHz — TIM1 CH1N
+    // PB0 — TIMER7 CH2N (complementary), AF push-pull 50 MHz.
+    // GD32F30x CRL format: bits[1:0]=MODE=11 (50 MHz), bits[3:2]=CNF=10 (AF PP) → nibble 0xB
+    pin_cfg(&GPIOB_CRL, 0u, 0xBu);     // PB0 AF PP 50 MHz — TIMER7 CH2N
 
     // PB10 (DC), PB11 (RST), PB12 (CS), PB13 (WR) — output PP 50 MHz (0x3)
     pin_cfg(&GPIOB_CRH, 2u, 0x3u);     // PB10
@@ -299,9 +297,11 @@ static void lcd_init_seq(void)
     lcd_data(0x0C);
 
     lcd_cmd(0x36);              // MADCTL
-    lcd_data(0x68);             // MY+MV+BGR → 160×128 landscape, correct orientation
-                                // 0xE8 (MX+MY+MV+BGR) = 180°; 0x28 (MX+MV+BGR) = 90° CW wrong;
-                                // 0x68 (MY+MV+BGR) = 90° CCW — correct for this panel mount.
+    lcd_data(0xA8);             // MV+BGR only (no MX, no MY) — landscape candidate v8
+                                // 0xE8 (MX+MY+MV+BGR) = 180° upside-down
+                                // 0x28 (MX+MV+BGR) = 90° CW wrong
+                                // 0x68 (MY+MV+BGR) = portrait/vertical
+                                // 0xA8 (MV+BGR) = next candidate
 
     lcd_cmd(0xE0);              // Positive gamma (16 bytes)
     lcd_data(0x05); lcd_data(0x1A); lcd_data(0x0C); lcd_data(0x0E);
