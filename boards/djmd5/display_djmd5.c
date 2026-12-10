@@ -331,20 +331,14 @@ static void lcd_init_seq(void)
 }
 
 // ---- Pixel window for framebuffer flush ------------------------------------
-// From stock full-screen fill at 0x08023682:
-//   2A: 00 00 00 9F → columns 0..159 (MADCTL MV swaps axes)
-//   2B: 00 00 00 7F → rows    0..127
-// This window must be set before every RAMWR burst.
-static void set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
+// Window addresses for 0xE8 MADCTL are set directly in display_flush using
+// reversed panel-row mapping. set_window kept for lcd_fill_black only.
+static void set_window_raw(uint8_t ca0, uint8_t ca1, uint8_t ra0, uint8_t ra1)
 {
     lcd_cmd(0x2A);
-    lcd_data(0x00); lcd_data((uint8_t)x0);
-    lcd_data(0x00); lcd_data((uint8_t)(x1 - 1u));
-
+    lcd_data(0x00); lcd_data(ca0); lcd_data(0x00); lcd_data(ca1);
     lcd_cmd(0x2B);
-    lcd_data(0x00); lcd_data((uint8_t)y0);
-    lcd_data(0x00); lcd_data((uint8_t)(y1 - 1u));
-
+    lcd_data(0x00); lcd_data(ra0); lcd_data(0x00); lcd_data(ra1);
     lcd_cmd(0x2C);  // RAMWR
 }
 
@@ -354,12 +348,8 @@ static bool disp_ready;
 // Fill the full panel with one RGB565 color (used to blank before first frame).
 static void lcd_fill_black(void)
 {
-    // Full-screen window: 2A 00 00 00 9F, 2B 00 00 00 7F
-    lcd_cmd(0x2A);
-    lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x9Fu);
-    lcd_cmd(0x2B);
-    lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x7Fu);
-    lcd_cmd(0x2C);  // RAMWR
+    // Full-screen window (stock values): columns 0..159, rows 0..127
+    set_window_raw(0x00u, 0x9Fu, 0x00u, 0x7Fu);
     for (uint32_t i = 0u; i < (uint32_t)(PANEL_W * PANEL_H); i++) {
         lcd_data(0x00);
         lcd_data(0x00);
@@ -388,23 +378,35 @@ static void display_flush(const void *fb, const uint16_t *palette,
     uint32_t stride = (fbw + 1u) / 2u;
     const uint8_t *src = (const uint8_t *)fb + (uint32_t)y0 * stride;
 
-    // MADCTL=0xE8 (stock): MX+MY+MV+BGR. Stock fill_screen sends all pixels
-    // in natural order and shows correct colors (solid fills have no orientation).
-    // With real content (v5) the image was 180° → the framebuffer y-axis is
-    // inverted relative to what 0xE8 expects. Fix: send rows bottom→top.
-    uint32_t total_rows = (uint32_t)(y1 - y0);
-    // Point src at the LAST row of the dirty band and step backwards.
-    src += (total_rows - 1u) * stride;
+    // MADCTL=0xE8 (MX+MY+MV+BGR, stock value): with MV the display column
+    // address maps to the panel's physical row, and MY+MX mirror both axes.
+    // The GFX engine delivers fb row 0 = top of screen. With 0xE8 the panel
+    // scans bottom-right→top-left, so fb row 0 must be sent last (highest
+    // panel address). Achieve this by opening the window to the FULL panel
+    // and sending bands from the bottom: map fb y0 → panel row (H-1-y0).
+    uint16_t H = PANEL_H;
+    // Reversed window: panel rows (H-1-y0) down to (H-y1), i.e. high→low.
+    // set_window uses inclusive [x0,x1) so pass end first as x0 trick won't
+    // work here — use raw CASET/RASET instead.
+    uint8_t pr0 = (uint8_t)(H - y1);       // panel row for fb row (y1-1) → smallest
+    uint8_t pr1 = (uint8_t)(H - 1u - y0);  // panel row for fb row y0     → largest
+    lcd_cmd(0x2A);
+    lcd_data(0x00); lcd_data(0x00);
+    lcd_data(0x00); lcd_data((uint8_t)(PANEL_W - 1u));
+    lcd_cmd(0x2B);
+    lcd_data(0x00); lcd_data(pr0);
+    lcd_data(0x00); lcd_data(pr1);
+    lcd_cmd(0x2C);  // RAMWR
 
-    set_window(0u, y0, (uint16_t)fbw, y1);
-
+    // Send fb rows bottom→top (y1-1 first) so they land at increasing panel addresses.
+    src += (uint32_t)(y1 - y0 - 1u) * stride;
     for (uint16_t y = y0; y < y1; y++) {
         for (uint32_t x = 0u; x < fbw; x++) {
             uint8_t nib = src[x >> 1u];
             uint8_t idx = (x & 1u) ? (nib & 0x0Fu) : (nib >> 4u);
             lcd_pixel(palette[idx]);
         }
-        src -= stride;   // walk backwards through framebuffer rows
+        src -= stride;
     }
 }
 
