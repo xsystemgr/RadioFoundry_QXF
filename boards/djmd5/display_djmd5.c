@@ -297,10 +297,10 @@ static void lcd_init_seq(void)
     lcd_data(0x0C);
 
     lcd_cmd(0x36);              // MADCTL
-    lcd_data(0x68);             // MY+MV+BGR — landscape candidate v10
+    lcd_data(0x28);             // MX+MV+BGR — landscape, mirror corrected in SW (v11)
                                 // 0xE8 (MX+MY+MV+BGR) = 180° upside-down (v5)
-                                // 0x28 (MX+MV+BGR) = landscape mirrored (v6, v9)
-                                // 0x68 (MY+MV+BGR) = 0x28 + MY flip → correct landscape
+                                // 0x28 (MX+MV+BGR) = landscape mirrored (v6, v9) → fix by x-reverse in flush
+                                // 0x68 (MY+MV+BGR) = 90° CCW (v7, v10)
                                 // 0xA8 (MV+BGR)    = 90° CCW (v8)
                                 // 0x68 (MY+MV+BGR) = portrait/vertical
                                 // 0xA8 (MV+BGR) = next candidate
@@ -391,8 +391,10 @@ static void display_flush(const void *fb, const uint16_t *palette,
 
     set_window(0u, y0, (uint16_t)fbw, y1);
 
+    // MADCTL=0x28 (MX+MV) gives correct landscape but horizontally mirrored.
+    // Reverse x-scan to correct the mirror without changing MADCTL.
     for (uint16_t y = y0; y < y1; y++) {
-        for (uint32_t x = 0u; x < fbw; x++) {
+        for (uint32_t x = fbw; x-- > 0u; ) {
             uint8_t nib = src[x >> 1u];
             uint8_t idx = (x & 1u) ? (nib & 0x0Fu) : (nib >> 4u);
             lcd_pixel(palette[idx]);
