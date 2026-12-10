@@ -152,9 +152,14 @@ void djmd5_power_init(void)
     gd32_pin_write(GD32_GPIO_E,  PIN_POWER_LATCH & 0xF, true);
 
     // Red LED off (PE4, confirmed boot = LOW from stock binary).
-    // Green LED / PE5 role unconfirmed; leave as input (reset state) for now.
     gd32_pin_output(GD32_GPIO_E, PIN_LED_RED & 0xF);
     gd32_pin_write(GD32_GPIO_E,  PIN_LED_RED & 0xF, false);
+
+    // PE5: role unconfirmed (green LED or buzzer).  Drive LOW so it does not
+    // contribute to the LED color and confuse heartbeat diagnostics.
+    // Once PE5's role is confirmed this line moves to the right subsystem.
+    gd32_pin_output(GD32_GPIO_E, 5u);
+    gd32_pin_write(GD32_GPIO_E,  5u, false);
 }
 
 void djmd5_led(bool green, bool red)
