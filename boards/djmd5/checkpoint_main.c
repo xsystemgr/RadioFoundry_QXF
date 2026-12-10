@@ -28,117 +28,90 @@
 #ifdef DJMD5_CHECKPOINT
 
 #include "platform.h"
-#include "board.h"
-#include "hal_time.h"
-#include "FreeRTOS.h"
-#include "task.h"
 
 void gd32_clock_init(void);  // platform/gd32f30x/clock.c
 void gd32_time_init(void);   // platform/gd32f30x/time.c
 
 // ---------------------------------------------------------------------------
-// LED helpers — direct register writes, no HAL dependency
+// Direct register access — no HAL, no board, no FreeRTOS dependency
+// Use gd32_reg() from platform.h to form register pointers from base+offset.
 // ---------------------------------------------------------------------------
-#define GPIOE_BSRR  (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BSRR))
-#define GPIOE_BRR   (*(volatile uint32_t *)(GD32_GPIO_E + GPIO_BRR))
-#define LED_RED_BIT (1u << 4)   // PE4
+#define CP_RCC_APB2ENR  (*gd32_reg(GD32_RCC,    RCC_APB2ENR))
+#define CP_GPIOE_CRL    (*gd32_reg(GD32_GPIO_E,  GPIO_CRL))
+#define CP_GPIOE_BSRR   (*gd32_reg(GD32_GPIO_E,  GPIO_BSRR))
+#define CP_GPIOE_BRR    (*gd32_reg(GD32_GPIO_E,  GPIO_BRR))
 
-static void led_on(void)  { GPIOE_BSRR = LED_RED_BIT; }
-static void led_off(void) { GPIOE_BRR  = LED_RED_BIT; }
+#define PE3_LATCH_BIT   (1u << 3)   // power latch — keep HIGH
+#define PE4_LED_BIT     (1u << 4)   // red LED — blink this
 
-// Spin-wait blink: works before and after scheduler, uses gd32_delay_ms.
+static void cp_led_on(void)  { CP_GPIOE_BSRR = PE4_LED_BIT; }
+static void cp_led_off(void) { CP_GPIOE_BRR  = PE4_LED_BIT; }
+
+// Pure SysTick spin-wait — no SystemCoreClock dependency after HSI fallback.
+// At 120 MHz: 120 cycles/us; at 8 MHz (HSI fallback): 8 cycles/us.
+// We use a fixed cycle count loop instead, so it works at any clock speed.
+static void cp_delay(volatile uint32_t n)
+{
+    while (n--) { __asm volatile("nop"); }
+}
+
+// ~200 ms at 120 MHz (24M nops). Slower at 8 MHz but still visible.
+#define BLINK_HALF      24000000u
+#define PAUSE_LONG      120000000u
+
 static void blink_n(unsigned n)
 {
     for (unsigned i = 0; i < n; i++) {
-        led_on();
-        gd32_delay_ms(200);
-        led_off();
-        gd32_delay_ms(200);
+        cp_led_on();  cp_delay(BLINK_HALF);
+        cp_led_off(); cp_delay(BLINK_HALF);
     }
-    gd32_delay_ms(2000);  // 2 s pause between codes
-}
-
-// ---------------------------------------------------------------------------
-// Minimal GFX: fill the entire frame buffer with one colour via display_flush.
-// We bypass the full GFX layer and call display->flush_indexed directly.
-// palette[0] = red (RGB565 0xF800); all FB nibbles = 0 (use palette[0]).
-// ---------------------------------------------------------------------------
-// Frame buffer: 160 × 128 at 4 bpp = 10240 bytes, two pixels per byte.
-// Every byte = 0x00 → both nibbles = 0 → palette[0] for every pixel.
-static uint8_t cp_fb[GFX_FB_BYTES];
-static uint16_t cp_pal[16];
-
-static void fill_red(void)
-{
-    __builtin_memset(cp_fb, 0x00, sizeof(cp_fb));  // all nibbles → index 0
-    cp_pal[0] = 0xF800u;  // RGB565 red
-    for (unsigned i = 1; i < 16; i++)
-        cp_pal[i] = 0x0000u;
-    board.display->flush_indexed(cp_fb, cp_pal, 0, board.display->height);
-}
-
-// ucHeap is defined in board.c (boards/djmd5/board.c) for all DJ-MD5 builds.
-// vApplicationTickHook is also defined there.  Do not redefine here.
-
-// ---------------------------------------------------------------------------
-// Checkpoint task — only task besides FreeRTOS internals
-// ---------------------------------------------------------------------------
-#define CP_TASK_STACK   512u
-#define CP_TASK_PRI     5u
-
-static void checkpoint_task(void *arg)
-{
-    (void)arg;
-
-    // Code 2: scheduler is running, we are in the task.
-    blink_n(2);
-
-    // board_init() (board.c: empty for djmd5)
-    board_init();
-
-    // display_init() — the full driver path: gpio_init, timer7_pwm_init, lcd_init_seq
-    board.display->init();
-    board.display->set_backlight(100);
-
-    // Code 3: display_init() completed.
-    blink_n(3);
-
-    // Fill display red via the same flush_indexed path the full firmware uses.
-    fill_red();
-
-    // Code 4: display filled.
-    blink_n(4);
-
-    // Create a second task to verify the scheduler can run a second task.
-    // (In the full firmware this is where ui_start() creates the ui_task.)
-    for (;;) {
-        blink_n(5);
-        vTaskDelay(pdMS_TO_TICKS(3000));
-    }
+    cp_delay(PAUSE_LONG);  // 2+ s pause between codes
 }
 
 // ---------------------------------------------------------------------------
 // main — replaces platform/gd32f30x/main.c when DJMD5_CHECKPOINT=1
+// Pure bare-metal: no FreeRTOS, no board HAL, no crash handler dependency.
+// Goal: confirm the red LED blinks at all, before adding any complexity.
+//
+// Checkpoint codes (count the red LED blinks, 2 s pause between codes):
+//   1 blink (repeating) — clocks up, GPIOE configured, power latch held
+//   The firmware loops forever blinking 1, confirming:
+//     - bootloader jumped to our app
+//     - gd32_clock_init succeeded (120 MHz PLL)
+//     - GPIOE APB2 clock enabled
+//     - PE3 (power latch) stays HIGH → radio stays on
+//     - PE4 (red LED) toggling correctly
 // ---------------------------------------------------------------------------
 int main(void)
 {
-    board_rf_safe();
+    // 1. Clocks: HSE → PLL → 120 MHz
     gd32_clock_init();
-    gd32_time_init();
-    board_early_init();   // PE3 latch, PE4 LED output — same as full firmware
-    gd32_time_init();
 
-    // Code 1: before scheduler, board_early_init done.
-    blink_n(1);
+    // 2. Enable GPIOE APB2 clock (bit 6 of APB2ENR)
+    CP_RCC_APB2ENR |= RCC_APB2ENR_IOPEEN;
 
-    xTaskCreate(checkpoint_task, "cp", CP_TASK_STACK, NULL, CP_TASK_PRI, NULL);
-    vTaskStartScheduler();
-    for (;;) {}
+    // 3. Configure PE3 (power latch) and PE4 (red LED) as push-pull outputs 50 MHz.
+    //    CRL bits: each pin uses 4 bits; pin 3 → bits [15:12], pin 4 → bits [19:16].
+    //    Mode=11 (50 MHz out), CNF=00 (push-pull) → nibble = 0x3.
+    uint32_t crl = CP_GPIOE_CRL;
+    crl &= ~((0xFu << 12) | (0xFu << 16));   // clear PE3, PE4 fields
+    crl |=  ((0x3u << 12) | (0x3u << 16));   // PE3=out PP 50MHz, PE4=out PP 50MHz
+    CP_GPIOE_CRL = crl;
+
+    // 4. Assert power latch (PE3 HIGH) so the radio stays on.
+    CP_GPIOE_BSRR = PE3_LATCH_BIT;
+
+    // 5. LED off to start.
+    CP_GPIOE_BRR = PE4_LED_BIT;
+
+    // 6. Loop forever: blink 1 × (200 ms on, 200 ms off) then 2 s pause.
+    for (;;) {
+        blink_n(1);
+    }
 }
 
-// vApplicationStackOverflowHook, vApplicationMallocFailedHook, HardFault_Handler
-// and NMI_Handler are defined in core/crash/crash_capture.c and
-// platform/gd32f30x/crash_gd32f303.c (included in every DJ-MD5 build).
-// The crash handlers record to flash and blink the LED via their own path.
+// No FreeRTOS hooks or crash handlers needed — bare-metal only.
+// The linker will pull in the platform crash/fault handlers from
+// crash_gd32f303.c if CONFIG_CRASH_LOG is set, which is fine.
 
 #endif // DJMD5_CHECKPOINT
