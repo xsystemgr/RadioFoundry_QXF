@@ -38,9 +38,10 @@ CONFIG_BCAST_FM    ?= n
 # bootloader blob; disable at bring-up to save RAM (assembly[] = 1040 bytes).
 CONFIG_ZONE_SHARE  ?= n
 
-# Heap: 12 KB on the GD32F303 (96 KB RAM).
-# 20 KB (the platform default) left only 3.5 KB of RAM free — insufficient for
-# MSP + task stacks.  12 KB still supports the base task set (radio_sm, ui, app,
-# idle) with ~11 KB headroom.  Revisit when SCT3258 bring-up is complete.
-configTOTAL_HEAP_SIZE := $(shell echo $$((12 * 1024)))
+# Heap: 20 KB on the GD32F303 (96 KB RAM).
+# Static .bss = 66 KB; heap at 20 KB leaves ~10 KB for the MSP/ISR stack.
+# Task stacks (startup=640w, radio=768w, input=256w, ui=1024w, timer=256w,
+# idle=128w) + TCBs ≈ 15 KB → needs > 12 KB heap.  Raised from 12 KB to 20 KB.
+# If the linker pushes .bss higher, reduce task stack sizes or trim .bss first.
+configTOTAL_HEAP_SIZE := $(shell echo $$((20 * 1024)))
 MCU_DEFS += -DconfigTOTAL_HEAP_SIZE=$(configTOTAL_HEAP_SIZE)
