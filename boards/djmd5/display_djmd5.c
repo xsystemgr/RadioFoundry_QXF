@@ -106,12 +106,16 @@ static inline void wr_high(void)  { GPIOB_BSRR = PIN_WR;  }
 static inline void rst_low(void)  { GPIOB_BRR  = PIN_RST; }
 static inline void rst_high(void) { GPIOB_BSRR = PIN_RST; }
 
-// Write byte to PE7-PE14 (read-modify-write, confirmed from stock 0x080572FE)
+// Write byte to PE7-PE14 (read-modify-write, confirmed from stock 0x080572FE).
+// Interrupts are disabled across the read-modify-write so a preempting task
+// or ISR cannot corrupt PE0-PE6/PE15 (power latch, LEDs, PE15) mid-sequence.
 static inline void pe_data_byte(uint8_t b)
 {
+    __asm volatile("cpsid i" ::: "memory");
     uint32_t odr = GPIOE_ODR;
     odr = (odr & PE_KEEP_MASK) | ((uint32_t)b << PE_DATA_SHIFT);
     GPIOE_ODR = odr;
+    __asm volatile("cpsie i" ::: "memory");
 }
 
 // Send command byte (DC low)
@@ -343,12 +347,28 @@ static void set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 // ---- hal_display_t callbacks -----------------------------------------------
 static bool disp_ready;
 
+// Fill the full panel with one RGB565 color (used to blank before first frame).
+static void lcd_fill_black(void)
+{
+    // Full-screen window: 2A 00 00 00 9F, 2B 00 00 00 7F
+    lcd_cmd(0x2A);
+    lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x9Fu);
+    lcd_cmd(0x2B);
+    lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x7Fu);
+    lcd_cmd(0x2C);  // RAMWR
+    for (uint32_t i = 0u; i < (uint32_t)(PANEL_W * PANEL_H); i++) {
+        lcd_data(0x00);
+        lcd_data(0x00);
+    }
+}
+
 static void display_init(void)
 {
     gpio_init();
     timer7_pwm_init();
     lcd_init_seq();
-    bl_set(BL_FULL);    // backlight on after Display On
+    lcd_fill_black();   // clear RAM garbage before first frame
+    bl_set(BL_FULL);    // backlight on after screen is clean
     disp_ready = true;
 }
 
