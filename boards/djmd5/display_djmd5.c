@@ -14,7 +14,8 @@
 //
 // Controller: ST7735S-compatible.
 // Init sequence: verbatim from stock 0x08031822.
-// MADCTL = 0xE8 → MX+MY+MV+BGR → panel rotated: 160 columns × 128 rows.
+// MADCTL = 0x28 → MX+MV+BGR → 160 columns × 128 rows, correct orientation.
+// (Stock uses 0xE8 = MX+MY+MV+BGR; that rotates 180°.  Removing MY corrects it.)
 // COLMOD = 0x55 (16-bit RGB565, high byte first).
 //
 // Window (from stock full-screen fill at 0x08023682):
@@ -39,7 +40,7 @@
 #include "config.h"
 #include "platform.h"
 
-// ---- Panel geometry (MADCTL=0xE8: MX+MY+MV — landscape, 160×128) ----------
+// ---- Panel geometry (MADCTL=0x28: MX+MV — landscape, 160×128, correct) ----------
 #define PANEL_W     160u
 #define PANEL_H     128u
 
@@ -298,7 +299,8 @@ static void lcd_init_seq(void)
     lcd_data(0x0C);
 
     lcd_cmd(0x36);              // MADCTL
-    lcd_data(0xE8);             // MX+MY+MV+BGR → 160 columns × 128 rows
+    lcd_data(0x28);             // MX+MV+BGR → 160×128 landscape, correct orientation
+                                // 0xE8 (MX+MY+MV+BGR) rotated 180°; removing MY flips it right.
 
     lcd_cmd(0xE0);              // Positive gamma (16 bytes)
     lcd_data(0x05); lcd_data(0x1A); lcd_data(0x0C); lcd_data(0x0E);
