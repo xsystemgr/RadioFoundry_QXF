@@ -29,7 +29,7 @@ MCU_DEFS   += -DCONFIG_DMR=1
 # TIMER7 base = 0x40013400 (APB2ENR bit 13); confirmed from stock binary analysis.
 # Frame buffer: 160×128 at 4 bpp (16-color palette) = 10240 bytes.
 # 96 KB RAM constraint: 160×128 at 4bpp fits comfortably alongside FreeRTOS.
-MCU_DEFS   += -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
+MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u -DGFX_MAX_COLS=160u
 
 # Power key: pin not yet confirmed from hardware analysis.  With this defined,
 # switch_on() always returns true (radio stays on); remove once PIN_POWER_KEY
