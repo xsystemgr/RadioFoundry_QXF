@@ -297,9 +297,12 @@ static void lcd_init_seq(void)
     lcd_data(0x0C);
 
     lcd_cmd(0x36);              // MADCTL
-    lcd_data(0xA8);             // MV+BGR only (no MX, no MY) — landscape candidate v8
+    lcd_data(0x28);             // MX+MV+BGR — landscape candidate v9
                                 // 0xE8 (MX+MY+MV+BGR) = 180° upside-down
-                                // 0x28 (MX+MV+BGR) = 90° CW wrong
+                                // 0x28 (MX+MV+BGR) = 90° CW (v6: content bottom→right)
+                                // 0x68 (MY+MV+BGR) = 90° CCW (v7: content bottom→left)
+                                // 0xA8 (MV+BGR)    = 90° CCW (v8: same axis swap, wrong origin)
+                                // 0x28 + window swap = try cols 0..127, rows 0..159
                                 // 0x68 (MY+MV+BGR) = portrait/vertical
                                 // 0xA8 (MV+BGR) = next candidate
 
