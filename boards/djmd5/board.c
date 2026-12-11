@@ -123,6 +123,13 @@ void board_rf_safe(void)
     gd32_pin_output(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF); gd32_pin_write(GD32_GPIO_C, PIN_SPK_AMP_EN & 0xF, false);
 }
 
+// Called from the Reset_Handler before .bss/.data are set up — register writes only, no RAM access.
+// Sets the transmitter-safe pin levels so the PA cannot fire even during a crash-restart loop.
+void board_reset_early(void)
+{
+    board_rf_safe();
+}
+
 void board_early_init(void)
 {
     djmd5_power_init();
