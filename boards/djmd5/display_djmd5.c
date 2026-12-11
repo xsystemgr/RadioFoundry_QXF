@@ -256,14 +256,14 @@ static void lcd_init_seq(void)
 {
     // Reset sequence: high 100 ms, low 100 ms, high 500 ms
     rst_high();
-    gd32_delay_ms(100);
+    hal_delay_ms(100);
     rst_low();
-    gd32_delay_ms(100);
+    hal_delay_ms(100);
     rst_high();
-    gd32_delay_ms(500);
+    hal_delay_ms(500);
 
     lcd_cmd(0x11);              // SLPOUT
-    gd32_delay_ms(120);
+    hal_delay_ms(120);
 
     lcd_cmd(0xB1);              // Frame rate (normal mode)
     lcd_data(0x01); lcd_data(0x01); lcd_data(0x01);
@@ -325,7 +325,7 @@ static void lcd_init_seq(void)
     lcd_cmd(0x2A); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0x80);
     lcd_cmd(0x2B); lcd_data(0x00); lcd_data(0x00); lcd_data(0x00); lcd_data(0xA0);
 
-    gd32_delay_ms(200);
+    hal_delay_ms(200);
 
     lcd_cmd(0x29);              // DISPON
 }

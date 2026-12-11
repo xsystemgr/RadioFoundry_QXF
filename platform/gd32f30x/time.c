@@ -95,3 +95,20 @@ void gd32_delay_ms(uint32_t ms)
     while (ms--)
         gd32_delay_us(1000u);
 }
+
+// The tick interrupt: the hang check first (crash-log.md 1.1), here rather
+// than in the tick hook, which xTaskResumeAll also calls from a task for ticks
+// that came while the scheduler was suspended; the check needs the interrupted
+// task's frame on the PSP.
+#if CONFIG_WATCHDOG && CONFIG_CRASH_LOG
+#include "app/watchdog.h"
+#endif
+void xPortSysTickHandler(void);
+void SysTick_Handler(void);
+void SysTick_Handler(void)
+{
+#if CONFIG_WATCHDOG && CONFIG_CRASH_LOG
+    watchdog_tick();
+#endif
+    xPortSysTickHandler();
+}
