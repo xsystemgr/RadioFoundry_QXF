@@ -24,9 +24,11 @@ extern uint32_t SystemCoreClock;
 #else
 #define configMINIMAL_STACK_SIZE                128
 #endif
-#define configAPPLICATION_ALLOCATED_HEAP        1       // ucHeap in board.c
+#ifndef configAPPLICATION_ALLOCATED_HEAP
+#define configAPPLICATION_ALLOCATED_HEAP        0       // default: heap_4 allocates from .bss
+#endif
 #ifndef configTOTAL_HEAP_SIZE
-#define configTOTAL_HEAP_SIZE                   (28 * 1024)
+#define configTOTAL_HEAP_SIZE                   (20 * 1024)
 #endif
 #define configMAX_TASK_NAME_LEN                 12
 #define configUSE_16_BIT_TICKS                  0
@@ -42,10 +44,14 @@ extern uint32_t SystemCoreClock;
 #define configUSE_TICK_HOOK                     1
 #define configCHECK_FOR_STACK_OVERFLOW          2
 #define configUSE_MALLOC_FAILED_HOOK            1
-#define configUSE_TIMERS                        1
+#ifndef configUSE_TIMERS
+#define configUSE_TIMERS                        0
+#endif
+#if configUSE_TIMERS
 #define configTIMER_TASK_PRIORITY               (configMAX_PRIORITIES - 1)
 #define configTIMER_QUEUE_LENGTH                8
 #define configTIMER_TASK_STACK_DEPTH            256
+#endif
 #define configUSE_TRACE_FACILITY                0
 #define configUSE_STATS_FORMATTING_FUNCTIONS    0
 

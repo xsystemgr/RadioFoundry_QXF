@@ -1,53 +1,90 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 # DJ-MD5 feature configuration. The GD32F303 has 96 KB RAM.
-# Disable large-RAM subsystems that do not fit at bring-up; enable them
-# as the memory map is better understood (docs/build-config.md).
+# Bring-up: only FM RX, DMR RX and the UI. Everything that transmits, and every
+# feature whose hardware glue is not written, is off. Enable them one at a time
+# as the board matures (docs/build-config.md).
 
-# No USB peripheral wired (verify on hardware)
+# ---- Hardware the DJ-MD5 does not have ----
+CONFIG_GPS         ?= n		# no GPS module
+CONFIG_BCAST_FM    ?= n		# no broadcast FM receiver
+CONFIG_AM_RX       ?= n		# the RF chip's AM path is unverified
+CONFIG_VIBRATE     ?= n		# no vibration motor
+
+# ---- No USB peripheral wired (verify on hardware) ----
 CONFIG_USB         ?= n
 CONFIG_HOSTLINK    ?= n
 CONFIG_USB_NETWORK ?= n
 
-# Network stack and large-buffer features exceed 96 KB RAM
+# ---- Network stack: not available without USB/host link ----
 CONFIG_NET_TCP     ?= n
 CONFIG_NET_KISS    ?= n
 CONFIG_NET_HTTP    ?= n
+CONFIG_NET_HTTP_GZIP ?= n
 CONFIG_NET_WEBCTL  ?= n
 CONFIG_NET_RIGCTL  ?= n
 CONFIG_NET_APRSIS  ?= n
 CONFIG_NET_USRP    ?= n
+CONFIG_NET_PPP     ?= n
 CONFIG_MDNS        ?= n
 CONFIG_TFTP        ?= n
-CONFIG_HOTSPOT     ?= n
-CONFIG_DMR_CONTROL_STATION ?= n
 CONFIG_SNMP        ?= n
-CONFIG_SFR         ?= n
+CONFIG_DMR_CONTROL_STATION ?= n
 CONFIG_DMR_IP_GATEWAY ?= n
-CONFIG_APRS_IGATE  ?= n
 CONFIG_CPS_FAST    ?= n
+CONFIG_CPS_OPENFW  ?= n
 CONFIG_DEBUGLINK   ?= n
 
-# No GPS module fitted on the DJ-MD5 (connector TBD — verify on hardware)
-CONFIG_GPS         ?= n
+# ---- Transmit features: SCT3258 HPI glue not written yet ----
+CONFIG_APRS        ?= n		# needs TX; aprs.o alone = 10 KB RAM
+CONFIG_APRS_RX     ?= n		# needs MCU PCM path
+CONFIG_APRS_IGATE  ?= n		# needs APRS + host link
+CONFIG_FM_TX_TONES ?= n		# needs TX
+CONFIG_DTMF        ?= n		# needs TX
+CONFIG_VOX         ?= n		# needs TX
+CONFIG_DMR_SMS     ?= n		# needs TX (a message is acknowledged)
+CONFIG_DMR_TMS     ?= n		# needs TX
+CONFIG_DMR_ARS     ?= n		# needs TX
+CONFIG_DMR_LRRP    ?= n		# needs TX
+CONFIG_DMR_SIGNALING ?= n	# needs TX (radio check is answered)
+CONFIG_DMR_EMERGENCY ?= n	# needs TX
+CONFIG_DMR_ROAMING ?= n		# needs TX (wakes repeaters)
+CONFIG_DMR_GPS     ?= n		# needs TX
+CONFIG_DMR_PRIVACY ?= n		# voice stays in DMR chip; MCU path untried
+CONFIG_DMR_UDP_COMPRESS ?= n	# needs TX
+CONFIG_DMR_CONFIRMED ?= n	# needs TX for confirmed data
+CONFIG_CRASH_REPORT ?= n	# needs TX
+CONFIG_ZONE_SHARE  ?= n		# needs TX
+CONFIG_ZONE_EDIT   ?= n		# needs DMR data TX
+CONFIG_HOTSPOT     ?= n		# needs TX
+CONFIG_HOTSPOT_SPLIT ?= n	# needs TX
+CONFIG_SFR         ?= n		# needs TX
+CONFIG_SFR_CWID    ?= n		# needs SFR
+CONFIG_SFR_DUALPATH_RX ?= n	# needs SFR
+CONFIG_STUB_ENTRY  ?= n		# flash stub not written
+CONFIG_AUDIO_PROBE ?= n		# voice stays in DMR chip
+CONFIG_NAND_STORAGE ?= n	# no NAND flash
 
-# No broadcast FM chip (the DJ-MD5 is DMR/FM analog only; no Si4703 or similar)
-CONFIG_BCAST_FM    ?= n
+# ---- UI: keep lightweight for 96 KB RAM ----
+CONFIG_FONT_XL     ?= n		# panel too small (160x128)
+CONFIG_FONT_BIG    ?= n		# panel too small
+CONFIG_FONT_AA     ?= n		# anti-aliased fonts need more RAM
 
-# Zone share and zone edit require DMR data service TX, which needs the SCT3258
-# bootloader blob; disable at bring-up to save RAM (assembly[] = 1040 bytes).
-CONFIG_ZONE_SHARE  ?= n
+# ---- No PCM path from MCU to DMR chip at bring-up ----
+BOARD_NO_PCM       := y
+CONFIG_BEEP        ?= n		# needs MCU audio output
+
+# ---- P25, NXDN, D-STAR: not tried on this radio yet ----
+CONFIG_P25         ?= n
+CONFIG_NXDN        ?= n
+CONFIG_DSTAR       ?= n
 
 # Debug UART: polling TX on USART1 (PA9, 115200 baud).
-# Connect a 3.3 V USB-serial adapter to PA9 to see startup log.
-# Disable once bring-up is complete to free flash and the PA9 pin for HPI.
 CONFIG_DEBUG_UART  ?= y
 MCU_DEFS += -DCONFIG_DEBUG_UART=$(if $(filter y,$(CONFIG_DEBUG_UART)),1,0)
 
 # Heap: 20 KB on the GD32F303 (96 KB RAM).
-# Static .bss = 66 KB; heap at 20 KB leaves ~10 KB for the MSP/ISR stack.
-# Task stacks (startup=640w, radio=768w, input=256w, ui=1024w, timer=256w,
-# idle=128w) + TCBs ≈ 15 KB → needs > 12 KB heap.  Raised from 12 KB to 20 KB.
-# If the linker pushes .bss higher, reduce task stack sizes or trim .bss first.
+# With the unused features disabled, static RAM drops well below 66 KB,
+# leaving comfortable room for the heap and the MSP/ISR stack.
 configTOTAL_HEAP_SIZE := $(shell echo $$((20 * 1024)))
 MCU_DEFS += -DconfigTOTAL_HEAP_SIZE=$(configTOTAL_HEAP_SIZE)

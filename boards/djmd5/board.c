@@ -17,34 +17,22 @@
 #include "semphr.h"
 
 // ---------------------------------------------------------------------------
-// FreeRTOS application-allocated heap (configAPPLICATION_ALLOCATED_HEAP=1)
-// Placed in .noinit so heap_4's block list survives a software reset unharmed.
+// FreeRTOS tick hook — heartbeat LED.
+// Blinks the red LED (PE4) at ~1 Hz to confirm the RTOS tick is running.
+// configUSE_TICK_HOOK=1 in FreeRTOSConfig.h, so this symbol must exist.
 // ---------------------------------------------------------------------------
-uint8_t ucHeap[configTOTAL_HEAP_SIZE]
-    __attribute__((section(".noinit"), aligned(8)));
-
-// ---------------------------------------------------------------------------
-// FreeRTOS application hooks
-// ---------------------------------------------------------------------------
-// Heartbeat LED: blink the red LED at ~1 Hz to confirm the RTOS tick is running.
-// Runs from the tick ISR (every configTICK_RATE_HZ ms) — keep it short.
-// Remove this once UI responsiveness is confirmed from hardware testing.
 void vApplicationTickHook(void)
 {
     static volatile uint32_t tick_count;
     tick_count++;
-    // Toggle at half the tick rate / configTICK_RATE_HZ to get ~1 Hz blink
-    // configTICK_RATE_HZ is typically 1000 (1 ms ticks); 500 ticks = 0.5 s half-period
     if ((tick_count & 511u) == 0u) {
-        // Read PE4 state from GPIOE_IDR and toggle — avoids race with djmd5_led()
         volatile uint32_t *bsrr = (volatile uint32_t *)(GD32_GPIO_E + GPIO_BSRR);
         volatile uint32_t *idr  = (volatile uint32_t *)(GD32_GPIO_E + GPIO_IDR);
         uint32_t pe4 = (1u << 4);
-        if (*idr & pe4) {
-            *bsrr = pe4 << 16;   // BRR — clear (LED off)
-        } else {
-            *bsrr = pe4;         // BSRR — set (LED on)
-        }
+        if (*idr & pe4)
+            *bsrr = pe4 << 16;   // off
+        else
+            *bsrr = pe4;         // on
     }
 }
 

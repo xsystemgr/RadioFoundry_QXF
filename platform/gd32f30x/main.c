@@ -40,6 +40,19 @@ int main(void)
     DBG("main: watchdog started\n");
 #endif
 
+    // Set priority grouping before any NVIC configuration.  With 4 implemented
+    // priority bits on the Cortex-M4, grouping 3 gives 4 bits of preemption and
+    // 0 sub-priority bits — the layout FreeRTOS port_cm4f expects.
+    // Direct SCB->AIRCR write (CMSIS NVIC_SetPriorityGrouping equivalent)
+    // because the QXF tree has no device header for core_cm4.h yet.
+    {
+        volatile uint32_t *aircr = (volatile uint32_t *)0xE000ED0Cu;
+        uint32_t val = *aircr;
+        val &= ~(0xFFFFu << 16 | 7u << 8);   // clear VECTKEY + PRIGROUP
+        val |=  (0x05FAu << 16 | 3u << 8);    // write key + group 3
+        *aircr = val;
+    }
+
     gd32_clock_init();  // platform/gd32f30x/clock.c: HSE × PLL → 120 MHz
     DBG("main: clock 120 MHz\n");
 
