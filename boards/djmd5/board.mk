@@ -70,3 +70,17 @@ ifeq ($(DJMD5_CHECKPOINT),1)
 MCU_DEFS          += -DDJMD5_CHECKPOINT=1
 DJMD5_COLORTEST_EXCL := platform/$(PLATFORM)/main.c
 endif
+
+# ---------------------------------------------------------------------------
+# LED blink-diagnostic build (bring-up: bare-metal, no RTOS, no display)
+# Usage:
+#   make BOARD=djmd5 DJMD5_BLINK=1 BUILD=build/djmd5-blink
+# Output: build/djmd5-blink/rfoundry_djmd5.bin
+# The resulting bin blinks PE4 N times at each boot checkpoint so you can
+# tell exactly which init step fails without UART or a debugger.
+# See boards/djmd5/blink_diag_main.c for the blink-count code table.
+# ---------------------------------------------------------------------------
+ifeq ($(DJMD5_BLINK),1)
+MCU_DEFS          += -DDJMD5_BLINK=1
+DJMD5_COLORTEST_EXCL := platform/$(PLATFORM)/main.c
+endif
