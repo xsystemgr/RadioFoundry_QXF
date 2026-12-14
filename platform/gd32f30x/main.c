@@ -6,6 +6,7 @@
 #include "board.h"
 #include "hal_time.h"
 #include "hal_watchdog.h"
+#include "hal_crash.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -31,8 +32,55 @@ int main(void)
     // will be off until gd32_clock_init() runs, but the \n gives the terminal
     // a chance to resync and the next messages will be clean.
     gd32_uart_debug_init();
-    DBG("\n\n--- RadioFoundry djmd5 boot ---\n");
+    DBG("\n\n--- RadioFoundry boot ---\n");
     DBG("main: board_rf_safe done\n");
+
+    // Dump any crash record from the previous run, before the watchdog or
+    // anything else can overwrite it.  hal_crash_store() turns on the
+    // retained-memory access; crash_valid() (from crash.h) checks magic+CRC.
+    {
+        const crash_record_t *cr = hal_crash_store();
+        if (cr != NULL && cr->magic == CRASH_MAGIC) {
+            DBG("*** CRASH RECORD ***\n");
+            DBG("kind=");
+            gd32_uart_debug_puthex(cr->kind);
+            DBG(" cause=");
+            gd32_uart_debug_puthex(cr->cause);
+            DBG("\npc=");
+            gd32_uart_debug_puthex(cr->pc);
+            DBG(" lr=");
+            gd32_uart_debug_puthex(cr->lr);
+            DBG(" sp=");
+            gd32_uart_debug_puthex(cr->sp);
+            DBG("\nflags=");
+            gd32_uart_debug_puthex(cr->flags);
+            DBG(" uptime=");
+            gd32_uart_debug_puthex(cr->uptime_ms);
+            DBG(" task=");
+            // task name: up to 8 chars, may not be NUL terminated
+            char tn[CRASH_TASK_LEN + 1];
+            for (int i = 0; i < CRASH_TASK_LEN; i++)
+                tn[i] = cr->task[i];
+            tn[CRASH_TASK_LEN] = '\0';
+            DBG(tn);
+            DBG("\nCFSR=");
+            gd32_uart_debug_puthex(cr->status[0]);
+            DBG(" HFSR=");
+            gd32_uart_debug_puthex(cr->status[1]);
+            DBG(" MMFAR=");
+            gd32_uart_debug_puthex(cr->status[2]);
+            DBG(" BFAR=");
+            gd32_uart_debug_puthex(cr->status[3]);
+            DBG("\nstack:");
+            for (int i = 0; i < CRASH_STACK_WORDS && i < 8; i++) {
+                DBG(" ");
+                gd32_uart_debug_puthex(cr->stack[i]);
+            }
+            DBG("\n*** END CRASH ***\n");
+        } else {
+            DBG("main: no crash record\n");
+        }
+    }
 #endif
 
 #if CONFIG_WATCHDOG

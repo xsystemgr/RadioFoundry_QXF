@@ -31,7 +31,9 @@
 // 1768 bytes on the STM32 radios, the same on macOS and in CI now that the link order is sorted (gotchas 13.10). 528
 // words leave the 208 byte port overhead, the 128 byte margin and 8 bytes. Every word here is RAM on all radios: raise
 // it only by what the check shows
+#ifndef UI_TASK_STACK_WORDS
 #define UI_TASK_STACK_WORDS	528
+#endif
 
 #define SPLASH_MS		1000
 #define FRAME_MIN_MS		50	// at most 20 redraws a second

@@ -83,6 +83,11 @@ CONFIG_DSTAR       ?= n
 CONFIG_DEBUG_UART  ?= y
 MCU_DEFS += -DCONFIG_DEBUG_UART=$(if $(filter y,$(CONFIG_DEBUG_UART)),1,0)
 
+# Task stacks: larger than the defaults while chasing the boot crash.
+# UI default is 528 words, radio default 768.
+MCU_DEFS += -DUI_TASK_STACK_WORDS=768
+MCU_DEFS += -DRADIO_TASK_STACK=1024
+
 # Heap: 20 KB on the GD32F303 (96 KB RAM).
 # With the unused features disabled, static RAM drops well below 66 KB,
 # leaving comfortable room for the heap and the MSP/ISR stack.

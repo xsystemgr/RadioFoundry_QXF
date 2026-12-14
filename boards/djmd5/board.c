@@ -135,11 +135,13 @@ void board_init(void)
 // ---------------------------------------------------------------------------
 void djmd5_power_init(void)
 {
-    // Enable GPIO clocks (APB2: GPIOA, GPIOB, GPIOC, GPIOE + AFIO).
+    // Enable GPIO clocks (APB2: GPIOA–GPIOE + AFIO).
+    // GPIOD: navigation keys (PD4–PD7).
     // GPIOE: power latch (PE3), red LED (PE4), PE5 (unknown), display data bus (PE7-PE14).
     volatile uint32_t *apb2enr = (volatile uint32_t *)(GD32_RCC + RCC_APB2ENR);
     *apb2enr |= RCC_APB2ENR_IOPAEN | RCC_APB2ENR_IOPBEN |
-                RCC_APB2ENR_IOPCEN | RCC_APB2ENR_IOPEEN | RCC_APB2ENR_AFIOEN;
+                RCC_APB2ENR_IOPCEN | RCC_APB2ENR_IOPDEN |
+                RCC_APB2ENR_IOPEEN | RCC_APB2ENR_AFIOEN;
 
     // Hold power latch so the radio stays on when the user releases the power key.
     // PE3 confirmed from stock binary: 5th init call at 0x08057ec4 sets PE3 HIGH via BSRR.
