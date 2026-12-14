@@ -74,6 +74,21 @@ CONFIG_FONT_AA     ?= n		# anti-aliased fonts need more RAM
 BOARD_NO_PCM       := y
 CONFIG_BEEP        ?= n		# needs MCU audio output
 
+# ---- Features on by default: disable to isolate the boot crash ----
+CONFIG_DMR          ?= n
+CONFIG_SCAN         ?= n
+CONFIG_DUAL_WATCH   ?= n
+CONFIG_KEY_ASSIGN   ?= n
+CONFIG_BATTERY_SAVE ?= n
+CONFIG_SUBTONE      ?= n
+CONFIG_CHANNEL_EDIT ?= n
+CONFIG_VFO          ?= n
+CONFIG_VFO_FM       ?= n
+CONFIG_VFO_DMR      ?= n
+CONFIG_CHANNEL_LIST ?= n
+CONFIG_DIAG         ?= n
+CONFIG_UI_SETTINGS  ?= n
+
 # ---- P25, NXDN, D-STAR: not tried on this radio yet ----
 CONFIG_P25         ?= n
 CONFIG_NXDN        ?= n
