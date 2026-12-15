@@ -9,6 +9,13 @@
 #include "ui_svc.h"
 #include "config.h"
 
+#ifndef RFOUNDRY_GIT
+#define RFOUNDRY_GIT "unknown"
+#endif
+#ifndef RFOUNDRY_RELEASE
+#define RFOUNDRY_RELEASE ""
+#endif
+
 ui_layout_t ui_layout;
 static const font_t *font_largest;	// the large text setting's font (large_font)
 
@@ -1501,11 +1508,19 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
 			sb_str(&b, "No activity yet");
 		}
 		bool mon = v->monitor && L->activity_h >= 2 * sm->h;
-		y += (L->activity_h - (mon ? 2 : 1) * sm->h) / 2;	// centered in the activity area
+		// version line under "No activity yet" when there is room
+		bool ver = !v->last_rx_ms && !mon && L->activity_h >= 2 * sm->h;
+		int lines = (mon || ver) ? 2 : 1;
+		y += (L->activity_h - lines * sm->h) / 2;	// centered in the activity area
 		gfx_text_fit(sm, buf, gfx_width(), fit, sizeof fit);
 		gfx_text(sm, 0, y, fit, ui_col.dim);
 		if (mon)
 			gfx_text(sm, 0, y + sm->h, "Squelch open", ui_col.warn);
+		else if (ver) {
+			const char *vstr = RFOUNDRY_RELEASE[0] != '\0' ? RFOUNDRY_RELEASE : RFOUNDRY_GIT;
+			gfx_text_fit(sm, vstr, gfx_width(), fit, sizeof fit);
+			gfx_text(sm, 0, y + sm->h, fit, ui_col.dim);
+		}
 		break;
 	}
 }
