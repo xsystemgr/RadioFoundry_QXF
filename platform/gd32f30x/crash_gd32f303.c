@@ -17,7 +17,7 @@
 #define STR_(x)             #x
 #define STR(x)              STR_(x)
 #define FLASH_LO            0x08000000u
-#define FLASH_HI            0x08080000u     // 512 KB (GD32F303RCT6)
+#define FLASH_HI            0x08100000u     // 1 MB (GD32F303VGT6)
 #define SRAM_LO             0x20000000u
 #define SRAM_HI             0x20018000u     // 96 KB
 #define FRAME_FPU_BIT       0x10u

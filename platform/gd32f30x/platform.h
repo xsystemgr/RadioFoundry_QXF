@@ -102,6 +102,22 @@ void gd32_uart_debug_puthex(uint32_t v);  // 8-digit hex, no prefix
 #define SPI_SR_RXNE     (1u << 0)
 #define SPI_SR_BSY      (1u << 7)
 
+// --- PMU (Power Management Unit, APB1) --------------------------------
+// The GD32F30x core needs high-driver mode for SYSCLK above 108 MHz
+// (GD32F30x User Manual, RCU + PMU chapters).
+#define GD32_PMU        0x40007000u
+#define PMU_CTL         0x00u
+#define PMU_CS          0x04u
+#define PMU_CTL_LDOVS_MASK   (3u << 14)
+#define PMU_CTL_LDOVS_HIGH   (3u << 14)   // highest LDO output for 120 MHz
+#define PMU_CTL_HDEN         (1u << 16)   // high-driver mode enable
+#define PMU_CTL_HDS          (1u << 17)   // high-driver mode switch
+#define PMU_CS_HDRF          (1u << 16)   // HDEN ready flag
+#define PMU_CS_HDSRF         (1u << 17)   // HDS ready flag
+
+// APB1ENR bits
+#define RCC_APB1ENR_PMUEN    (1u << 28)
+
 // --- I2C (APB1) -------------------------------------------------------
 #define GD32_I2C1       0x40005400u
 #define GD32_I2C2       0x40005800u
