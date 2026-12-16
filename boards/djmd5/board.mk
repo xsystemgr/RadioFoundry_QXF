@@ -3,7 +3,7 @@
 # Alinco DJ-MD5: GD32F303 (Cortex-M4, 120 MHz) + SCT3258 DMR baseband via HPI.
 PLATFORM   := gd32f30x
 MCU        := gd32f303
-HSE_VALUE  := 8000000       # 8 MHz crystal (verify on hardware)
+HSE_VALUE  := 12000000      # 12 MHz crystal (service manual §5, Y200)
 # Application image base confirmed from stock loader analysis (DJ_Firmware_Update.exe):
 # the stock bootloader expects the application at 0x08004000. The loader uses the
 # "UPDATE" command (not "PROGRAM") and writes 32-byte blocks with the Anytone packet

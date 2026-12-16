@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// GD32F30x system clock init: HSE 8 MHz → PLL ×15 = 120 MHz (GD32_CORE_HZ).
+// GD32F30x system clock init: HSE → PLL → 120 MHz (GD32_CORE_HZ).
 // GD32F30x Reference Manual §4 (RCC) and §7 (PMU).
-// SYSCLK = HSE × PLLMF / PREDV0 = 8 MHz × 15 / 1 = 120 MHz.
+// SYSCLK = HSE × PLLMF / PREDV0 = HSE_VALUE × (120 MHz / HSE_VALUE) = 120 MHz.
 // AHB = 120 MHz, APB1 = 60 MHz (/2), APB2 = 120 MHz (/1).
+//
+// The PLL multiplier is computed from HSE_VALUE (board.mk): 8 MHz → ×15, 12 MHz → ×10.
 //
 // The GD32F30x core requires high-driver mode and a raised LDO voltage for
 // SYSCLK above 108 MHz (user manual, RCU + PMU chapters). Without these the
@@ -21,8 +23,17 @@ uint32_t SystemCoreClock = 8000000u;    // IRC8M after reset; updated once PLL r
 #define RCC_CFGR_PPRE2_DIV1     (0u << 11)     // APB2 prescaler /1
 #define RCC_CFGR_PLLSRC_HSE     (1u << 16)
 #define RCC_CFGR_PLLXTPRE_DIV1  (0u << 17)
-// GD32F30x: PLLMF is [21:18] | [29] for high multipliers. MF=15 → bits [21:18] = 0b1101 (13+2=15)
-#define PLLMF_15                ((13u) << 18)   // 0b1101 in [21:18] → ×15 when PLLMF[29]=0
+
+// GD32F30x: PLLMF encoding: multiplier = field_value + 2.
+// Field is bits [21:18] for values 0..13 (×2..×15); bit [29] extends for ×16..×32.
+// We only need ×2..×15 here (HSE 8..12 MHz → 120 MHz).
+#define PLLMF_BITS(mul)  (((uint32_t)((mul) - 2u)) << 18)
+
+// Compute PLL multiplier at compile time from HSE_VALUE.
+// HSE_VALUE must divide GD32_CORE_HZ evenly; static_assert catches mismatches.
+#define PLL_MUL  (GD32_CORE_HZ / HSE_VALUE)
+_Static_assert(PLL_MUL >= 2 && PLL_MUL <= 15, "PLL multiplier out of range (need HSE 8..60 MHz)");
+_Static_assert(HSE_VALUE * PLL_MUL == GD32_CORE_HZ, "HSE_VALUE does not divide 120 MHz evenly");
 
 #define RCC_CR_HSION            (1u << 0)
 #define RCC_CR_HSIRDY           (1u << 1)
@@ -70,8 +81,8 @@ void gd32_clock_init(void)
     volatile uint32_t *pmu_ctl = gd32_reg(GD32_PMU, PMU_CTL);
     *pmu_ctl = (*pmu_ctl & ~PMU_CTL_LDOVS_MASK) | PMU_CTL_LDOVS_HIGH;
 
-    // 5. Configure PLL: source=HSE, MF=15, prescalers
-    *rcc_cfg = RCC_CFGR_PLLSRC_HSE | RCC_CFGR_PLLXTPRE_DIV1 | PLLMF_15 |
+    // 5. Configure PLL: source=HSE, MF from HSE_VALUE, prescalers
+    *rcc_cfg = RCC_CFGR_PLLSRC_HSE | RCC_CFGR_PLLXTPRE_DIV1 | PLLMF_BITS(PLL_MUL) |
                RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1;
 
     // 6. Enable PLL (with timeout — a stuck PLL would otherwise hang forever)
