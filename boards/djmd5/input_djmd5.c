@@ -85,6 +85,12 @@ static uint32_t scan_matrix(void)
 	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, true, true);
 	hal_delay_us(ROW_SETTLE_US);
 	bool pb2_idle = !mcu_pin_read(PIN_KEY_SENSE2);
+	// The direct keys are read here, with every row released, and not after the scan. The rows are the display's
+	// data lines: once they go back to it they sit at whatever byte it wrote last, and a row held low can pull a
+	// direct key's line down through the matrix, which left PTT stuck on through a transmission (the 868 page has
+	// PA10 among the keypad's sense inputs, so it is on the matrix as well as its own line)
+	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
+				(mcu_pin_read(PIN_P2) ? 0 : 4u));
 	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
 		uint16_t row = (uint16_t)(1u << (KEY_ROW_SHIFT + r));
 		mcu_port_put(KEY_ROW_PORT, 0, row);
@@ -130,17 +136,16 @@ static const char *raw_line(void)
 
 static uint32_t scan(void)
 {
+	// scan_matrix reads the direct keys too, while the rows are released: see there for why it has to be then
 	uint32_t m = scan_matrix();
-	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
-			        (mcu_pin_read(PIN_P2) ? 0 : 4u));
-	if (!mcu_pin_read(PIN_PTT)) {
+	if (last_direct & 1u) {
 		m |= 1u << KEY_PTT;
 	}
-	if (!mcu_pin_read(PIN_P1)) {
-		m |= 1u << KEY_PF1;
+	if (last_direct & 2u) {
+		m |= 1u << KEY_P1;
 	}
-	if (!mcu_pin_read(PIN_P2)) {
-		m |= 1u << KEY_PF2;
+	if (last_direct & 4u) {
+		m |= 1u << KEY_P2;
 	}
 	return m;
 }
