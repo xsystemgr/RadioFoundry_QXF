@@ -34,6 +34,12 @@ extern const hal_radio_t djmd5_radio;
 #define DJMD5_PORTRAIT		1
 #endif
 
+// Bring-up: drive PA1, PC3 and PC13 high before the NAND probe, in case one of them is the chip's supply. They are
+// outputs the 868 page does not identify (hardware-anytone.md 4.3) and nothing else on this board uses them
+#ifndef DJMD5_NAND_RAILS
+#define DJMD5_NAND_RAILS	0
+#endif
+
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0
@@ -100,6 +106,8 @@ int djmd5_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *d
 // --- SPI NAND (nand_djmd5.c) ---
 bool djmd5_nand_init(void);
 uint16_t djmd5_nand_id(void);	// manufacturer << 8 | device, 0 before the probe answered
+uint16_t djmd5_nand_probe_id(void);	// the two ID bytes the probe read, whether it got a part or not
+uint8_t djmd5_nand_probe_step(void);	// how far the probe got (spi_nand_t.probe_step)
 #include "cal_djmd5.h"
 const caldj_t *djmd5_cal(void);	// the calibration block as read at start, NULL if unread (valid inside says if usable)
 uint32_t djmd5_cal_ecc_fails(void);	// pages of the calibration read that failed ECC

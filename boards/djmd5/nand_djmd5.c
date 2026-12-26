@@ -8,6 +8,7 @@
 #include "app/rtos_static.h"
 #include "config.h"
 #include "pins.h"
+#include "hal_time.h"
 #include "nand_store_cfg.h"
 #include "../anytone_family/nand_gpio.h"
 #include "../anytone_family/nand_store.h"
@@ -84,6 +85,14 @@ bool djmd5_nand_init(void)
 	if (lock == NULL) {
 		lock = RTOS_RECURSIVE_MUTEX();
 	}
+#if DJMD5_NAND_RAILS
+	// Bring-up: the chip answers nothing on this radio, so try the outputs the 868 page leaves unidentified
+	// (hardware-anytone.md 4.3) as a supply for it. PC4 is the antenna path, PD1 and PD7 are the baseband's and
+	// PC7 is low in its reset sequence, so those stay out; PE2 is the display's rail and is already high
+	mcu_pin_out(GPIOA, MCU_PIN(1), true, false);
+	mcu_pin_out(GPIOC, MCU_PIN(3) | MCU_PIN(13), true, false);
+	hal_delay_ms(10);
+#endif
 	nand_gpio_pins_init();
 	nand_store_lock();
 	ready = spi_nand_probe(&nand);
@@ -97,6 +106,17 @@ bool djmd5_nand_init(void)
 uint16_t djmd5_nand_id(void)
 {
 	return ready ? (uint16_t)(nand.manufacturer << 8 | nand.device) : 0;
+}
+
+// What the probe saw, whether it got a part or not: the two ID bytes and how far it got (spi_nand_t.probe_step)
+uint16_t djmd5_nand_probe_id(void)
+{
+	return (uint16_t)(nand.probe_id[0] << 8 | nand.probe_id[1]);
+}
+
+uint8_t djmd5_nand_probe_step(void)
+{
+	return nand.probe_step;
 }
 
 const caldj_t *djmd5_cal(void)

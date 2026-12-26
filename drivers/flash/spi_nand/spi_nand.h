@@ -56,6 +56,11 @@ typedef struct {
 	// Optional: a second window, write2_blocks blocks from write2_first (0: none)
 	uint16_t write2_first;
 	uint16_t write2_blocks;
+	// What the last probe saw, kept whether it succeeded or not, so a board can show why: probe_step 0 the probe
+	// has not run, 1 the reset command failed, 2 the chip never reported ready, 3 the ID read failed, 4 the ID read
+	// all zeros or all ones (nothing driving the data line), 5 the ID was read. probe_id holds the two bytes read
+	uint8_t probe_step;
+	uint8_t probe_id[2];
 	// Filled in by spi_nand_probe and the reads
 	uint8_t manufacturer;
 	uint8_t device;

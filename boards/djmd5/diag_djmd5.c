@@ -171,8 +171,10 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		// for moves the ranges down (boards/anytone_family/nand_store.c). blocks 0 = the probe found no part
 		uint16_t iddb = 0, sect = 0, blocks = 0;
 		nand_store_ranges(&iddb, &sect, &blocks);
-		put(&o, "nand id ");
-		put_u(&o, djmd5_nand_id());
+		put(&o, "nand probe ");
+		put_u(&o, djmd5_nand_probe_step());
+		put(&o, " id ");
+		put_u(&o, djmd5_nand_probe_id());
 		put(&o, " blocks ");
 		put_u(&o, blocks);
 		put(&o, " iddb ");

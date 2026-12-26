@@ -120,13 +120,27 @@ bool spi_nand_probe(spi_nand_t *nand)
 	nand->cached = SPI_NAND_NO_PAGE;
 	nand->ecc = SPI_NAND_ECC_OK;
 	nand->corrected = 0;
-	if (!command(nand, &reset, 1, NULL, 0) || !wait_ready(nand, RESET_POLLS, &status) ||
-	    !command(nand, read_id, sizeof(read_id), id, sizeof(id))) {
+	nand->probe_id[0] = 0;
+	nand->probe_id[1] = 0;
+	if (!command(nand, &reset, 1, NULL, 0)) {
+		nand->probe_step = 1;
 		return false;
 	}
+	if (!wait_ready(nand, RESET_POLLS, &status)) {
+		nand->probe_step = 2;
+		return false;
+	}
+	if (!command(nand, read_id, sizeof(read_id), id, sizeof(id))) {
+		nand->probe_step = 3;
+		return false;
+	}
+	nand->probe_id[0] = id[0];
+	nand->probe_id[1] = id[1];
+	nand->probe_step = 4;
 	if ((id[0] == 0x00 && id[1] == 0x00) || (id[0] == 0xFF && id[1] == 0xFF)) {
 		return false;	// bus stuck low or nothing driving MISO
 	}
+	nand->probe_step = 5;
 	nand->manufacturer = id[0];
 	nand->device = id[1];
 	// The configuration (a feature keeps its value until power off, through resets), and every block locked until a
