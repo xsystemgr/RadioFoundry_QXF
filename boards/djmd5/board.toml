@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# The Alinco DJ-MD5's registry entry (tools/boards.py, docs/dev/adding-a-radio.md). Build facts stay in board.mk and
+# config.mk, the memory layout in boards/djmd5/memory.ld. Bring-up record: docs/testing/djmd5-bringup.md
+id = "djmd5"
+name = "AnyTone Alinco DJ-MD5"
+maker = "AnyTone"
+model = "Alinco DJ-MD5"
+also = []
+kind = "handheld"
+order = 10
+# the sixth character of the APRS tocall, APRDFD (docs/spec/aprs.md 4.2): one per radio, never reused
+aprs_tocall = "E"
+
+[hardware]
+cpu = "GD32F303"
+bands = "136-174 / 400-480 MHz"
+power = "up to 7 W"
+display = "1.77\" color, 160 × 128"
+gallery = "160x128"
+# The DMR baseband's vocoder plays the voice; no vibration motor or Bluetooth link is measured on the radio yet
+unconfirmed = { VIBRATE = "whether a vibration motor is fitted is not known (docs/testing/djmd5-bringup.md 4.2)" }
+# One MCU is known on this model: the update mode's model answer names the variant (tools/rfoundry/rfoundry/anytone.py)
+variant_pattern = '(GD)32'
+variant_check = "Only GD32F303 radios are known. With the manufacturer's firmware the update mode answers DJMD52."
+clock = { rtc = "unknown", note = "the GD32F303 RTC; whether a 32 kHz crystal and a backup supply are fitted is not known" }
+
+[[hardware.variants]]
+code = "GD"
+usb_ids = ["28E9:018A"]
+name = "GD32F303"
+level = "bring-up"
+notice = "Bring-up on one radio: transmit power is the factory calibration's, not yet checked with a wattmeter. To go back, write the manufacturer's firmware file through the factory update mode."
+identify = "With the manufacturer's firmware, the radio connects over USB as 28E9:018A and its PC mode answers DJMD52."
+runs = { board = "djmd5" }
+
+[status]
+level = "bring-up"
+summary = """\
+Bring-up on one radio (docs/testing/djmd5-bringup.md): FM and DMR receive and transmit with voice, the volume knob, \
+the display, keys, storage and updates through the flash stub work. Transmit power and frequency come from the factory \
+calibration; power not yet measured in watts, FM deviation not measured, no CTCSS or DCS on transmit yet."""
+release = "testing"
+
+# The vendor bootloader (0x08000000..0x08003FFF) is never written; the image goes to 0x08004000 through the factory
+# update mode
+[flash]
+family = "anytone-update"
+keep_codec = false
+stock_versions = ["4.00"]
+backup = { stock = "none", rfoundry = "none", spi_size = 0 }
+
+[flash.stub]
+id = 8
+tested = true	# 2026-12-02: entered from RadioFoundry, program flash read, an update written and verified (bring-up session 49)
+spi_nand = { mb = 256, dual = true }
+
+[[flash.protect]]
+mem = "progmem"
+start = 0x0
+end = 0x4000
+what = "the vendor bootloader and its update mode"
+
+# The model name the update mode answers (measured: DJMD52, bootloader V100) and the stock 4.00 .spi names
+[flash.anytone]
+models = { GD = ["DJMD52"] }
+
+[flash.bootloader]
+hold = ["ptt", "pf3"]
+steps = [
+	"Turn the radio off and connect the USB cable.",
+	"Hold PTT and PF3 (the key on top) and turn the radio on, still holding the keys.",
+	"Release the keys when the red LED blinks.",
+]
+
+# The DMR baseband's boot block, merged from the user's stock file into the modem boot slot
+# (boards/djmd5/memory.ld __codec_slot)
+[frame]
+shape = "handheld"
+body = "#1d1e21"
+accent = "#e07020"
+lens = [36, 30]

@@ -133,4 +133,14 @@ bool at1846s_read_signal(at1846s_t *dev, uint8_t *rssi_db, uint8_t *noise_db);
 // Reg 0x1C flags (AT1846S_FLAG_*)
 bool at1846s_read_flags(at1846s_t *dev, uint16_t *flags);
 
+// Register 0x1F, the GPIO pins' modes: two bits per pin, GPIOn at bits 2n+1:2n. Codes 2 and 3 drive the pin (low and
+// high, by the usual reading of this register; the pin levels aren't measured). A board ORs one AT1846S_GPIO() per
+// pin it wires and writes the word after at1846s_init_finish(), since the init sets 0x1F for the common wiring
+#define AT1846S_GPIO_RELEASED	0u
+#define AT1846S_GPIO_FUNC	1u	// the pin's internal function (squelch, tone detect...)
+#define AT1846S_GPIO_OUT_LOW	2u
+#define AT1846S_GPIO_OUT_HIGH	3u
+#define AT1846S_GPIO(n, code)	((uint16_t)((uint16_t)(code) << (2u * (n))))
+#define AT1846S_REG_GPIO	0x1Fu
+
 #endif

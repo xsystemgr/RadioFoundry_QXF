@@ -1,0 +1,1013 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// AT-D878UVII Plus radio: the AT1846S on its 3-wire bus (PB5 enable, PB3 clock, PB4 data; measured), through the
+// shared driver (drivers/rf/at1846s) and its rfbus adapter. Receive only: tx() refuses, and every band is receive only
+// (board.c). PA7 high turns the speaker amplifier on (measured). The RSSI scale
+// is another AT1846S board's field calibration until this radio's is measured
+#include "d878uv.h"
+#include "config.h"
+#include "pins.h"
+#include "mcu_io.h"
+#include "hal_time.h"
+#include "rf/rfbus/rfbus.h"
+#include "rf/at1846s/at1846s.h"
+#include "rf/at1846s/at1846s_rfbus.h"
+#include "rxtune.h"
+#include "volume.h"
+#include "carrier.h"
+#include "txguard.h"
+#include "../anytone_family/pa_gate.h"
+#include "rf_gpio.h"
+#include "rf_fm_tx.h"
+#include "radio/ref_trim.h"
+#if CONFIG_DMR
+#include "modem/sct/sct_dmr.h"
+#endif
+
+// ---- the 3-wire bus
+
+static void bus_cs(bool level)
+{
+	mcu_pin_write(PIN_RF_SEN, level);
+}
+
+static void bus_clk(bool level)
+{
+	mcu_pin_write(PIN_RF_SCLK, level);
+}
+
+static void bus_data_out(bool level)
+{
+	mcu_pin_out(PIN_RF_SDIO, level, false);
+}
+
+static void bus_data_release(void)
+{
+	mcu_pin_in(PIN_RF_SDIO, MCU_PULL_NONE);
+}
+
+static bool bus_data_in(void)
+{
+	return mcu_pin_read(PIN_RF_SDIO);
+}
+
+// Each register frame with interrupts masked: the radio task and the debug link's task both use the bus, and a task
+// switch inside a frame corrupted the other's read (measured: 1 read in 400 of 0x30 came back 0xFFFF)
+static uint32_t bus_crit_enter(void)
+{
+	uint32_t primask = __get_PRIMASK();
+	__disable_irq();
+	return primask;
+}
+
+static void bus_crit_exit(uint32_t saved)
+{
+	__set_PRIMASK(saved);
+}
+
+static const rfbus_3w_pins_t pins = {
+	.cs = bus_cs,
+	.clk = bus_clk,
+	.data_out = bus_data_out,
+	.data_release = bus_data_release,
+	.data_in = bus_data_in,
+	.delay_us = hal_delay_us,
+	.crit_enter = bus_crit_enter,
+	.crit_exit = bus_crit_exit,
+	.delay_ms = hal_delay_ms,
+	.fast = false,		// not checked at speed on this radio
+};
+
+static rfbus_3w_t bus3w;
+static at1846s_bus_t chip_bus;
+static at1846s_t rf;
+static bool rf_ok;
+static radio_mode_t mode;
+#if D878UV_BENCH_STEPS
+// The bench runner's AT1846S writes (bench_d878uv.c, docs/testing/bench-runner.md): made as each key starts, DMR or FM,
+// after the board's own transmit words; each register put back as read at the key's end
+#define BENCH_RFW_MAX	4u
+static struct {
+	uint8_t reg;
+	uint16_t val, saved;
+} bench_rfw[BENCH_RFW_MAX];
+static uint8_t bench_rfw_n, bench_rfw_on;
+void d878uv_bench_rf_writes(const uint8_t *regs, const uint16_t *vals, uint8_t n)
+{
+	bench_rfw_n = n > BENCH_RFW_MAX ? BENCH_RFW_MAX : n;
+	for (uint8_t i = 0; i < bench_rfw_n; i++) {
+		bench_rfw[i].reg = regs[i];
+		bench_rfw[i].val = vals[i];
+	}
+}
+
+static void bench_rf_key(void)
+{
+	for (uint8_t i = 0; i < bench_rfw_n; i++) {
+		(void)at1846s_read(&rf, 0, bench_rfw[i].reg, &bench_rfw[i].saved);
+		(void)at1846s_write_force(&rf, 0, bench_rfw[i].reg, bench_rfw[i].val);
+	}
+	bench_rfw_on = bench_rfw_n;
+}
+
+static void bench_rf_unkey(void)
+{
+	while (bench_rfw_on != 0u) {	// in reverse: a register written twice ends as it was
+		bench_rfw_on--;
+		(void)at1846s_write_force(&rf, 0, bench_rfw[bench_rfw_on].reg, bench_rfw[bench_rfw_on].saved);
+	}
+}
+#endif
+static uint32_t rx_hz;		// the receive frequency rx() last tuned (tx_off returns to it)
+static uint32_t tx_hz;		// the frequency of the last key-up
+
+// The reference trim (hal_radio_t.ref_trim, radio-features.md 6.1): no reference control is known (PA5 is a switch,
+// not a trim: bring-up session 58), so the AT1846S is programmed at f x (1 + trim), receive and transmit. The trim is
+// the user's Freq trim only. The calibration's own trim word (cal878_t.ref_trim) drives a DAC not yet identified, and
+// the value at 0x099 once taken for a correction in Hz is the baseband's speaker gain (upstream issue #391)
+static volatile int16_t trim_ppb;
+
+static uint32_t synth_hz(uint32_t hz)
+{
+	return ref_trim_tune_hz(hz, trim_ppb);
+}
+
+#if CONFIG_REF_TRIM
+// Taken at the next tune, so the RF chip's bus stays the radio task's: true asks the core for one
+static bool ref_trim(int16_t ppb)
+{
+	trim_ppb = ppb;
+	return true;
+}
+#endif
+#ifndef D878UV_TX_TRIM_10HZ
+#define D878UV_TX_TRIM_10HZ	0
+#endif
+#if D878UV_TX
+static bool fm_tx_regs;			// an FM key changed the AT1846S's voice source and gains (rf_fm_tx.h)
+static uint16_t fm_rx_3a, fm_rx_44, fm_rx_41;	// their receive values, put back by tx_off
+#if D878UV_TX_BENCH
+static int16_t tx_trim_10hz = D878UV_TX_TRIM_10HZ;	// the bench's transmit frequency offset, 10 Hz units (chip 10 reg 1)
+#else
+#define tx_trim_10hz	0
+#endif
+
+// The frequency the RF chip tunes for a key-up on hz: the reference trim's (synth_hz), then a bench build's trim on top
+// for experiments (0 unless set over the debug link)
+static uint32_t tx_tune_hz(uint32_t hz)
+{
+	return (uint32_t)((int32_t)synth_hz(hz) + 10 * (int32_t)tx_trim_10hz);
+}
+#endif
+static bool uhf;
+static at1846s_tone_t rx_tone_type;
+static uint16_t last_flags;	// reg 0x1C as the last status read it (diag)
+
+// The AT1846S's GPIO words, receive and transmit (GPIO3, the microphone's enable): rf_gpio.h
+
+// All received audio goes through the baseband (the AT1846S's audio into the codec's IN2R; the baseband's vocoder for
+// DMR, its analog mode for FM; out on the codec's HPL and through PE0 to the speaker): the AT1846S's own audio path
+// carries no voice to the speaker (silent with GPIO3 high, session 47). So without the baseband (an image without its
+// boot block, a build without DMR, a failed boot, the first seconds after power-on) the radio receives but plays nothing
+static bool rf_gpio_apply(void)
+{
+	return at1846s_write(&rf, 0, AT1846S_REG_GPIO, D878UV_RF_GPIO_RX);
+}
+
+// The 26 MHz reference (hardware-anytone.md 1): reg 0x05's special word at its harmonics
+static const at1846s_spur_cfg_t spur = { .step_hz = 6500000u, .step_r05 = AT1846S_R05_26M };
+
+static void burst_init(void);
+#if CONFIG_DMR && D878UV_TX
+static void burst_arm(uint16_t dac_word);
+#endif
+static void burst_disarm(void);
+
+static void init(void)
+{
+	mcu_pin_out(PIN_RF_SEN, true, false);
+	mcu_pin_out(PIN_RF_SCLK, false, false);
+	mcu_pin_in(PIN_RF_SDIO, MCU_PULL_NONE);
+	mcu_pin_out(PIN_SPK_MUTE, !D878UV_SPK_ON_LEVEL, false);	// speaker off until audio(true)
+	mcu_pin_out(PIN_VOICE_SPK, false, false);			// the baseband's voice off until a DMR call plays
+	burst_init();
+	rfbus_3w_attach(&bus3w, &pins);
+	at1846s_bus_from_rfbus(&chip_bus, &bus3w.bus);
+	at1846s_attach(&rf, &chip_bus);
+	at1846s_set_spurs(&rf, &spur);
+	uint16_t id = 0;
+	rf_ok = at1846s_read(&rf, 0, 0x00, &id) && id == 0x1846 && at1846s_init(&rf) && at1846s_init_finish(&rf) &&
+		rf_gpio_apply() && at1846s_set_mode(&rf, AT1846S_MODE_FM);
+}
+
+static void vol_apply(void);
+
+// Keyed: tx() succeeded and tx_off() hasn't run. A mode change, a retune or a second key-up while keyed turns the
+// transmitter off first (the core does so itself; this keeps the PA lines from outliving a key-up whatever it asks)
+static bool keyed;
+static void tx_off(void);
+
+static void set_mode(radio_mode_t m)
+{
+	if (keyed) {
+		tx_off();
+	}
+	mode = m;
+	if (rf_ok) {
+		(void)at1846s_set_mode(&rf, m == RADIO_MODE_DMR ? AT1846S_MODE_DMR : AT1846S_MODE_FM);
+		(void)rf_gpio_apply();
+	}
+	vol_apply();	// the AT1846S's level differs by mode
+}
+
+static at1846s_tone_t tone_of(const subtone_t *t, uint16_t *value)
+{
+	*value = 0;
+	if (t == NULL || t->value == 0) {
+		return AT1846S_TONE_NONE;
+	}
+	*value = t->value;
+	switch (t->type) {
+	case TONE_CTCSS: return AT1846S_TONE_CTCSS;
+	case TONE_DCS: return AT1846S_TONE_DCS;
+	case TONE_DCS_INV: return AT1846S_TONE_DCS_INV;
+	default: return AT1846S_TONE_NONE;
+	}
+}
+
+static void tune_set(uint32_t duty);
+
+static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
+{
+	if (keyed) {
+		tx_off();
+	}
+	if (!rf_ok) {
+		return false;
+	}
+	uint16_t value;
+	rx_tone_type = tone_of(rx_tone, &value);
+	uhf = hz >= 300000000u;
+	rx_hz = hz;
+	bool ok = at1846s_set_bandwidth(&rf, bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5) &&
+		  at1846s_set_mode(&rf, mode == RADIO_MODE_DMR ? AT1846S_MODE_DMR : AT1846S_MODE_FM) &&
+		  rf_gpio_apply() &&
+		  at1846s_set_freq(&rf, synth_hz(hz), synth_hz(hz)) &&
+		  at1846s_set_rx_tone(&rf, rx_tone_type, value) &&
+		  at1846s_set_state(&rf, AT1846S_STATE_RX);
+	tune_set(rxtune_duty(hz));	// the front end's tuning voltage (rxtune.h)
+	vol_apply();
+	return ok;
+}
+
+// Transmit, during the bring-up (the transmit plan): only in a bench build, in a band marked for transmit, and for at
+// most the bench limit (txguard.h): the status poll ends a key-up at the limit. The RF path itself comes in the plan's
+// later tasks; until then a permitted key-up still refuses
+static uint32_t keyed_ms;
+// The bench's key-up log (diag): key-ups that keyed the RF chip, refused ones, and the last one's start, length and
+// whether the chip read back in transmit
+static uint32_t tx_keys, tx_refused, tx_last_ms, tx_last_len_ms;
+static bool tx_last_on;
+static uint16_t tx_last_drive;	// the last key-up's PA drive (PA4's DAC word)
+#if CONFIG_DMR && D878UV_TX
+static bool tx_dmr;			// the key-up is a DMR transmission (the burst watch runs)
+static txg_burst_watch_t burst_watch;
+static uint32_t tx_stalled;		// DMR transmissions ended by the burst watch (diag)
+#endif
+
+#if D878UV_TX_BENCH
+// The bench's PA level: PA4's DAC word, set through the debug link (chip 9) and capped (txguard.h); 0 until set
+static uint16_t bench_dac;
+#if D878UV_BENCH_STEPS
+void d878uv_bench_dac(uint16_t dac)	// the bench runner's PA drive, under the bench cap (txguard.h)
+{
+	bench_dac = txg_bench_dac(dac);
+}
+#endif
+#else
+#define bench_dac	0u
+#endif
+
+#if D878UV_TX
+
+static void pa_dac(bool on, uint16_t v)
+{
+	if (!on) {
+		if (mcu_dac_clocked()) {
+			mcu_dac_write(0, 0);
+			DAC_CTL &= ~DAC_CTL_DEN0;
+		}
+		return;
+	}
+	mcu_dac_init(0);
+	mcu_dac_write(0, v);
+}
+#endif
+
+static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_tone)
+{
+	(void)bw;
+	(void)tx_tone;		// CTCSS and DCS on transmit: not written yet (board.toml, 23-radios.md)
+	if (keyed) {
+		tx_off();	// a key-up over a key-up: its receive words (fm_rx_*) would be read in transmit otherwise
+	}
+	if (!rf_ok || !txg_may_key(D878UV_TX, board_in_band(hz, true), board_in_band(hz, false))) {
+		return false;
+	}
+#if D878UV_TX
+	// The PA drive: the calibration's value for the power level at hz (cal878.h), or a bench build's override and
+	// cap; none, no key
+	uint16_t drive = txg_key_drive(D878UV_TX_BENCH, bench_dac, cal878_dac(d878uv_cal(), hz, power),
+				       D878UV_TX_FULL_POWER);
+	if (drive == 0u) {
+		tx_refused++;
+		return false;
+	}
+#else
+	(void)power;
+#endif
+	keyed_ms = hal_millis();
+	tx_hz = hz;
+	if (D878UV_TX_DRY) {
+		keyed = true;	// dry: keyed with nothing on (txguard.h)
+		return true;
+	}
+#if D878UV_TX
+	if (mode == RADIO_MODE_DMR) {
+#if CONFIG_DMR
+		// DMR (the transmit plan's Task 6): only with the baseband booted (PD0 reads low without it, so its level
+		// can't tell, measured); the RF chip keyed for the whole transmission, the antenna path on, the PA per burst
+		if (d878uv_modem_booting() || d878uv_modem_boot_result() != 0u) {
+			tx_refused++;
+			return false;
+		}
+		uint32_t thz = tx_tune_hz(hz);
+		if (!at1846s_set_freq(&rf, thz, thz) || !at1846s_set_state(&rf, AT1846S_STATE_DMR_TX)) {
+			board_rf_safe();
+			tx_refused++;
+			return false;
+		}
+		(void)at1846s_write(&rf, 0, AT1846S_REG_GPIO, D878UV_RF_GPIO_TX);	// the microphone on (rf_gpio.h)
+#if D878UV_BENCH_STEPS
+		bench_rf_key();
+#endif
+		mcu_pin_out(PIN_RF_SAFE_PE6, false, false);	// the gate's
+		mcu_pin_out(PIN_RF_SAFE_PC4, true, false);
+		pa_dac(true, 0);
+		burst_arm(drive);
+		txg_watch_start(&burst_watch, d878uv_burst_edges(), keyed_ms);
+		tx_dmr = true;
+		tx_last_drive = drive;
+		uint16_t dctl = 0;
+		tx_last_on = at1846s_read(&rf, 0, 0x30, &dctl) && (dctl & (1u << 6)) != 0;
+		tx_keys++;
+		tx_last_ms = keyed_ms;
+		keyed = true;
+		return true;
+#else
+		return false;
+#endif
+	}
+	// An FM carrier (the transmit plan's Task 3): the RF chip into transmit, then the antenna path (PC4) and the
+	// transmitter (PE6), then the PA's level last
+	// FM voice (the transmit plan's Task 7): the AT1846S modulates from its own microphone input (rf_fm_tx.h); the
+	// baseband stays in analog receive. The microphone on (GPIO3 low), the mic as the TX voice source, the TX gains
+	uint32_t thz = tx_tune_hz(hz);
+	if (!at1846s_set_freq(&rf, thz, thz) || !at1846s_set_state(&rf, AT1846S_STATE_FM_TX)) {
+		board_rf_safe();
+		tx_refused++;
+		return false;
+	}
+	(void)at1846s_write(&rf, 0, AT1846S_REG_GPIO, D878UV_RF_GPIO_TX);	// the microphone on (rf_gpio.h)
+	fm_rx_3a = fm_rx_44 = fm_rx_41 = 0;
+	if (at1846s_read(&rf, 0, 0x3A, &fm_rx_3a) && at1846s_read(&rf, 0, 0x44, &fm_rx_44) &&
+	    at1846s_read(&rf, 0, 0x41, &fm_rx_41)) {
+		(void)at1846s_write_force(&rf, 0, 0x3A, d878uv_fm_tx_3a(fm_rx_3a));
+		(void)at1846s_write_force(&rf, 0, 0x44, d878uv_fm_tx_44(fm_rx_44));
+		(void)at1846s_write_force(&rf, 0, 0x41, D878UV_FM_TX_41);
+		fm_tx_regs = true;
+	}
+#if D878UV_BENCH_STEPS
+	bench_rf_key();
+#endif
+	uint16_t ctl = 0;
+	tx_last_on = at1846s_read(&rf, 0, 0x30, &ctl) && (ctl & (1u << 6)) != 0;
+	tx_keys++;
+	tx_last_ms = keyed_ms;
+	mcu_pin_out(PIN_RF_SAFE_PC4, true, false);
+	mcu_pin_out(PIN_RF_SAFE_PE6, true, false);
+	pa_dac(true, drive);
+	tx_last_drive = drive;
+	keyed = true;
+	return true;
+#else
+	return false;
+#endif
+}
+
+static void tx_off(void)
+{
+	if (keyed) {
+		tx_last_len_ms = hal_millis() - keyed_ms;
+	}
+	keyed = false;
+#if CONFIG_DMR && D878UV_TX
+	tx_dmr = false;
+#endif
+	burst_disarm();		// the gate's guard first
+#if D878UV_TX
+	pa_dac(false, 0);	// the PA's level off first
+#endif
+	board_rf_safe();	// the transmitter's lines off before the RF chip changes state
+	if (rf_ok) {
+		(void)at1846s_write_force(&rf, 0, AT1846S_REG_GPIO, D878UV_RF_GPIO_RX);	// the microphone off again
+	}
+#if D878UV_BENCH_STEPS
+	if (rf_ok) {
+		bench_rf_unkey();
+	}
+#endif
+#if D878UV_TX
+	// After the bench's writes: they were read with these in place
+	if (rf_ok && fm_tx_regs) {
+		fm_tx_regs = false;	// FM: the receive words back (the voice source "nothing", the gains)
+		(void)at1846s_write_force(&rf, 0, 0x3A, fm_rx_3a);
+		(void)at1846s_write_force(&rf, 0, 0x44, fm_rx_44);
+		(void)at1846s_write_force(&rf, 0, 0x41, fm_rx_41);
+	}
+#endif
+	if (rf_ok) {
+		// Back to receive on the channel as it was tuned: the core doesn't retune after a transmission (the receiver
+		// stayed off after the first keys, measured)
+		(void)at1846s_set_state(&rf, AT1846S_STATE_IDLE);
+		uint32_t rhz = synth_hz(rx_hz);	// trimmed as rx() tunes it
+		(void)at1846s_set_freq(&rf, rhz, rhz);
+		(void)at1846s_set_state(&rf, AT1846S_STATE_RX);
+	}
+}
+
+// The baseband's burst line, PD0 (hardware-anytone.md 4.3, measured: one burst a 60 ms on one slot), and the PA gate on
+// it (boards/anytone_family/pa_gate.h): in a DMR transmission the RF chip stays keyed and PE6 and PA4's DAC follow the
+// bursts, late by the gate's delays, through EXTI 0 and TIMER1 as a one-shot in microseconds
+#define BURST_LINE		(1u << 0)
+#define BURST_TIM_N		2u			// the STM32 naming's TIM2: the GD32's TIMER1
+#define BURST_TIMER		MCU_TIM(BURST_TIM_N)
+#define BURST_IRQ_PRIORITY	3			// above the RTOS's syscall level: the handlers make no RTOS calls
+static volatile bool burst_keyed;	// a DMR transmission is keyed: the handlers turn the PA on only while it is
+static volatile uint16_t burst_dac;
+static volatile uint32_t burst_edges;
+static bool burst_level;
+static pa_phase_t burst_phase;
+
+static void burst_timer_stop(void)
+{
+	MCU_TIM_CR1(BURST_TIMER) &= ~MCU_TIM_CR1_CEN;
+	MCU_TIM_SR(BURST_TIMER) = 0;
+}
+
+static void burst_timer_start(uint16_t us)
+{
+	MCU_TIM_CR1(BURST_TIMER) &= ~MCU_TIM_CR1_CEN;
+	MCU_TIM_ARR(BURST_TIMER) = us - 1u;
+	MCU_TIM_EGR(BURST_TIMER) = MCU_TIM_EGR_UG;
+	MCU_TIM_SR(BURST_TIMER) = 0;
+	MCU_TIM_CR1(BURST_TIMER) |= MCU_TIM_CR1_CEN;
+}
+
+static void burst_apply(pa_gate_t a)
+{
+	switch (a) {
+	case PA_GATE_ON:
+		mcu_dac0_put(burst_dac);
+		mcu_pin_write(PIN_RF_SAFE_PE6, true);
+		break;
+	case PA_GATE_DOWN:
+		mcu_dac0_put(0);
+		break;
+	case PA_GATE_OFF:
+		burst_timer_stop();
+		mcu_dac0_put(0);
+		mcu_pin_write(PIN_RF_SAFE_PE6, false);
+		break;
+	case PA_GATE_NONE:
+		break;
+	}
+}
+
+static void burst_step(pa_step_t st)
+{
+	if (st.timer_us != 0) {
+		burst_timer_start(st.timer_us);
+	} else if (st.act != PA_GATE_OFF) {
+		burst_timer_stop();
+	}
+	burst_apply(st.act);
+}
+
+void MCU_EXTI0_HANDLER(void)
+{
+	mcu_exti_clear(BURST_LINE);
+	bool burst = mcu_pin_read(PIN_DMR_TX_BURST);
+	if (burst != burst_level) {
+		burst_level = burst;
+		burst_edges++;
+	}
+	pa_step_t st = pa_gate_edge(&burst_phase, burst_keyed, burst);
+	if (st.act == PA_GATE_NONE && st.timer_us == 0) {
+		return;
+	}
+	burst_step(st);
+}
+
+void MCU_TIM2_HANDLER(void)
+{
+	MCU_TIM_SR(BURST_TIMER) = 0;
+	burst_step(pa_gate_timer(&burst_phase, burst_keyed));
+}
+
+static void burst_init(void)
+{
+	mcu_pin_in(PIN_DMR_TX_BURST, MCU_PULL_UP);
+	burst_level = mcu_pin_read(PIN_DMR_TX_BURST);
+	mcu_exti_route(GPIOD, 0);
+	mcu_exti_both_edges(BURST_LINE);
+	mcu_exti_clear(BURST_LINE);
+	NVIC_SetPriority(MCU_EXTI0_IRQn, BURST_IRQ_PRIORITY);
+	NVIC_EnableIRQ(MCU_EXTI0_IRQn);
+	mcu_exti_enable(BURST_LINE);	// counted always; the PA follows only while burst_keyed
+
+	mcu_tim_clock_on(BURST_TIM_N);
+	MCU_TIM_CR1(BURST_TIMER) = MCU_TIM_CR1_URS | MCU_TIM_CR1_OPM;
+	MCU_TIM_PSC(BURST_TIMER) = SystemCoreClock / 1000000u - 1u;	// 1 us ticks
+	MCU_TIM_ARR(BURST_TIMER) = PA_TAIL_US - 1u;
+	MCU_TIM_EGR(BURST_TIMER) = MCU_TIM_EGR_UG;
+	MCU_TIM_SR(BURST_TIMER) = 0;
+	MCU_TIM_DIER(BURST_TIMER) = MCU_TIM_DIER_UIE;
+	NVIC_SetPriority(MCU_TIM2_IRQn, BURST_IRQ_PRIORITY);
+	NVIC_EnableIRQ(MCU_TIM2_IRQn);
+}
+
+#if CONFIG_DMR && D878UV_TX
+static void burst_arm(uint16_t dac_word)
+{
+	burst_dac = dac_word;
+	__disable_irq();
+	burst_phase = PA_IDLE;
+	burst_level = mcu_pin_read(PIN_DMR_TX_BURST);
+	burst_keyed = true;
+	__enable_irq();
+}
+#endif
+
+// The guard first, so a handler that runs before the line is off can only switch off
+static void burst_disarm(void)
+{
+	burst_keyed = false;
+	__DSB();
+	burst_apply(PA_GATE_OFF);
+}
+
+void d878uv_tx_log(uint32_t *keys, uint32_t *refused, uint32_t *last_ms, uint32_t *len_ms, bool *chip_on)
+{
+	*keys = tx_keys;
+	*refused = tx_refused;
+	*last_ms = tx_last_ms;
+	*len_ms = tx_last_len_ms;
+	*chip_on = tx_last_on;
+}
+
+uint32_t d878uv_tx_stalled(void)
+{
+#if CONFIG_DMR && D878UV_TX
+	return tx_stalled;
+#else
+	return 0;
+#endif
+}
+
+uint16_t d878uv_tx_last_drive(void)
+{
+	return tx_last_drive;
+}
+
+uint32_t d878uv_burst_edges(void)
+{
+	__disable_irq();	// the three from the same moment
+	uint32_t n = pa_gate_edges_done(burst_edges, burst_phase, burst_level);
+	__enable_irq();
+	return n;
+}
+
+bool d878uv_tx_uhf(void)
+{
+	return tx_hz >= 300000000u;
+}
+
+bool d878uv_burst_level(void)
+{
+	return mcu_pin_read(PIN_DMR_TX_BURST);
+}
+
+
+static uint8_t vol_pct = 100;	// the volume (vol_apply, below)
+static int16_t hpl_sent = -1;
+
+static void status(radio_status_t *st)
+{
+	uint8_t rssi, noise;
+	uint16_t flags;
+#if CONFIG_DMR && D878UV_TX
+	if (keyed && tx_dmr && txg_watch_stalled(&burst_watch, d878uv_burst_edges(), hal_millis())) {
+		tx_stalled++;
+		tx_off();	// the baseband stopped bursting: the PA gate could hold the PA up (txguard.h)
+	}
+#endif
+#if D878UV_TX_BENCH
+	if (keyed && txg_expired(keyed_ms, hal_millis(), TXG_BENCH_LIMIT_MS)) {
+		tx_off();	// the bench limit, whatever the core asks (txguard.h); a normal build has the core's time-out
+	}
+#endif
+	if (!rf_ok || !at1846s_read_signal(&rf, &rssi, &noise) || !at1846s_read_flags(&rf, &flags)) {
+		st->rssi_dbm = -140;
+		st->noise = 255;
+		st->carrier = false;
+		st->tone_ok = rx_tone_type == AT1846S_TONE_NONE;
+		return;
+	}
+	st->rssi_dbm = uhf ? (int16_t)(rssi - 151) : (int16_t)(-164 + rssi * 32 / 27);
+	st->noise = noise;
+	st->tone_ok = at1846s_tone_match(flags, rx_tone_type);
+	last_flags = flags;
+	if (mode == RADIO_MODE_DMR) {
+		// DMR: a signal level over the band's floor (carrier.h)
+		st->carrier = dmr_carrier(uhf, st->rssi_dbm);
+#if CONFIG_DMR
+		d878uv_modem_carrier(st->carrier);	// the baseband's sync search follows the receiver
+#endif
+	} else {
+		st->carrier = (flags & AT1846S_FLAG_SQ) != 0;
+	}
+#if CONFIG_DMR
+	d878uv_modem_analog(mode != RADIO_MODE_DMR);	// the baseband's analog mode follows the radio's (modem_d878uv.c)
+	if (hpl_sent < 0) {
+		vol_apply();	// after a baseband boot (d878uv_volume_resend)
+	}
+#endif
+}
+
+// The volume (volume.h): the codec's HPL gain, sent when its step changes and again after each baseband boot (its codec
+// set-up writes the factory level); the AT1846S's output into the codec by mode, after each retune too. Only the radio
+// task sends: a boot marks HPL unsent (d878uv_volume_resend) and the next status poll sends it
+
+static void vol_apply(void)
+{
+#if CONFIG_DMR
+	uint8_t code = vol_hpl_code(vol_pct);
+	if (hpl_sent != code && d878uv_modem_codec_write(1, 0x10, code)) {
+		hpl_sent = code;
+	}
+#endif
+	// In DMR the AT1846S's output is the 4FSK the baseband decodes (on the codec's IN2R): kept at full, or the knob
+	// turned down starves the decoder (calls broke up, measured). FM: the knob's level
+	if (rf_ok) {
+		(void)at1846s_modify(&rf, 0, 0x44, 0xFFF0u, vol_rf_level(mode == RADIO_MODE_DMR));
+	}
+}
+
+static void volume(uint8_t percent)
+{
+	vol_pct = percent > 100u ? 100u : percent;
+	vol_apply();
+}
+
+// The baseband booted again: its codec set-up put HPL back to the factory level (modem_d878uv.c)
+void d878uv_volume_resend(void)
+{
+	hpl_sent = -1;	// the radio task's next status poll sends it (status)
+}
+
+// The speaker: the amplifier (PA7) and the baseband's audio through PE0 (rf_gpio_apply). The voice switch goes on before
+// the amplifier and off after it
+static void audio(bool on)
+{
+	if (on) {
+		mcu_pin_write(PIN_VOICE_SPK, true);
+		mcu_pin_write(PIN_SPK_MUTE, D878UV_SPK_ON_LEVEL);
+	} else {
+		mcu_pin_write(PIN_SPK_MUTE, !D878UV_SPK_ON_LEVEL);
+		mcu_pin_write(PIN_VOICE_SPK, false);
+	}
+}
+
+// board.chip_reg: chip 0 is the AT1846S (page 0 or 1), for the debug link's register access. Writes go through the
+// driver's cache so it stays true
+// Chip 1, a bring-up aid: one MCU pin, page = port (0 PA .. 4 PE), reg = pin. A read gives the pin's input level in
+// bit 0 and its mode nibble in bits 11:8; a write sets 0 output low, 1 output high, 2 input floating, 3 input pull-up,
+// 4 input pull-down. Refused: the transmit path's pins (board_rf_safe), USB, SWD, the USB pull-up, and the baseband's
+// host port, supply and strap. PC6, PC7, PD1 and PD7 (set in the baseband's power-up on the family's other board, roles
+// unknown) are allowed: the baseband restarts itself if one upsets it
+// A transmit-path bench build (below) also allows PD0 (kept floating by board_rf_safe; the stock firmware's receive
+// may drive it) and PA13 (SWDIO), the last MCU lines not yet tried for the receiver's missing gain
+#ifndef D878UV_BENCH_TXPATH
+#define D878UV_BENCH_TXPATH	0
+#endif
+#if D878UV_BENCH_TXPATH
+#define BENCH_PA_EXTRA		(1u << 13)
+#define BENCH_PD_EXTRA		(1u << 0)
+#else
+#define BENCH_PA_EXTRA		0u
+#define BENCH_PD_EXTRA		0u
+#endif
+
+static bool bench_pin_allowed(uint8_t port, uint8_t pin)
+{
+	static const uint16_t denied[5] = {
+		(uint16_t)(((1u << 4) | (1u << 5) | (1u << 8) | (1u << 11) | (1u << 12) | (1u << 13) | (1u << 14)) &
+			~BENCH_PA_EXTRA),							// PA4 PA5 PA8 USB SWD
+		0,
+		(1u << 4) | (1u << 12),								// PC4, the baseband's strap PC12
+		(uint16_t)(~((1u << 1) | (1u << 7)) & ~BENCH_PD_EXTRA),			// PD but PD1, PD7: the host port and PD0
+		(1u << 2) | (1u << 6),								// PE2 (USB pull-up), PE6
+	};
+	return port < 5u && pin < 16u && !(denied[port] >> pin & 1u);
+}
+
+static gd32_gpio_t *const bench_ports[5] = { GPIOA, GPIOB, GPIOC, GPIOD, GPIOE };
+
+// The transmit-enable lines PC4 and PE6: low is the transmitter's off state on the family's radios (the AT-D868UV's
+// firmware drives them high only per transmitted burst; the other GD32 board's rf_safe drives PE6 low). A bench session
+// may set them low or floating, never high
+static bool bench_tx_line(uint8_t port, uint8_t pin)
+{
+	return (port == 2u && pin == 4u) || (port == 4u && pin == 6u);
+}
+
+// A bench build with D878UV_BENCH_TXPATH=1 (never a release) may also set PC4/PE6 high and drive PA4's DAC (chip 4),
+// to look for the receive path's switching on the transmit-path lines. The RF chip's tx_on stays clear and tx() refuses,
+// so nothing is modulated; the bench script checks tx_on on every sample
+
+static bool bench_pin(uint8_t port, uint8_t pin, uint32_t *val, bool write)
+{
+	if (bench_tx_line(port, pin) && (!write || *val == 0u || *val == 2u || (D878UV_BENCH_TXPATH && *val == 1u))) {
+		gd32_gpio_t *t = port == 2u ? GPIOC : GPIOE;
+		uint16_t tm = (uint16_t)(1u << pin);
+		if (write) {
+			if (*val == 0u || *val == 1u) {
+				mcu_pin_out(t, tm, *val == 1u, false);
+			} else {
+				mcu_pin_in(t, tm, MCU_PULL_NONE);
+			}
+		}
+		uint32_t tctl = pin < 8u ? t->CTL0 : t->CTL1;
+		*val = (mcu_pin_read(t, tm) ? 1u : 0u) | ((tctl >> ((pin & 7u) * 4u)) & 0xFu) << 8;
+		return true;
+	}
+	if (!bench_pin_allowed(port, pin)) {
+		return false;
+	}
+	gd32_gpio_t *g = bench_ports[port];
+	uint16_t m = (uint16_t)(1u << pin);
+	if (write) {
+		switch (*val) {
+		case 0: mcu_pin_out(g, m, false, false); break;
+		case 1: mcu_pin_out(g, m, true, false); break;
+		case 2: mcu_pin_in(g, m, MCU_PULL_NONE); break;
+		case 3: mcu_pin_in(g, m, MCU_PULL_UP); break;
+		case 4: mcu_pin_in(g, m, MCU_PULL_DOWN); break;
+		default: return false;
+		}
+	}
+	uint32_t ctl = pin < 8u ? g->CTL0 : g->CTL1;
+	*val = (mcu_pin_read(g, m) ? 1u : 0u) | ((ctl >> ((pin & 7u) * 4u)) & 0xFu) << 8;
+	return true;
+}
+
+// PA6 as TIMER2 channel 0's PWM, 12 bits at about 29 kHz: the receive front end's tuning voltage, set by rx() from
+// rxtune.h. Chip 2 on the debug link reads it and, for bench work, overrides it until the next retune: a write sets
+// the duty 0..4095, 0xFFFF releases PA6 to an input; a read gives the duty, or 0xFFFF when released
+#define TUNE_TIMER		TIMER_BASE(2)	// GD32 TIMER2 (the STM32's TIM3), on APB1
+#define TUNE_TOP		4095u
+#define TIMER_CHCTL0_REG(b)	GD32_REG((b) + 0x18u)
+#define TIMER_CH0CV_REG(b)	GD32_REG((b) + 0x34u)
+static uint32_t tune_duty = 0xFFFFu;
+
+static void tune_set(uint32_t duty)
+{
+	if (duty > TUNE_TOP) {
+		mcu_pin_in(GPIOA, MCU_PIN(6), MCU_PULL_NONE);
+		TIMER_CTL0(TUNE_TIMER) = 0;
+		tune_duty = 0xFFFFu;
+		return;
+	}
+	if (tune_duty == 0xFFFFu) {
+		RCU_APB1EN |= 1u << 1;		// TIMER2
+		(void)RCU_APB1EN;
+		TIMER_CTL0(TUNE_TIMER) = 0;
+		TIMER_PSC(TUNE_TIMER) = 0;
+		TIMER_CAR(TUNE_TIMER) = TUNE_TOP;
+		TIMER_CHCTL0_REG(TUNE_TIMER) = (6u << 4) | (1u << 3);	// CH0: PWM mode 0, shadowed compare
+		TIMER_CHCTL2(TUNE_TIMER) = 1u << 0;			// CH0 output on
+		TIMER_SWEVG(TUNE_TIMER) = TIMER_SWEVG_UPG;
+		TIMER_CTL0(TUNE_TIMER) = TIMER_CTL0_CEN | (1u << 7);	// running, auto-reload shadowed
+		mcu_pin_af(GPIOA, MCU_PIN(6), 2, false);
+	}
+	TIMER_CH0CV_REG(TUNE_TIMER) = duty;
+	tune_duty = duty;
+}
+
+#if D878UV_BENCH_TXPATH
+// Chip 3 (bench builds only), a bring-up aid: PA5 as DAC channel 1 (12 bits; the AT-D868UV's "DAC channel 2, configured, use not seen",
+// hardware-anytone.md 4.3). A write sets 0..4095; 0xFFFF switches the channel off and makes PA5 an input again. A read
+// gives the value, or 0xFFFF when off. Nothing keys the transmitter: tx() refuses and the PA lines stay off
+static uint32_t dac5_value = 0xFFFFu;
+
+static void dac5_set(uint32_t v)
+{
+	if (v > 4095u) {
+		if (mcu_dac_clocked()) {
+			DAC_CTL &= ~DAC_CTL_DEN1;
+		}
+		mcu_pin_in(GPIOA, MCU_PIN(5), MCU_PULL_NONE);
+		dac5_value = 0xFFFFu;
+		return;
+	}
+	if (dac5_value == 0xFFFFu) {
+		mcu_dac_init(1);
+	}
+	mcu_dac_write(1, (uint16_t)v);
+	dac5_value = v;
+}
+
+// Chip 4 (bench builds only): PA4 as DAC channel 0, the AT-D868UV's transmit power DAC. A write sets 0..4095; 0xFFFF
+// switches it off and makes PA4 an input
+static uint32_t dac4_value = 0xFFFFu;
+
+static void dac4_set(uint32_t v)
+{
+	if (v > 4095u) {
+		if (mcu_dac_clocked()) {
+			DAC_CTL &= ~DAC_CTL_DEN0;
+		}
+		mcu_pin_in(GPIOA, MCU_PIN(4), MCU_PULL_NONE);
+		dac4_value = 0xFFFFu;
+		return;
+	}
+	if (dac4_value == 0xFFFFu) {
+		mcu_dac_init(0);
+	}
+	mcu_dac_write(0, (uint16_t)v);
+	dac4_value = v;
+}
+#endif
+
+bool d878uv_chip_reg(uint8_t chip, uint8_t page, uint8_t reg, uint32_t *val, bool write)
+{
+	// No register writes while transmitting outside a bench build: an RF chip write could retune or rekey the carrier
+	// past the band check, a baseband or codec write overdrive the modulation (reads stay open)
+	if (write && keyed && !D878UV_TX_BENCH) {
+		return false;
+	}
+#if D878UV_BENCH_TXPATH
+	if (chip == 4) {
+		if (write) {
+			dac4_set(*val);
+		}
+		*val = dac4_value;
+		return true;
+	}
+#endif
+#if D878UV_BENCH_TXPATH
+	if (chip == 3) {	// PA5's DAC is on the transmit side: bench builds only, as PA4's (chip 4)
+		if (write) {
+			dac5_set(*val);
+		}
+		*val = dac5_value;
+		return true;
+	}
+#endif
+#if D878UV_TX_BENCH
+	// Chip 9 (transmit bench builds): the PA level for the next key-up, PA4's DAC word, capped (txguard.h)
+	if (chip == 9) {
+		if (write) {
+			bench_dac = txg_bench_dac(*val);
+		}
+		*val = bench_dac;
+		return true;
+	}
+	// Chip 10, the DMR transmit search (transmit plan Task 6, rule B): reg 0 the modulator gain word for the next keys
+	// (0 = the band's default), reg 1 the transmit frequency's offset in units of 10 Hz (signed 16 bits)
+	if (chip == 10 && reg <= 1u) {
+		if (reg == 0u) {
+			if (write) {
+				d878uv_mod_gain_set(*val);
+			}
+			*val = d878uv_mod_gain_get();
+		} else {
+			if (write) {
+				tx_trim_10hz = (int16_t)*val;
+			}
+			*val = (uint16_t)tx_trim_10hz;
+		}
+		return true;
+	}
+#endif
+	// Chip 8, a bring-up aid: an ADC channel's reading (reg = channel 0..17, 12 bits), read only: finding the volume
+	// knob's and the battery's inputs
+	if (chip == 8) {
+		if (write || reg > 17u) {
+			return false;
+		}
+		*val = mcu_adc_read(reg);
+		return true;
+	}
+#if CONFIG_DMR
+#if D878UV_BENCH_STEPS
+	if (chip == 7) {
+		d878uv_bench_start();	// the bench step runner (bench_d878uv.c)
+		*val = 1;
+		return true;
+	}
+#endif
+	// Chip 11, bench: the baseband's report log (reg = the field ID, 0xFF every field; write 1 on, 0 off), its lines
+	// in the debug link's log (sct_dmr_report_log)
+	if (chip == 11) {
+		if (write && (*val > 1u || !sct_dmr_report_log(reg, *val != 0))) {
+			return false;
+		}
+		*val = sct_dmr_report_logged(reg);
+		return true;
+	}
+	// Chip 5: the baseband's fields of up to 4 bytes (page = the packet TYPE), the longer ones through chip_reg_bytes
+	if (chip == 5) {
+		return d878uv_modem_field(page, reg, val, write);
+	}
+	// Chip 6, a bring-up aid: a TLV320AIC3204 register written through the modem (page, register, value); write only
+	if (chip == 6) {
+		return write && *val <= 0xFFu && d878uv_modem_codec_write(page, reg, (uint8_t)*val);
+	}
+#endif
+	if (chip == 2) {
+		if (write) {
+			tune_set(*val);
+		}
+		*val = tune_duty;
+		return true;
+	}
+	if (chip == 1) {
+		return bench_pin(page, reg, val, write);
+	}
+	// Page 0 only, and not the page register 0x7F: a page change or a page-1 access from the debug link's task would
+	// leave the driver's page state wrong for the radio task's next write (as the other AT1846S boards refuse it)
+	if (chip != 0 || !rf_ok || page != 0u || reg >= 0x7Fu) {
+		return false;
+	}
+	if (write) {
+		return *val <= 0xFFFFu && at1846s_write_force(&rf, page, reg, (uint16_t)*val);
+	}
+	uint16_t v = 0;
+	if (!at1846s_read(&rf, page, reg, &v)) {
+		return false;
+	}
+	*val = v;
+	return true;
+}
+
+bool d878uv_rf_ok(void)
+{
+	return rf_ok;
+}
+
+uint16_t d878uv_rf_flags(void)
+{
+	return last_flags;
+}
+
+const hal_radio_t d878uv_radio = {
+	.init = init,
+	.set_mode = set_mode,
+	.rx = rx,
+	.tx = tx,
+	.tx_off = tx_off,
+	.status = status,
+	.audio = audio,
+	.volume = volume,
+	.volume_pcm = true,	// DMR's voice and its beeps go through the codec's HPL
+#if CONFIG_REF_TRIM
+	.ref_trim = ref_trim,
+#endif
+};
+
+// board.chip_reg_bytes (debuglink.md 3.24): chip 5 is the baseband's fields of any length (page = the packet TYPE,
+// reg = the field ID), as on the family's other board
+int d878uv_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *data, uint8_t n, uint8_t *out,
+			  uint8_t cap)
+{
+#if CONFIG_DMR
+	if (chip == 5) {
+		return d878uv_modem_field_bytes(pg, reg, data, n, out, cap);
+	}
+#else
+	(void)chip, (void)pg, (void)reg, (void)data, (void)n, (void)out, (void)cap;
+#endif
+	return -1;
+}

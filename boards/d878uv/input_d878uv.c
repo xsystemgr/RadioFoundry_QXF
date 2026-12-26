@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// AT-D878UVII Plus keys and knob (docs/testing/d878uv-bringup.md 4, 4.1). PTT, PF1 and PF2 have pins of their own, low
+// when pressed. The keypad is a matrix: rows PE7-PE14 (the display's data lines) pulled low one at a time, sense lines
+// PC5, PB1 and PB2 with pull-ups; PF3 takes PB2 to ground (keypad.h). The scan holds the display lock and leaves the
+// rows as the display's outputs. The knob's lines PC8 and PC9 are sampled on every edge of either (EXTI 8 and 9)
+#include "d878uv.h"
+#include "config.h"
+#include "pins.h"
+#include "mcu_io.h"
+#include "hal_time.h"
+#include "input/quadrature/quadrature.h"
+
+#define ENC_LINES	((1u << 8) | (1u << 9))	// EXTI 8 and 9: PC8, PC9
+#define ROW_SETTLE_US	30u			// a row pulled low to its sense lines (the probe's scan used the same)
+#define ROW_MASK	((uint16_t)(0xFFu << KEY_ROW_SHIFT))
+
+static quad_dec_t enc;
+static int32_t enc_taken;
+
+// The lines given to the decoder as (B, A): clockwise is "forward" (hal_input.h). Measured: as (A, B) clockwise counted
+// -3 for three detents and anticlockwise +3, with no illegal step
+static uint8_t enc_ab(void)
+{
+	return QUAD_AB(mcu_pin_read(PIN_ENC_B), mcu_pin_read(PIN_ENC_A));
+}
+
+void MCU_EXTI9_5_HANDLER(void)
+{
+	mcu_exti_clear(ENC_LINES);
+	quad_sample(&enc, enc_ab());
+}
+
+static void init(void)
+{
+	mcu_pin_in(PIN_PTT, MCU_PULL_UP);
+	mcu_pin_in(PIN_PF1, MCU_PULL_UP);
+	mcu_pin_in(PIN_PF2, MCU_PULL_UP);
+	mcu_pin_in(PIN_KEY_SENSE0, MCU_PULL_UP);
+	mcu_pin_in(PIN_KEY_SENSE1, MCU_PULL_UP);
+	mcu_pin_in(PIN_KEY_SENSE2, MCU_PULL_UP);
+	mcu_pin_in(PIN_ENC_A, MCU_PULL_UP);
+	mcu_pin_in(PIN_ENC_B, MCU_PULL_UP);
+	// Two steps per detent, resting where the lines are equal (measured: each detent moves both lines)
+	quad_init(&enc, 2, QUAD_REST_EQUAL, enc_ab());
+	mcu_exti_route(GPIOC, 8);
+	mcu_exti_route(GPIOC, 9);
+	mcu_exti_both_edges(ENC_LINES);
+	mcu_exti_clear(ENC_LINES);
+	mcu_exti_enable(ENC_LINES);
+	NVIC_SetPriority(MCU_EXTI9_5_IRQn, 6);
+	NVIC_EnableIRQ(MCU_EXTI9_5_IRQn);
+}
+
+static uint8_t sense_low(void)
+{
+	return (uint8_t)((mcu_pin_read(PIN_KEY_SENSE0) ? 0 : 1u) | (mcu_pin_read(PIN_KEY_SENSE1) ? 0 : 2u) |
+			 (mcu_pin_read(PIN_KEY_SENSE2) ? 0 : 4u));
+}
+
+// The matrix, with the display's bus parked: rows open drain and released (an open-drain row only pulls low, so two
+// keys on one sense line never short a high row to a low one), one pulled low at a time, then the rows back to the
+// display's push-pull outputs. The panel ignores its data lines while its chip select is high
+static uint32_t scan_matrix(void)
+{
+	uint8_t low[KEYPAD_ROWS];
+
+	d878uv_display_lock();
+	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, true, true);
+	hal_delay_us(ROW_SETTLE_US);
+	bool pb2_idle = !mcu_pin_read(PIN_KEY_SENSE2);
+	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
+		uint16_t row = (uint16_t)(1u << (KEY_ROW_SHIFT + r));
+		mcu_port_put(KEY_ROW_PORT, 0, row);
+		hal_delay_us(ROW_SETTLE_US);
+		low[r] = sense_low();
+		mcu_port_put(KEY_ROW_PORT, row, 0);
+	}
+	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, false, false);
+	d878uv_display_unlock();
+	return keypad_decode(low, pb2_idle);
+}
+
+static uint32_t scan(void)
+{
+	uint32_t m = scan_matrix();
+	if (!mcu_pin_read(PIN_PTT)) {
+		m |= 1u << KEY_PTT;
+	}
+	if (!mcu_pin_read(PIN_PF1)) {
+		m |= 1u << KEY_PF1;
+	}
+	if (!mcu_pin_read(PIN_PF2)) {
+		m |= 1u << KEY_PF2;
+	}
+	return m;
+}
+
+static int8_t encoder(void)
+{
+	int32_t d = quad_take(&enc, &enc_taken);
+	return (int8_t)(d > INT8_MAX ? INT8_MAX : d < INT8_MIN ? INT8_MIN : d);
+}
+
+static void encoder_stats(hal_encoder_stats_t *st)
+{
+	st->detents = enc.detents;
+	st->transitions = enc.transitions;
+	st->illegal = enc.illegal;
+	st->reversals = enc.reversals;
+	st->steps_per_detent = enc.steps;
+}
+
+const hal_input_t d878uv_input = {
+	.init = init,
+	.scan = scan,
+	.encoder = encoder,
+	.encoder_stats = encoder_stats,
+};
