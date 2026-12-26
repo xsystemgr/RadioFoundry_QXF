@@ -18,12 +18,20 @@ reading of the sense line a direct key grounds, and the direct keys as a bitmask
 """
 
 import argparse
+import os
 import re
 import sys
 import time
 
-sys.path.insert(0, __file__.rsplit("/", 1)[0])
-import rfoundry_debug as rd  # noqa: E402
+# rfoundry_debug.py sits next to this file in the tree; a copy saved elsewhere can say where with $RFOUNDRY_TOOLS
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if os.environ.get("RFOUNDRY_TOOLS"):
+    sys.path.insert(0, os.environ["RFOUNDRY_TOOLS"])
+try:
+    import rfoundry_debug as rd  # noqa: E402
+except ImportError:
+    sys.exit("rfoundry_debug.py not found: run this from the tree's tools/ directory, put a copy of\n"
+             "rfoundry_debug.py beside this file, or set RFOUNDRY_TOOLS to the directory that holds it.")
 
 # The printed keys to ask for, in the order they are easiest to work down the front of a radio
 DEFAULT_KEYS = ["MENU", "UP", "DOWN", "EXIT", "P1", "P2",
