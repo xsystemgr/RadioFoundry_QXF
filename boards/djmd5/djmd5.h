@@ -20,6 +20,13 @@ extern const hal_radio_t djmd5_radio;
 #define DJMD5_MADCTL_XOR	0x08u
 #endif
 
+// The UI's x along the panel's column axis (MADCTL MV clear), as the 868 vendor init lays the panel out, instead of
+// its row axis (display_djmd5.c). Pick the MADCTL correction to match: with MV clear the type's 0xA0 needs
+// DJMD5_MADCTL_XOR=0x28 for 0x88, the vendor's value
+#ifndef DJMD5_PORTRAIT
+#define DJMD5_PORTRAIT		0
+#endif
+
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0

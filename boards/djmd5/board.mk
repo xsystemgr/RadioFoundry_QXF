@@ -18,6 +18,10 @@ BOARD_DIRS := boards/djmd5 boards/anytone_family drivers/display/st7735 drivers/
 # The core's storage on the NAND, with CONFIG_NAND_STORAGE
 BOARD_NAND_DIRS := drivers/flash/nand_sectors drivers/flash/nand_blocks
 # The 128x160 panel driven in landscape, 16 colors: the 4 bpp frame buffer is 10240 B and 128 rows
+ifneq ($(findstring DJMD5_PORTRAIT=1,$(DJMD5_DEFS)),)
+MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=160u
+else
 MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u
+endif
 # Hardware traits (hal/hal_traits.h): the SCT3258 is a packet modem that plays the voice
 BOARD_PACKET_MODEM := y

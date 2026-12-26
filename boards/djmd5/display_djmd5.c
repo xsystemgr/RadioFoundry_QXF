@@ -13,8 +13,17 @@
 #include "semphr.h"
 #include "task.h"
 
+// The panel is 128x160. DJMD5_PORTRAIT picks which axis the UI's x runs along: the controller's row axis through
+// MADCTL's MV bit (landscape, the family's other boards) or its column axis with MV clear, as the 868 vendor init
+// does (hardware-anytone.md section 4.2: MADCTL 0x88, CASET 0..0x80, RASET 0..0xA0). The frame buffer is 10240 B
+// either way. Which one stands upright on the glass is read on the radio
+#if DJMD5_PORTRAIT
+#define LCD_W		128u
+#define LCD_H		160u
+#else
 #define LCD_W		160u
 #define LCD_H		128u
+#endif
 
 static bool ready;
 static SemaphoreHandle_t lock;
