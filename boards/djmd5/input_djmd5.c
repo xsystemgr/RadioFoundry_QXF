@@ -9,6 +9,7 @@
 #include "pins.h"
 #include "mcu_io.h"
 #include "hal_time.h"
+#include "ui/fmt.h"
 #include "input/quadrature/quadrature.h"
 
 #define ENC_LINES	((1u << 8) | (1u << 9))	// EXTI 8 and 9: PC8, PC9
@@ -100,6 +101,33 @@ static uint32_t scan_matrix(void)
 	return keypad_decode(low, pb2_idle);
 }
 
+#if CONFIG_KEY_PROBE
+// Bring-up: the last scan's lines as "r0:m r1:m ... |2 d", m the sense bitmask ("-" for none), |2 the idle reading
+// of the grounded sense line and d the direct keys (bits 0, 1, 2 = PTT, PF1, PF2)
+static const char *raw_line(void)
+{
+	static char s[64];
+	sbuf_t b;
+
+	sb_init(&b, s, sizeof s);
+	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
+		sb_u32(&b, r, 1);
+		sb_chr(&b, ':');
+		if (last_low[r] == 0) {
+			sb_chr(&b, '-');
+		} else {
+			sb_u32(&b, last_low[r], 1);
+		}
+		sb_chr(&b, ' ');
+	}
+	sb_chr(&b, '|');
+	sb_u32(&b, last_pb2_idle ? 1u : 0u, 1);
+	sb_chr(&b, ' ');
+	sb_u32(&b, last_direct, 1);
+	return s;
+}
+#endif
+
 static uint32_t scan(void)
 {
 	uint32_t m = scan_matrix();
@@ -135,6 +163,9 @@ static void encoder_stats(hal_encoder_stats_t *st)
 const hal_input_t djmd5_input = {
 	.init = init,
 	.scan = scan,
+#if CONFIG_KEY_PROBE
+	.raw_line = raw_line,
+#endif
 	.encoder = encoder,
 	.encoder_stats = encoder_stats,
 };

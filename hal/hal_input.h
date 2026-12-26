@@ -99,6 +99,9 @@ typedef struct {
 	void (*init)(void);
 	// Bit mask of physical keys held now (bits defined by the board, matching its key map)
 	uint32_t (*scan)(void);
+	// Bring-up only (CONFIG_KEY_PROBE): one short line of the lines the scan read, in the board's own terms, so a
+	// keypad map can be read off the screen before it is known. NULL: the board offers none
+	const char *(*raw_line)(void);
 	// Encoder detents since the last call (0 if the board has no encoder). Positive = "forward": the next channel on
 	// Home, down a list (core/ui). What doesn't fit in the int8_t stays for the next call
 	int8_t (*encoder)(void);

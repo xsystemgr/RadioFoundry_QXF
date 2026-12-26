@@ -19,19 +19,10 @@ const usb_ids_t board_usb_ids = {
 };
 
 // The GD32's USBD core has no pull-up of its own, so a board either switches one or carries a fixed one. PE2 switches
-// it on the measured 878UVII; the 868 page puts PE2 among the outputs whose function is not identified
-// (hardware-anytone.md 4.3) and lists no pull-up line at all, so this radio may carry a fixed one instead. The vendor
-// bootloader enumerates on this radio while the application does not, which fits either a pull-up this code drives
-// the wrong way or one it should leave alone. DJMD5_USB_PULLUP picks which (djmd5.h)
-void board_usb_pullup(bool on)
-{
-#if DJMD5_USB_PULLUP == 0
-	(void)on;	// a fixed pull-up on the board: leave PE2 alone
-#elif DJMD5_USB_PULLUP == 2
-	mcu_pin_out(PIN_USB_PULLUP, !on, false);	// PE2 switches it, active low
-#else
-	mcu_pin_out(PIN_USB_PULLUP, on, false);		// PE2 switches it, active high (the 878UVII's)
-#endif
-}
+// it on the measured 878UVII, but on this radio PE2 is a rail the display needs (pins.h) and driving it either way
+// left the host seeing nothing, so the pull-up is not on PE2 here. Which line it is, or whether the board carries a
+// fixed one, is not known: the platform's weak board_usb_pullup does nothing, which is what a fixed pull-up wants.
+// The vendor bootloader does come up on USB on this radio, so the port and PA11/PA12 are sound.
+// Open: USB enumeration (docs/testing/djmd5-bringup.md)
 
 #endif	// CONFIG_USB

@@ -188,6 +188,12 @@
 #endif
 // The bench diagnostics' parts, the parts of other features (DMR_TALKER_ALIAS, DMR_SIGNALING, BATTERY_SAVE,
 // CRASH_REPORT) and their hardware facts are set by config/features.mk; these defaults are for the host tests
+#ifndef CONFIG_KEY_PROBE
+// Bring-up: instead of starting the UI, hold the screen and show the keys as they are read, so a board whose keypad
+// map is not measured yet can have it read off the screen one printed key at a time (hal_input_t.raw_line)
+#define CONFIG_KEY_PROBE		0
+#endif
+
 #ifndef CONFIG_BACKLIGHT_TEST
 #define CONFIG_BACKLIGHT_TEST		CONFIG_BENCH_DIAG
 #endif

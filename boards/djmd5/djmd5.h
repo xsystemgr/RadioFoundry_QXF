@@ -31,13 +31,6 @@ extern const hal_radio_t djmd5_radio;
 #define DJMD5_PORTRAIT		1
 #endif
 
-// How the D+ pull-up is switched (usb_djmd5.c): 0 the board carries a fixed one and PE2 is left alone, 1 PE2 high =
-// on (the measured 878UVII's), 2 PE2 low = on. Not read on this radio yet: the vendor bootloader comes up on USB
-// here and the application does not
-#ifndef DJMD5_USB_PULLUP
-#define DJMD5_USB_PULLUP	1
-#endif
-
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0

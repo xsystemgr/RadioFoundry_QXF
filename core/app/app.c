@@ -30,6 +30,9 @@
 #include "ui/ui.h"
 #include "ui/ui_svc.h"
 #include "config.h"
+#if CONFIG_KEY_PROBE
+#include "app/key_probe.h"
+#endif
 #if CONFIG_BT
 #include "bt/bt.h"
 #endif
@@ -130,6 +133,9 @@ static void startup_task(void *arg)
 	board.display->set_backlight(100);
 	ui_boot_splash();		// the backlight would show a blank panel until the UI task starts, seconds on some radios
 	board.input->init();
+#if CONFIG_KEY_PROBE
+	key_probe_run();		// bring-up: holds the screen, never returns
+#endif
 	power_start_check();		// before the mount, seconds on some radios
 	if (board.flash != NULL && board.flash->late_init && board.flash->init != NULL) {
 		board.flash->init();	// a slow mount (NAND): now, with the splash up, not in board_init

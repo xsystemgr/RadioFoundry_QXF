@@ -54,8 +54,10 @@
 #define PIN_I2C_SCL		GPIOB, MCU_PIN(6)
 #define PIN_I2C_SDA		GPIOB, MCU_PIN(7)
 
-// USB: the D+ pull-up's switch (high = seen by the host)
-#define PIN_USB_PULLUP		GPIOE, MCU_PIN(2)
+// A rail the display needs, driven high at start (board.c). PE2 switches the D+ pull-up on the measured 878UVII;
+// here the screen goes dead without it high and the host still sees nothing either way, so on this radio it is not
+// the pull-up. The 868 page has PE2 among the outputs whose function is not identified (hardware-anytone.md 4.3)
+#define PIN_DISPLAY_RAIL	GPIOE, MCU_PIN(2)
 
 // Keys. Direct, low = pressed: PTT, PF1, PF2 (also SWD's SWCLK: SWD is off while RadioFoundry runs), PF3 (also the
 // keypad's third sense line: PF3 takes it to ground on every row)
