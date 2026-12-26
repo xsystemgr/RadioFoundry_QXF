@@ -7,7 +7,7 @@
 #include "modem/sct/sct_dmr.h"
 #endif
 #include "config.h"
-#include "../anytone_family/nand_store.h"
+#include "nand_store.h"
 
 #if CONFIG_DIAG
 

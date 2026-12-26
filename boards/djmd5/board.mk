@@ -14,7 +14,7 @@ DJMD5_DEFS ?=
 MCU_DEFS   += $(DJMD5_DEFS)
 # Task stacks as the other GD32F303 board's until make stack-check sizes this board's chains
 MCU_DEFS   += -DUI_TASK_STACK_WORDS=538 -DSTART_TASK_STACK=720 -DRADIO_TASK_STACK=642 -DHOSTLINK_TASK_STACK=612
-BOARD_DIRS := boards/djmd5 boards/anytone_family drivers/display/st7735 drivers/flash/spi_nand drivers/input/quadrature drivers/modem/sct drivers/rf/at1846s drivers/rf/rfbus drivers/rf/subaudio
+BOARD_DIRS := boards/djmd5 boards/anytone_family drivers/display/st7735 drivers/flash/spi_nand drivers/input/quadrature drivers/bus/spi_gpio drivers/flash/nand_store drivers/modem/sct drivers/rf/at1846s drivers/rf/rfbus drivers/rf/subaudio
 # The core's storage on the NAND, with CONFIG_NAND_STORAGE
 BOARD_NAND_DIRS := drivers/flash/nand_sectors drivers/flash/nand_blocks
 # The 128x160 panel driven in landscape, 16 colors: the 4 bpp frame buffer is 10240 B and 128 rows

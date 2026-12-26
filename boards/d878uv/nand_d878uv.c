@@ -10,7 +10,7 @@
 #include "pins.h"
 #include "nand_store_cfg.h"
 #include "../anytone_family/nand_gpio.h"
-#include "../anytone_family/nand_store.h"
+#include "nand_store.h"
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "task.h"

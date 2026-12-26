@@ -5,7 +5,7 @@
 #include "config.h"
 #include "djmd5.h"
 #include "txguard.h"
-#include "../anytone_family/nand_store.h"
+#include "flash/nand_store/nand_store.h"
 #include "pins.h"
 #include "mcu_io.h"
 #include "hal_time.h"

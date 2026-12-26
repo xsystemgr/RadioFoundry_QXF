@@ -3,7 +3,7 @@
 // Alinco DJ-MD5: the core's storage map on the NAND (the family's layout, boards/anytone_family/nand_store.c), in
 // RadioFoundry's own block range (nand_store_cfg.h)
 #include "djmd5.h"
-#include "../anytone_family/nand_store.h"
+#include "flash/nand_store/nand_store.h"
 
 // Not const: without the ID database's range (it didn't mount) the image ends at 0x120000 (nand_store_init)
 hal_flash_map_t nand_store_map = {

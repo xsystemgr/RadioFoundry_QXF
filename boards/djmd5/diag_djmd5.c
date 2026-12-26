@@ -8,7 +8,7 @@
 #include "modem/sct/sct_dmr.h"
 #endif
 #include "config.h"
-#include "../anytone_family/nand_store.h"
+#include "flash/nand_store/nand_store.h"
 
 #if CONFIG_DIAG
 
@@ -167,20 +167,15 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put(&o, " direct ");
 		put_u(&o, direct);
 	} else if (i == 7) {
-		// The NAND fitted and where the store ended up: a part smaller than the board's numbers were written
-		// for moves the ranges down (boards/anytone_family/nand_store.c). blocks 0 = the probe found no part
-		uint16_t iddb = 0, sect = 0, blocks = 0;
-		nand_store_ranges(&iddb, &sect, &blocks);
+		// What the probe saw and the part it settled on: step 5 is a part read, 4 nothing driving the data
+		// line, 1 to 3 a command that failed. The window follows the chip's size (nand_djmd5.c)
 		put(&o, "nand probe ");
 		put_u(&o, djmd5_nand_probe_step());
 		put(&o, " id ");
 		put_u(&o, djmd5_nand_probe_id());
 		put(&o, " blocks ");
-		put_u(&o, blocks);
-		put(&o, " iddb ");
-		put_u(&o, iddb);
-		put(&o, " sectors ");
-		put_u(&o, sect);
+		put_u(&o, nand_store_blocks());
+
 #if DJMD5_BENCH_STEPS
 	} else if (i == 8) {
 		uint16_t st, keys;
