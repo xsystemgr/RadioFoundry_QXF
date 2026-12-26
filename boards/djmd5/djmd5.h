@@ -21,10 +21,10 @@ extern const hal_radio_t djmd5_radio;
 #endif
 
 // The UI's x along the panel's column axis (MADCTL MV clear), as the 868 vendor init lays the panel out, instead of
-// its row axis (display_djmd5.c). Pick the MADCTL correction to match: with MV clear the type's 0xA0 needs
-// DJMD5_MADCTL_XOR=0x28 for 0x88, the vendor's value
+// its row axis (display_djmd5.c). Confirmed on the radio: with MV clear and 128x160 the screen stands upright, so
+// this radio differs from the family's other boards, whose driver types all set MV. Off builds the 160x128 layout
 #ifndef DJMD5_PORTRAIT
-#define DJMD5_PORTRAIT		0
+#define DJMD5_PORTRAIT		1
 #endif
 
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default

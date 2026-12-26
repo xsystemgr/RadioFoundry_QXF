@@ -18,10 +18,12 @@ BOARD_DIRS := boards/djmd5 boards/anytone_family drivers/display/st7735 drivers/
 # The core's storage on the NAND, with CONFIG_NAND_STORAGE
 BOARD_NAND_DIRS := drivers/flash/nand_sectors drivers/flash/nand_blocks
 # The 128x160 panel driven in landscape, 16 colors: the 4 bpp frame buffer is 10240 B and 128 rows
-ifneq ($(findstring DJMD5_PORTRAIT=1,$(DJMD5_DEFS)),)
-MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=160u
-else
+# The 128x160 panel in 16 colors, the UI's x on its column axis (DJMD5_PORTRAIT, confirmed on the radio): the 4 bpp
+# frame buffer is 10240 B and 160 rows. DJMD5_DEFS=-DDJMD5_PORTRAIT=0 builds the family's 160x128 layout instead
+ifneq ($(findstring DJMD5_PORTRAIT=0,$(DJMD5_DEFS)),)
 MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u
+else
+MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=160u
 endif
 # Hardware traits (hal/hal_traits.h): the SCT3258 is a packet modem that plays the voice
 BOARD_PACKET_MODEM := y
