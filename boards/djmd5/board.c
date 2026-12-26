@@ -120,8 +120,10 @@ void board_rf_safe(void)
 void board_early_init(void)
 {
 	mcu_clock_init(CRYSTAL_HZ, CORE_HZ);
-	// The display's rail, before anything draws: read on the radio, the screen is dead while PE2 is low (pins.h)
-	mcu_pin_out(PIN_DISPLAY_RAIL, true, false);
+	// Hold the radio on before anything else can let go of it (pins.h), and park the NAND's chip select high: the
+	// screen looked dead in a build that left PE2 low, which is this line, not a rail of the display's
+	mcu_pin_out(PIN_POWER_HOLD, true, false);
+	mcu_pin_out(PIN_NAND_CS, true, false);
 	// PA15, PB3 and PB4 are the NAND's MISO and the RF bus, and PA14 is PF2: JTAG and SWD both off. A debugger connects
 	// under reset (NRST held low) only
 	mcu_swd_release();

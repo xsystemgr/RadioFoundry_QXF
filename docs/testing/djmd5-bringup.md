@@ -4,10 +4,10 @@
 
 Alinco DJ-MD5 — GD32F303VGT6 MCU (Cortex-M4, 120 MHz) + SCT3258 DMR baseband.
 
-Hardware reference: [docs/spec/hardware-anytone.md](../spec/hardware-anytone.md). The DJ-MD5 is the AnyTone
-AT-D868UV rebadged, so the board is an AnyTone-family board and its pin map is that page's section 4 (read from the
-vendor image, **not confirmed on a DJ-MD5**). The measured sibling to compare against is
-[d878uv-bringup.md](d878uv-bringup.md).
+Hardware reference: [docs/spec/hardware-djmd5.md](../spec/hardware-djmd5.md), which holds what this radio does
+differently and where each fact came from; the family's shared facts are in
+[hardware-anytone.md](../spec/hardware-anytone.md). The DJ-MD5 is the AnyTone AT-D868UV rebadged, so the board is an
+AnyTone-family board. The measured sibling to compare against is [d878uv-bringup.md](d878uv-bringup.md).
 
 ## Status
 

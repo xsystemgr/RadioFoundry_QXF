@@ -35,8 +35,8 @@ void MCU_EXTI9_5_HANDLER(void)
 static void init(void)
 {
 	mcu_pin_in(PIN_PTT, MCU_PULL_UP);
-	mcu_pin_in(PIN_PF1, MCU_PULL_UP);
-	mcu_pin_in(PIN_PF2, MCU_PULL_UP);
+	mcu_pin_in(PIN_P1, MCU_PULL_UP);
+	mcu_pin_in(PIN_P2, MCU_PULL_UP);
 	mcu_pin_in(PIN_KEY_SENSE0, MCU_PULL_UP);
 	mcu_pin_in(PIN_KEY_SENSE1, MCU_PULL_UP);
 	mcu_pin_in(PIN_KEY_SENSE2, MCU_PULL_UP);
@@ -131,15 +131,15 @@ static const char *raw_line(void)
 static uint32_t scan(void)
 {
 	uint32_t m = scan_matrix();
-	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_PF1) ? 0 : 2u) |
-			        (mcu_pin_read(PIN_PF2) ? 0 : 4u));
+	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
+			        (mcu_pin_read(PIN_P2) ? 0 : 4u));
 	if (!mcu_pin_read(PIN_PTT)) {
 		m |= 1u << KEY_PTT;
 	}
-	if (!mcu_pin_read(PIN_PF1)) {
+	if (!mcu_pin_read(PIN_P1)) {
 		m |= 1u << KEY_PF1;
 	}
-	if (!mcu_pin_read(PIN_PF2)) {
+	if (!mcu_pin_read(PIN_P2)) {
 		m |= 1u << KEY_PF2;
 	}
 	return m;

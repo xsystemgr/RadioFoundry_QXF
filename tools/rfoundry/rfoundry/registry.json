@@ -8784,7 +8784,7 @@
      "mb": 256,
      "dual": true,
      "page": 2048,
-     "cs": "PB8",
+     "cs": "PE2",
      "clk": "PB14",
      "io0": "PB15",
      "io1": "PA15"
