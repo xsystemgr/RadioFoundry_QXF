@@ -18,11 +18,11 @@ const usb_ids_t board_usb_ids = {
 	.serial_number = mcu_usb_serial_number,
 };
 
-// The GD32's USBD core has no pull-up of its own, so a board either switches one or carries a fixed one. PE2 switches
-// it on the measured 878UVII, but on this radio PE2 is a rail the display needs (pins.h) and driving it either way
-// left the host seeing nothing, so the pull-up is not on PE2 here. Which line it is, or whether the board carries a
-// fixed one, is not known: the platform's weak board_usb_pullup does nothing, which is what a fixed pull-up wants.
-// The vendor bootloader does come up on USB on this radio, so the port and PA11/PA12 are sound.
-// Open: USB enumeration (docs/testing/djmd5-bringup.md)
+// The GD32's USBD core has no pull-up of its own: PE1 switches the board's, high = the host sees the device. The
+// measured 878UVII uses PE2 for this, which here is the NAND's chip select (pins.h)
+void board_usb_pullup(bool on)
+{
+	mcu_pin_out(PIN_USB_PULLUP, on, false);
+}
 
 #endif	// CONFIG_USB
