@@ -15,7 +15,8 @@
 #include "semphr.h"
 #include "task.h"
 
-// 2 KB pages with 64 spare bytes (on-die ECC on), 64 pages per block, 2048 blocks (2 Gbit)
+// 2 KB pages with 64 spare bytes (on-die ECC on), 64 pages per block. The block count here is the 2 Gbit part's;
+// spi_nand_fit replaces it with the fitted part's from its ID, so a 1 Gbit radio runs the same image
 static spi_nand_t nand = {
 	.bus = &nand_gpio_bus,
 	.page_size = 2048,
@@ -28,7 +29,11 @@ static spi_nand_t nand = {
 	// erase. Writes only in RadioFoundry's range. Without storage the window is empty: the chip is read only
 	.config = 0x10,
 	.lock_all = 0x38,
-	.write_first = NAND_STORE_IDDB_FIRST,
+	// From the top of whatever part is fitted, not a fixed block: the 868-family radios carry a 1 Gbit NAND where
+	// the 878UVII carries 2 Gbit, and a fixed window written for the larger one falls off the smaller one and
+	// leaves the chip read only, so nothing the user changes is kept. spi_nand_fit resolves it from the chip's ID;
+	// boards/anytone_family/nand_store.c moves its own ranges down by the same rule
+	.write_from_top = NAND_STORE_IDDB_BLOCKS + NAND_STORE_SECTORS_BLOCKS,
 	.write_blocks = NAND_STORE_IDDB_BLOCKS + NAND_STORE_SECTORS_BLOCKS,
 #endif
 };

@@ -16,8 +16,12 @@ typedef struct {
 	uint16_t first, blocks;
 } range_t;
 
-static const range_t sectors_range = { NAND_STORE_SECTORS_FIRST, NAND_STORE_SECTORS_BLOCKS };
-static const range_t iddb_range = { NAND_STORE_IDDB_FIRST, NAND_STORE_IDDB_BLOCKS };
+// The board's numbers end at the last block of the part it was written for. A radio of this family can be fitted
+// with a smaller one, so rebase_ranges moves both down to end at this chip's last block, the same rule the chip's
+// own write window follows (spi_nand_t.write_from_top): the two then agree on where the store may write
+static range_t sectors_range = { NAND_STORE_SECTORS_FIRST, NAND_STORE_SECTORS_BLOCKS };
+static range_t iddb_range = { NAND_STORE_IDDB_FIRST, NAND_STORE_IDDB_BLOCKS };
+#define NAND_STORE_TOP	(NAND_STORE_SECTORS_FIRST + NAND_STORE_SECTORS_BLOCKS)
 
 #define PPB		64u
 #define MAX_CHUNKS	2u
@@ -288,10 +292,41 @@ hal_flash_t nand_store_flash = {
 	.map = &nand_store_map,
 };
 
+// Both ranges down to the chip's last block, once. False when they would not fit the part fitted: the store then
+// stays down rather than writing somewhere the board never meant
+static bool rebase_ranges(void)
+{
+	static bool done;
+	if (done) {
+		return iddb_range.first != 0;
+	}
+	done = true;
+	uint16_t blocks = nand_store_chip()->blocks;
+	if (blocks == 0 || blocks >= NAND_STORE_TOP) {
+		return true;	// the part the board's numbers were written for, or a larger one
+	}
+	uint16_t down = (uint16_t)(NAND_STORE_TOP - blocks);
+	if (down >= iddb_range.first) {
+		iddb_range.first = 0;	// a chip too small for the store at all
+		return false;
+	}
+	sectors_range.first = (uint16_t)(sectors_range.first - down);
+	iddb_range.first = (uint16_t)(iddb_range.first - down);
+	return true;
+}
+
+// The ranges as they stand, for the board's diagnostics
+void nand_store_ranges(uint16_t *iddb_first, uint16_t *sectors_first, uint16_t *chip_blocks)
+{
+	*iddb_first = iddb_range.first;
+	*sectors_first = sectors_range.first;
+	*chip_blocks = nand_store_chip()->blocks;
+}
+
 bool nand_store_init(void)
 {
 	nand_store_lock();
-	bool ok = nand_store_chip_ready() && nand_sectors_mount(&layer);
+	bool ok = nand_store_chip_ready() && rebase_ranges() && nand_sectors_mount(&layer);
 	// The ID database's range: its own mount. Without it (foreign data in the range, a bad setup) the image ends where
 	// the sector layer's first part does, as on the NOR radios, and the database keeps that room
 	ext_up = ok && nand_blocks_mount(&ext);

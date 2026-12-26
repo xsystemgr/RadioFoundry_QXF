@@ -166,8 +166,21 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, pb2_idle);
 		put(&o, " direct ");
 		put_u(&o, direct);
-#if DJMD5_BENCH_STEPS
 	} else if (i == 7) {
+		// The NAND fitted and where the store ended up: a part smaller than the board's numbers were written
+		// for moves the ranges down (boards/anytone_family/nand_store.c). blocks 0 = the probe found no part
+		uint16_t iddb = 0, sect = 0, blocks = 0;
+		nand_store_ranges(&iddb, &sect, &blocks);
+		put(&o, "nand id ");
+		put_u(&o, djmd5_nand_id());
+		put(&o, " blocks ");
+		put_u(&o, blocks);
+		put(&o, " iddb ");
+		put_u(&o, iddb);
+		put(&o, " sectors ");
+		put_u(&o, sect);
+#if DJMD5_BENCH_STEPS
+	} else if (i == 8) {
 		uint16_t st, keys;
 		uint8_t ph;
 		djmd5_bench_state(&st, &ph, &keys);
@@ -177,8 +190,8 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, ph);
 		put(&o, " keys ");
 		put_u(&o, keys);
-	} else if (i >= 8) {
-		return djmd5_bench_line((uint8_t)(i - 8u), buf, len);
+	} else if (i >= 9) {
+		return djmd5_bench_line((uint8_t)(i - 9u), buf, len);
 #endif
 #endif
 	} else {

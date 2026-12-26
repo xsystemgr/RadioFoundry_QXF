@@ -31,4 +31,7 @@ bool nand_store_init(void);		// mount both ranges (the core's hal_flash_t.init c
 void nand_store_stats(nand_sectors_stats_t *st);
 void nand_store_ext_stats(nand_blocks_stats_t *st);
 
+// The ranges as they stand after the chip is known, and the chip's block count, for a board's diagnostics
+void nand_store_ranges(uint16_t *iddb_first, uint16_t *sectors_first, uint16_t *chip_blocks);
+
 #endif

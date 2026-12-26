@@ -13,6 +13,9 @@
 #define NAND_STORE_SECTORS_BLOCKS	32u
 _Static_assert(NAND_STORE_IDDB_FIRST + NAND_STORE_IDDB_BLOCKS == NAND_STORE_SECTORS_FIRST,
 	       "one run of blocks: the ID database's range right below the sectors'");
-_Static_assert(NAND_STORE_SECTORS_FIRST + NAND_STORE_SECTORS_BLOCKS == 2048u, "the range ends at the chip's last block");
+// The numbers above are the 2 Gbit part's. They say how far the ranges sit from the top, which is what the store
+// and the chip's write window both use: a radio fitted with a 1 Gbit part keeps the same 256 blocks at its own top
+_Static_assert(NAND_STORE_SECTORS_FIRST + NAND_STORE_SECTORS_BLOCKS == 2048u,
+	       "the ranges end at the last block of the part the numbers were written for");
 
 #endif
