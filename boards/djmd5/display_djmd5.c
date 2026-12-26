@@ -25,6 +25,13 @@
 #define LCD_H		128u
 #endif
 
+// The two move together: the geometry above and MADCTL's MV bit pick the same axis, or the picture comes out turned
+// with the rows past the panel's end full of noise. The driver's type 0 base is 0xA0 (MY | MV), so the correction
+// carries MV exactly when the layout is the landscape one
+#define LCD_MADCTL	(0xA0u ^ (DJMD5_MADCTL_XOR))
+_Static_assert(((LCD_MADCTL & 0x20u) != 0) == (DJMD5_PORTRAIT == 0),
+	       "DJMD5_MADCTL_XOR and DJMD5_PORTRAIT disagree about which panel axis the UI's x runs along");
+
 static bool ready;
 static SemaphoreHandle_t lock;
 

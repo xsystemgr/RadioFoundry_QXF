@@ -18,10 +18,13 @@ void djmd5_keys_raw(uint8_t low[8], bool *pb2_idle, uint8_t *direct);
 extern const hal_power_t djmd5_power;
 extern const hal_radio_t djmd5_radio;
 
-// The panel's MADCTL correction on top of its type's landscape (display_djmd5.c): 0x08 the BGR order; the orientation
-// bits from the 868 vendor init (MADCTL 0x88, portrait 128x160) and the measured 878UVII (BGR only). A bench build can try others: make BOARD=djmd5 DJMD5_DEFS=-DDJMD5_MADCTL_XOR=0xC8
+// The panel's MADCTL correction on top of the type's 0xA0 (display_djmd5.c). 0x68 gives 0xC8: MY, MX and the BGR
+// order, with MV clear so the UI's x runs along the panel's column axis (DJMD5_PORTRAIT below). Read on the radio:
+// upright and in the right colors. The 868 vendor init's own 0x88 came out upside down here, so MX is this radio's.
+// Both move together: MV set with the 128x160 geometry leaves the screen turned and the rows past the panel's end
+// full of noise. A bench build can try others: make BOARD=djmd5 DJMD5_DEFS=-DDJMD5_MADCTL_XOR=0x28
 #ifndef DJMD5_MADCTL_XOR
-#define DJMD5_MADCTL_XOR	0x08u
+#define DJMD5_MADCTL_XOR	0x68u
 #endif
 
 // The UI's x along the panel's column axis (MADCTL MV clear), as the 868 vendor init lays the panel out, instead of
