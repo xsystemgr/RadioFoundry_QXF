@@ -11,6 +11,10 @@
 
 extern const hal_display_t djmd5_display;
 extern const hal_input_t djmd5_input;
+
+// input_djmd5.c: the last key scan's raw lines for the diagnostics page, so this radio's keypad map can be read off
+// the screen one key at a time (keypad.h holds the family's, which is not confirmed here)
+void djmd5_keys_raw(uint8_t low[8], bool *pb2_idle, uint8_t *direct);
 extern const hal_power_t djmd5_power;
 extern const hal_radio_t djmd5_radio;
 

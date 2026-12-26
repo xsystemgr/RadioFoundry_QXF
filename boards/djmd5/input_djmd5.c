@@ -61,6 +61,21 @@ static uint8_t sense_low(void)
 // The matrix, with the display's bus parked: rows open drain and released (an open-drain row only pulls low, so two
 // keys on one sense line never short a high row to a low one), one pulled low at a time, then the rows back to the
 // display's push-pull outputs. The panel ignores its data lines while its chip select is high
+static uint8_t last_low[KEYPAD_ROWS];	// the last scan's sense lines, for the diagnostics page
+static bool last_pb2_idle;
+static uint8_t last_direct;		// PTT, PF1, PF2 as bits 0, 1, 2, low = held
+
+// The last scan's raw lines, so the keypad map can be read off the radio: which sense line closed on which row for
+// each printed key (keypad.h). The direct keys are the three the matrix doesn't reach
+void djmd5_keys_raw(uint8_t low[KEYPAD_ROWS], bool *pb2_idle, uint8_t *direct)
+{
+	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
+		low[r] = last_low[r];
+	}
+	*pb2_idle = last_pb2_idle;
+	*direct = last_direct;
+}
+
 static uint32_t scan_matrix(void)
 {
 	uint8_t low[KEYPAD_ROWS];
@@ -78,12 +93,18 @@ static uint32_t scan_matrix(void)
 	}
 	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, false, false);
 	djmd5_display_unlock();
+	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
+		last_low[r] = low[r];
+	}
+	last_pb2_idle = pb2_idle;
 	return keypad_decode(low, pb2_idle);
 }
 
 static uint32_t scan(void)
 {
 	uint32_t m = scan_matrix();
+	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_PF1) ? 0 : 2u) |
+			        (mcu_pin_read(PIN_PF2) ? 0 : 4u));
 	if (!mcu_pin_read(PIN_PTT)) {
 		m |= 1u << KEY_PTT;
 	}

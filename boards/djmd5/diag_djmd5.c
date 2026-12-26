@@ -3,6 +3,7 @@
 // Alinco DJ-MD5 board diagnostics lines (the debug link's diag): the NAND and its range survey, the calibration
 #include <stddef.h>
 #include "djmd5.h"
+#include "keypad.h"
 #if CONFIG_DMR
 #include "modem/sct/sct_dmr.h"
 #endif
@@ -144,8 +145,29 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, dur);
 		put(&o, " chip_tx ");
 		put_u(&o, on);
-#if DJMD5_BENCH_STEPS
 	} else if (i == 6) {
+		// The raw keypad lines, so this radio's map can be read off the screen: hold one printed key and note the
+		// row digit and the sense line under it (keypad.h). "-" is a row with nothing closed
+		uint8_t low[KEYPAD_ROWS], direct;
+		bool pb2_idle;
+		djmd5_keys_raw(low, &pb2_idle, &direct);
+		put(&o, "keys");
+		for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
+			put(&o, " ");
+			put_u(&o, r);
+			put(&o, ":");
+			if (low[r] == 0) {
+				put(&o, "-");
+			} else {
+				put_u(&o, low[r]);
+			}
+		}
+		put(&o, " idle2 ");
+		put_u(&o, pb2_idle);
+		put(&o, " direct ");
+		put_u(&o, direct);
+#if DJMD5_BENCH_STEPS
+	} else if (i == 7) {
 		uint16_t st, keys;
 		uint8_t ph;
 		djmd5_bench_state(&st, &ph, &keys);
@@ -155,8 +177,8 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, ph);
 		put(&o, " keys ");
 		put_u(&o, keys);
-	} else if (i >= 7) {
-		return djmd5_bench_line((uint8_t)(i - 7u), buf, len);
+	} else if (i >= 8) {
+		return djmd5_bench_line((uint8_t)(i - 8u), buf, len);
 #endif
 #endif
 	} else {
