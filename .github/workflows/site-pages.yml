@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# Publishes the web site, this fork's own way. Upstream builds it on Cloudflare Pages through a deploy hook that is a
+# secret of that project (site.yml), which a fork cannot use, so this builds the site here and serves it from GitHub
+# Pages instead. Both can exist: this one needs no secret and touches nothing upstream does.
+#
+# The Codeplug Editor and the web flasher reach the radio over Web Serial, which browsers allow only from localhost or
+# https. Pages is https, so a published site can program a radio where a site served over plain http from another
+# machine cannot. That is the reason this exists rather than `python3 site/build.py --serve`.
+#
+# Turn it on once per fork: Settings, Pages, Source "GitHub Actions". The address is
+# https://<owner>.github.io/<repo>/ and the editor is at /codeplug/. The site's own links are relative, so serving it
+# from a repository subpath works unchanged.
+name: Web site (GitHub Pages)
+
+on:
+  push:
+    branches: [main, djmd5-anytone]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "boards/*/board.toml"
+      - "config/features.mk"
+      - ".github/workflows/site-pages.yml"
+  workflow_dispatch:
+
+# Pages wants these; nothing here writes to the repository
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# A newer push supersedes one still building, but never cancels a deployment half way
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the site generator's dependencies
+        run: pip install -r site/requirements.txt
+      - name: Build
+        # --strict so a warning fails here rather than reaching the published site: a feature switch with no row in
+        # the feature matrix, a broken link or a missing translation all warn
+        run: |
+          python3 site/build.py --out build/site --strict \
+            --repo-url "${{ github.server_url }}/${{ github.repository }}" \
+            --ref "${{ github.ref_name }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1943,6 +1943,8 @@
  "editor.mode_name.P25_TRUNK": "P25 Trunking",
  "editor.mode_name.DMR_AES": "DMR AES-256",
  "editor.aes.network": "ID rete",
+ "editor.tetra.mcc": "Codice di paese mobile",
+ "editor.tetra.mnc": "Codice di rete mobile",
  "editor.aes.id": "ID chiave PI",
  "editor.aes.keys": "Chiavi di traffico",
  "editor.aes.add": "Aggiungi chiave AES-256",
