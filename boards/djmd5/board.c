@@ -51,7 +51,10 @@ static const keymap_entry_t keymap[] = {
 	{ KEY_7, ACT_DIGIT_7, ACT_DIGIT_7, false, false, 0 },
 	{ KEY_8, ACT_DIGIT_8, ACT_DIGIT_8, false, false, 0 },
 	{ KEY_9, ACT_DIGIT_9, ACT_DIGIT_9, false, false, 0 },
-	{ KEY_STAR, ACT_QUICK, ACT_QUICK, false, false, '*' },
+	// Star held toggles the VFO: ACT_VFO_TOGGLE sits on PF3, the side key that grounds a sense line, which this
+	// radio has not been found to have (the stock analysis gives it two direct keys, not three), so without this
+	// there is no way to reach the VFO from the keypad. Star's short press opens the quick menu as before
+	{ KEY_STAR, ACT_QUICK, ACT_VFO_TOGGLE, false, false, '*' },
 	{ KEY_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, '#' },
 };
 
