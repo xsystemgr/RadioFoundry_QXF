@@ -163,6 +163,7 @@ static uint32_t tx_tune_hz(uint32_t hz)
 static bool uhf;
 static at1846s_tone_t rx_tone_type;
 static uint16_t last_flags;	// reg 0x1C as the last status read it (diag)
+static int16_t last_rssi_dbm;	// and the level it worked out, for the bench screen
 
 // The AT1846S's GPIO words, receive and transmit (GPIO3, the microphone's enable): rf_gpio.h
 
@@ -685,6 +686,7 @@ static void status(radio_status_t *st)
 	st->noise = noise;
 	st->tone_ok = at1846s_tone_match(flags, rx_tone_type);
 	last_flags = flags;
+	last_rssi_dbm = st->rssi_dbm;
 	if (mode == RADIO_MODE_DMR) {
 		// DMR: a signal level over the band's floor (carrier.h)
 		st->carrier = dmr_carrier(uhf, st->rssi_dbm);
@@ -1060,39 +1062,130 @@ int djmd5_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *d
 }
 
 #if CONFIG_BENCH_DIAG
-// Three of the chip's GPIOs, each stepped through its modes and applied at once. GPIO7 and GPIO4 are the pair the
-// stock firmware moves with the band, GPIO0 is the one worth about 48 dB of front end on this radio (rf_gpio.h)
-static const struct { const char *name; uint8_t pin; } bench_gpio[] = {
-	{ "GPIO7", 7 }, { "GPIO4", 4 }, { "GPIO0", 0 },
+// Tools > Board bench. Everything here is what this radio still has open, in one image rather than one image an
+// experiment: the chip's GPIO modes (rf_gpio.h was measured on one band, and the stock firmware moves two of them with
+// the band), the voice filter word the stock firmware changes between FM and digital, the receive tap's rate, the
+// microphone and transmit gains, and four readings that answer what the changes did. Nothing is stored
+enum {
+	BI_GPIO0, BI_GPIO3, BI_GPIO4, BI_GPIO6, BI_GPIO7,	// step: the pin's mode
+	BI_R58,			// the voice filter bypass (0x58): FM's word, digital's, and both filters bypassed
+	BI_TAP_HZ,		// the receive tap: off, 8k, 16k, 32k
+	BI_TX_41, BI_TX_44,	// the transmit gains, stepped by one nibble
+	BI_RSSI,		// reading: the receiver's level and the chip's flags
+	BI_TAP,			// reading: the tap's samples and level
+	BI_COUNT
 };
+
+static const uint8_t bench_gpio_pin[5] = { 0, 3, 4, 6, 7 };
 static const char *const gpio_mode_name[4] = { "hi-z", "func", "low", "high" };
+// The three worth trying on 0x58: what receive writes now, what the stock firmware writes on a digital channel (both
+// voice filters bypassed), and everything bypassed. A flat path is what a software mode needs (hardware-djmd5.md 8)
+static const uint16_t r58_word[3] = { 0x8085u, 0x80E5u, 0x80F5u };
+static const uint32_t tap_rate[4] = { 0u, 8000u, 16000u, 32000u };
+
+static uint8_t r58_sel, tap_sel = 2u;	// 16 kHz, where the family's other radio reads its tap
 
 static uint8_t bench_mode_of(uint8_t pin)
 {
 	return (uint8_t)((RF_GPIO_RX_WORD >> (pin * 2u)) & 3u);
 }
 
+static void bench_u(sbuf_t *b, uint32_t v) { sb_u32(b, v, 1); }
+
 bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)
 {
-	if (i >= sizeof bench_gpio / sizeof bench_gpio[0]) {
+	sbuf_t b;
+	sb_init(&b, value, vlen);
+
+	switch (i) {
+	case BI_GPIO0: case BI_GPIO3: case BI_GPIO4: case BI_GPIO6: case BI_GPIO7: {
+		uint8_t pin = bench_gpio_pin[i];
+		char n[8];
+		sbuf_t nb;
+		sb_init(&nb, n, sizeof n);
+		sb_str(&nb, "GPIO");
+		bench_u(&nb, pin);
+		str_copy(name, nlen, n);
+		sb_str(&b, gpio_mode_name[bench_mode_of(pin)]);
+		break;
+	}
+	case BI_R58:
+		str_copy(name, nlen, "0x58");
+		sb_str(&b, r58_sel == 0u ? "fm" : r58_sel == 1u ? "digital" : "flat");
+		break;
+	case BI_TAP_HZ:
+		str_copy(name, nlen, "tap");
+		if (tap_rate[tap_sel] == 0u) {
+			sb_str(&b, "off");
+		} else {
+			bench_u(&b, tap_rate[tap_sel] / 1000u);
+			sb_str(&b, "k");
+		}
+		break;
+	case BI_TX_41:
+		str_copy(name, nlen, "tx 41");
+		sb_hex(&b, DJMD5_FM_TX_41, 4);
+		break;
+	case BI_TX_44:
+		str_copy(name, nlen, "tx 44");
+		sb_hex(&b, tx_last_44, 4);
+		break;
+	case BI_RSSI:
+		// What the receiver heard at the last status read, so a GPIO change is judged without leaving the screen
+		str_copy(name, nlen, "rx");
+		sb_i32(&b, last_rssi_dbm);
+		sb_str(&b, "dBm f");
+		sb_hex(&b, last_flags, 4);
+		break;
+	case BI_TAP: {
+		uint16_t peak = 0, rms = 0;
+		uint32_t n = 0, lost = 0;
+		str_copy(name, nlen, "tap n");
+		if (tap_rate[tap_sel] != 0u) {
+			djmd5_rxtap_probe_levels(&peak, &rms, &n, &lost);
+		}
+		bench_u(&b, n);
+		sb_str(&b, " r");
+		bench_u(&b, rms);
+		break;
+	}
+	default:
 		return false;
 	}
-	str_copy(name, nlen, bench_gpio[i].name);
-	str_copy(value, vlen, gpio_mode_name[bench_mode_of(bench_gpio[i].pin)]);
-	return true;
+	return i < BI_COUNT;
 }
 
 void djmd5_bench_step(uint8_t i, int8_t delta)
 {
-	if (i >= sizeof bench_gpio / sizeof bench_gpio[0]) {
-		return;
-	}
-	uint8_t pin = bench_gpio[i].pin;
-	uint8_t next = (uint8_t)((bench_mode_of(pin) + (delta >= 0 ? 1u : 3u)) & 3u);
+	uint8_t fwd = delta >= 0 ? 1u : 3u;
 
-	rf_gpio_rx = (uint16_t)((rf_gpio_rx & ~(3u << (pin * 2u))) | ((uint16_t)next << (pin * 2u)));
-	if (rf_ok && !keyed) {
-		(void)rf_gpio_apply();	// heard at once, so the ear judges it
+	switch (i) {
+	case BI_GPIO0: case BI_GPIO3: case BI_GPIO4: case BI_GPIO6: case BI_GPIO7: {
+		uint8_t pin = bench_gpio_pin[i];
+		uint8_t next = (uint8_t)((bench_mode_of(pin) + fwd) & 3u);
+
+		rf_gpio_rx = (uint16_t)((rf_gpio_rx & ~(3u << (pin * 2u))) | ((uint16_t)next << (pin * 2u)));
+		if (rf_ok && !keyed) {
+			(void)rf_gpio_apply();	// heard at once, so the ear judges it
+		}
+		break;
+	}
+	case BI_R58:
+		r58_sel = (uint8_t)((r58_sel + (delta >= 0 ? 1u : 2u)) % 3u);
+		if (rf_ok && !keyed) {
+			(void)at1846s_write_force(&rf, 0, 0x58, r58_word[r58_sel]);
+		}
+		break;
+	case BI_TAP_HZ:
+		tap_sel = (uint8_t)((tap_sel + (delta >= 0 ? 1u : 3u)) & 3u);
+		djmd5_rxtap_set_hz(tap_rate[tap_sel]);
+		break;
+	case BI_TX_44:
+		// The transmit gain's nibble, tried between key-ups: the next transmission writes it
+		tx_last_44 = (uint16_t)((tx_last_44 & ~0x0F00u) | (((tx_last_44 >> 8) + fwd) & 0x0Fu) << 8);
+		break;
+	default:
+		break;	// the readings
 	}
 }
 #endif

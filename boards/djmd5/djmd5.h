@@ -53,9 +53,11 @@ extern const hal_radio_t djmd5_radio;
 #ifndef DJMD5_RXTAP_PROBE
 #define DJMD5_RXTAP_PROBE	0
 #endif
-#if DJMD5_RXTAP_PROBE
+#if DJMD5_RXTAP_PROBE || CONFIG_BENCH_DIAG
 void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped);
 bool djmd5_rxtap_probe_state(bool *running, uint32_t *us);
+uint32_t djmd5_rxtap_hz(void);
+void djmd5_rxtap_set_hz(uint32_t hz);
 #endif
 
 #if CONFIG_TETRA

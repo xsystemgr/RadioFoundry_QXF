@@ -221,10 +221,21 @@ been measured. The symbol layer cannot recover that from the signal, so a wrong 
 
 The receive GPIO word in `rf_gpio.h` was measured on one radio on one band (432.775 MHz), and the stock firmware
 moves two of its bits with the band, so which word each band wants is open. A bench build
-(`make BOARD=djmd5 CONFIG_BENCH_DIAG=y`) lists GPIO7, GPIO4 and GPIO0 under **Tools > Board bench** and steps each
-through hi-z, its own function, low and high, applying it at once so the change is heard while a signal is on.
-Nothing is stored: the radio comes back on what it was built with, and a word that proves better belongs in
-`rf_gpio.h` with what was heard written beside it.
+(`make BOARD=djmd5 CONFIG_BENCH_DIAG=y`) puts what is still open on this radio under **Tools > Board bench**, in one
+image rather than one image an experiment. OK steps the row under the cursor, held steps it back, and each takes
+effect at once:
+
+| Row | Steps through | What it answers |
+|---|---|---|
+| `GPIO0` `GPIO3` `GPIO4` `GPIO6` `GPIO7` | hi-z, its own function, low, high | `rf_gpio.h` was measured on one band, and the stock firmware moves GPIO7 and GPIO4 with the band |
+| `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
+| `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
+| `tx 44` | the gain's nibble | transmit level, tried between key-ups |
+| `rx` | — | the level and flags the last status read saw, so a change above is judged without leaving the screen |
+| `tap n` | — | samples and level from the tap: whether it delivers at all |
+
+Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
+source with what was heard written beside it.
 
 ### Where to start
 

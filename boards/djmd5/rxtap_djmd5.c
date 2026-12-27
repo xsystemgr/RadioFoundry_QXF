@@ -17,12 +17,12 @@
 // a bench build, never a normal one.
 #include "djmd5.h"
 #include "config.h"
-#if DJMD5_RXTAP_PROBE
+#if DJMD5_RXTAP_PROBE || CONFIG_BENCH_DIAG
 #include "pins.h"
 #include "mcu_io.h"
 #include "audio/sample_tap/sample_tap.h"
 
-#define TAP_HZ		16000u
+#define TAP_HZ_DEFAULT		16000u
 // The DMA's buffer and the ring of samples, half each (sample_tap.h), a power of two: 32 ms at 16 kHz
 #define RING_LEN	1024u
 
@@ -71,12 +71,30 @@ static uint16_t isqrt_u32(uint32_t v)
 static uint16_t keep_peak;
 static uint64_t keep_sq;
 static uint32_t keep_n;
+// The rate the next start asks for: the bench menu steps it, since what this pin can carry is the open question
+static uint32_t tap_hz = TAP_HZ_DEFAULT;
+
+uint32_t djmd5_rxtap_hz(void) { return tap_hz; }
+
+// Stops the tap and forgets what it heard, so the next start is a clean reading at the new rate
+void djmd5_rxtap_set_hz(uint32_t hz)
+{
+	if (started) {
+		sample_tap_rx_stop();
+		started = false;
+	}
+	tap_hz = hz;
+	keep_peak = 0;
+	keep_sq = 0;
+	keep_n = 0;
+}
+
 
 void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped)
 {
 	if (!started) {
 		mcu_pin_analog(PIN_RX_AUDIO);
-		started = sample_tap_rx_start(ADC_RX_AUDIO, TAP_HZ, ring, RING_LEN);
+		started = sample_tap_rx_start(ADC_RX_AUDIO, tap_hz, ring, RING_LEN);
 	}
 	for (;;) {
 		uint16_t n = sample_tap_rx_read(drain, (uint16_t)(sizeof drain / sizeof drain[0]));
@@ -100,4 +118,4 @@ void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uin
 	*read = keep_n;
 }
 
-#endif	// DJMD5_RXTAP_PROBE
+#endif	// DJMD5_RXTAP_PROBE || CONFIG_BENCH_DIAG
