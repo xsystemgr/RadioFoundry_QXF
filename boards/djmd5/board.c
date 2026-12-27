@@ -35,8 +35,10 @@ static const keymap_entry_t keymap[] = {
 	{ KEY_EXIT, ACT_BACK, ACT_BACK, false, false, 0 },
 	{ KEY_UP, ACT_NAV_UP, ACT_NAV_UP, false, true, 0 },
 	{ KEY_DOWN, ACT_NAV_DOWN, ACT_NAV_DOWN, false, true, 0 },
-	{ KEY_PF1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
-	{ KEY_PF2, ACT_AB, ACT_DUAL_WATCH, false, false, 0 },	// below PTT: the other channel; held, dual watch
+	// The two small keys above the keypad, direct inputs on this radio (pins.h), and the side key that grounds a
+	// sense line. The scan reports P1 and P2 by those names, so the table has to as well
+	{ KEY_P1, ACT_MONITOR, ACT_MONITOR, true, false, 0 },
+	{ KEY_P2, ACT_AB, ACT_DUAL_WATCH, false, false, 0 },
 	{ KEY_PF3, ACT_VFO_TOGGLE, ACT_COPY_VFO, false, false, 0 },
 	{ KEY_PTT, ACT_PTT, ACT_PTT, true, false, 0 },
 	{ KEY_0, ACT_DIGIT_0, ACT_DIGIT_0, false, false, 0 },
@@ -53,8 +55,8 @@ static const keymap_entry_t keymap[] = {
 	{ KEY_HASH, ACT_CONTEXT, ACT_CONTEXT, false, false, '#' },
 };
 
-static const uint8_t side_keys[] = { KEY_PF1, KEY_PF2, KEY_PF3 };
-static const char *const side_key_names[] = { "PF1", "PF2", "PF3" };
+static const uint8_t side_keys[] = { KEY_P1, KEY_P2, KEY_PF3 };
+static const char *const side_key_names[] = { "P1", "P2", "PF3" };
 
 const board_t board = {
 	.name = BOARD_T_NAME,
