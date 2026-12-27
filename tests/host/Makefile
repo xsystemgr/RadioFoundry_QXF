@@ -33,7 +33,7 @@ CRC16   := $(CORE)/fec/crc16.c
 
 TSHARK  ?= $(firstword $(wildcard /Applications/Wireshark*.app/Contents/MacOS/tshark) $(shell command -v tshark))
 
-TESTS   := dmrFecTest dmrSoftBptcTest dmrSoftCombTest sfrTest dmrDataTest dmrDataServiceTest hotspotDataTest hotspotUplinkTest dmrPrivacyTest \
+TESTS   := tetraFmTest dmrFecTest dmrSoftBptcTest dmrSoftCombTest sfrTest dmrDataTest dmrDataServiceTest hotspotDataTest hotspotUplinkTest dmrPrivacyTest \
            ipGatewayTest ipGatewayTest16 ipGatewayTestShared ipGatewayTestAir440 spkAuxTest spkAuxTestMux
 
 all: run
@@ -48,6 +48,14 @@ CRC16_TESTS := airQueueTest sctTest debuglinkDmrDataTest dmrCallTest dmrDataChai
                radioListenBandsTest roamTest sfrTest snmpAgentTest splitDuplexTest splitSim t3AccessTest t3MsTest t3PduTest \
                t3ReplayTest t3SiteTest tftpTest zoneShareSvcTest
 $(CRC16_TESTS): $(CRC16)
+
+# TETRA's symbol layer (core/tetra, docs/spec/tetra-fm.md): the tap's scale, the quadrants and a synthesized carrier
+tetraFmTest: tetraFmTest.c $(CORE)/tetra/tetra_fm.c $(CORE)/tetra/tetra_fm.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ tetraFmTest.c $(CORE)/tetra/tetra_fm.c -lm
+run: run-tetra
+run-tetra: tetraFmTest
+	./tetraFmTest
+.PHONY: run-tetra
 
 dmrFecTest: dmrFecTest.c $(CORE)/dmr/fec/dmrFec.c $(CORE)/dmr/fec/dmrFec.h
 	$(CC) $(CFLAGS) -o $@ dmrFecTest.c $(CORE)/dmr/fec/dmrFec.c

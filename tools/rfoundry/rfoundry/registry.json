@@ -8775,14 +8775,14 @@
    "original_backup": null,
    "stub": {
     "tool": "f4stub",
-    "id": 8,
-    "tested": true,
+    "id": 9,
+    "tested": false,
     "boot_end": 134234112,
     "hse": null,
     "spi": null,
     "spi_nand": {
      "mb": 256,
-     "dual": true,
+     "dual": false,
      "page": 2048,
      "cs": "PE2",
      "clk": "PB14",

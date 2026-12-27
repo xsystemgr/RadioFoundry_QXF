@@ -10,7 +10,7 @@ also = []
 kind = "handheld"
 order = 10
 # the sixth character of the APRS tocall, APRDFD (docs/spec/aprs.md 4.2): one per radio, never reused
-aprs_tocall = "E"
+aprs_tocall = "A"
 
 [hardware]
 cpu = "GD32F303"
@@ -47,13 +47,16 @@ release = "testing"
 [flash]
 family = "anytone-update"
 keep_codec = false
-stock_versions = ["4.00"]
+stock_versions = ["1.13e"]
 backup = { stock = "none", rfoundry = "none", spi_size = 0 }
 
 [flash.stub]
-id = 8
-tested = true	# 2026-12-02: entered from RadioFoundry, program flash read, an update written and verified (bring-up session 49)
-spi_nand = { mb = 256, dual = true }
+id = 9
+tested = false	# not entered from RadioFoundry on this radio yet; the figure below is the fitted part, read off it
+# The ceiling the board declares (nand_djmd5.c blocks), not what is fitted: spi_nand_fit resolves the fitted part from
+# its ID, so one image runs on either. This radio carries a Kioxia TC58CVG0S3, JEDEC 98 C2, 1 Gbit on one die (read off
+# the radio), where the family's other handheld carries 2 Gbit
+spi_nand = { mb = 256, dual = false }
 
 [[flash.protect]]
 mem = "progmem"

@@ -1,0 +1,64 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 The RadioFoundry Authors -->
+# TETRA downlink symbols from an FM discriminator
+
+`CONFIG_TETRA_FM` (`core/tetra/tetra_fm.h`). Receive only, and the symbol layer only: samples in, dibits out. Which
+radios have it is in [the feature matrix](../feature-matrix.md).
+
+## What this is, and what it is not
+
+TETRA's downlink is π/4-DQPSK at 18000 symbols/s (EN 300 392-2 clause 5) — a *phase* modulation, where an FM radio's
+receiver gives *frequency*. Those are one integration apart, and that is the whole trick: a wide discriminator's
+samples are the carrier's frequency, so their running sum is its phase, and the phase step over one symbol is the
+difference of that sum. The steps are ±45 and ±135 degrees.
+
+Two consequences fall out of that and both matter to a board:
+
+- **The tap's scale has to be known.** The sum is kept modulo one turn, so a level tracker cannot help: it cannot tell
+  a turn of phase from a change of level. A board states its counts per kHz of deviation and has to be right.
+- **A discriminator miscounts a whole turn** where the envelope passes next to zero — on a recorded cell about 7 % of
+  the symbols. Modulo one turn that is nothing, which is why the phase is kept that way.
+
+What this does **not** include: burst synchronization, channel coding, the speech decoder and the air-interface
+ciphers. Those layers are not in this tree. So this decodes symbols, not traffic — it answers whether a radio's tap
+can see TETRA at all, and it is the floor everything else would stand on.
+
+## What a board has to provide
+
+| Requirement | Why |
+|---|---|
+| Samples at **32 kHz** | 18000 symbols/s needs better than two samples a symbol to place the instant |
+| **25 kHz IF** | the signal is 25 kHz wide; a 12.5 kHz filter cuts the outer phase steps |
+| Flat to about **9 kHz**, or about 6 kHz with the board's inverse (`eq`) | a ±135 degree step a symbol is 6.75 kHz of deviation, and the transitions sit above that |
+| A known **counts per kHz** | see above: the scale cannot be recovered from the signal |
+
+This is wider than the soft modem's other modes ask for, which is why `CONFIG_TETRA_FM` is off unless a board says its
+tap reaches that far. A radio whose receive filtering rolls off in the voice band will not do, however fast it samples
+— and many RF chips keep a voice high-pass and low-pass in the path that a register has to bypass first.
+
+## Using it
+
+```c
+tetra_fm_t m;
+tetra_fm_open(&m, 32000, counts_per_khz, eq, eq_n);	// eq: NULL for none
+uint16_t n = tetra_fm_rx(&m, samples, n_samples, dibits);
+```
+
+`out` holds `n * 18000 / rate + 1`. Each dibit carries the first bit of the pair in bit 1 and a per-bit confidence
+reachable with `TETRA_SURE`, which is that bit's distance from where *it* changes — so the two move independently, and
+on the edge between two steps one bit is undecided while the other is as far from its own boundary as it gets.
+
+`tetra_fm_err_deg` is the average distance of the steps from where they belong; a random input gives 22.
+`tetra_fm_off_hz` is the carrier's offset, ±2250.
+
+**`locked` is not a carrier detect.** It says the symbol instant was found. A tap reading a constant — an unmeasured
+pin, a muted path — locks and reports no error at all, because a phase that never moves sits on a step as well as any
+other. What gives it away is `tetra_fm_off_hz` railing at its limit. A board bringing a new tap up should check that
+before it trusts anything above this layer. `tests/host/tetraFmTest.c` pins this down.
+
+## Where this came from
+
+The symbol recovery is M17Forge's, MIT, carried over unchanged. The layers above it there are GPL and were left
+behind deliberately: this tree is MIT, and GPL code cannot be relicensed under it. If TETRA traffic is wanted rather
+than symbols, those layers would have to be written here or the whole work relicensed — see
+[CLEANROOM.md](../CLEANROOM.md).

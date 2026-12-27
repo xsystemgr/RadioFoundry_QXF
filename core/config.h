@@ -400,6 +400,10 @@
 #ifndef CONFIG_NXDN_SCRAMBLER
 #define CONFIG_NXDN_SCRAMBLER		0
 #endif
+// TETRA's symbol layer alone (docs/spec/tetra-fm.md): the layers above it are not in this tree
+#ifndef CONFIG_TETRA_FM
+#define CONFIG_TETRA_FM			0
+#endif
 // YSF (C4FM) voice, DN and VW (core/ysf, docs/spec/ysf.md)
 #ifndef CONFIG_YSF
 #define CONFIG_YSF			0
