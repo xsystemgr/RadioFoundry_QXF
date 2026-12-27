@@ -18,6 +18,9 @@ static void init(void)
 	mcu_pin_write(GPIOE, (uint16_t)(1u << 3), true);	// bench reading: PE3 as a power hold line (leds.h)
 #endif
 	mcu_pin_analog(GPIOC, MCU_PIN(2));		// the volume knob (volume.h)
+	// PC0 is sampled by the stock firmware with no identified use: in analog mode so the diagnostics page can
+	// look for the receiver's demodulated audio on it, which is the tap every software mode on this radio needs
+	mcu_pin_analog(GPIOC, MCU_PIN(0));
 	mcu_pin_in(PIN_POWER_KEY, MCU_PULL_NONE);	// the switch's own line, read every pass (switch_off)
 	mcu_adc_init();
 }

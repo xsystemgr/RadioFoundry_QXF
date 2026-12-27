@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "djmd5.h"
 #include "keypad.h"
+#include "mcu_io.h"
 #if CONFIG_DMR
 #include "modem/sct/sct_dmr.h"
 #endif
@@ -167,6 +168,29 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put(&o, " direct ");
 		put_u(&o, direct);
 	} else if (i == 7) {
+		// Looking for a discriminator tap: the ADC channels this radio samples, each read in a burst and shown as
+		// its spread and mean. A pin carrying the receiver's demodulated audio swings with a signal and sits flat
+		// on a quiet channel; a supply or a knob reads nearly the same either way. PC1 is the battery and PC2 the
+		// volume knob, so PC0 is the one with no identified use (docs/spec/hardware-djmd5.md 2)
+		static const uint8_t chans[] = { 10u, 12u };
+		put(&o, "adc");
+		for (unsigned c = 0; c < sizeof(chans) / sizeof(chans[0]); c++) {
+			uint16_t lo = 0xFFFFu, hi = 0;
+			uint32_t sum = 0;
+			for (unsigned k = 0; k < 64u; k++) {
+				uint16_t v = mcu_adc_read(chans[c]);
+				lo = v < lo ? v : lo;
+				hi = v > hi ? v : hi;
+				sum += v;
+			}
+			put(&o, " c");
+			put_u(&o, chans[c]);
+			put(&o, " ");
+			put_u(&o, (uint32_t)(hi - lo));
+			put(&o, "/");
+			put_u(&o, sum / 64u);
+		}
+	} else if (i == 8) {
 		// What the probe saw and the part it settled on: step 5 is a part read, 4 nothing driving the data
 		// line, 1 to 3 a command that failed. The window follows the chip's size (nand_djmd5.c)
 		put(&o, "nand probe ");
@@ -177,7 +201,7 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, nand_store_blocks());
 
 #if DJMD5_BENCH_STEPS
-	} else if (i == 8) {
+	} else if (i == 9) {
 		uint16_t st, keys;
 		uint8_t ph;
 		djmd5_bench_state(&st, &ph, &keys);
@@ -187,8 +211,8 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, ph);
 		put(&o, " keys ");
 		put_u(&o, keys);
-	} else if (i >= 9) {
-		return djmd5_bench_line((uint8_t)(i - 9u), buf, len);
+	} else if (i >= 10) {
+		return djmd5_bench_line((uint8_t)(i - 10u), buf, len);
 #endif
 #endif
 	} else {
