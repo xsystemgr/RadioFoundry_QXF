@@ -161,7 +161,56 @@ disconnect waits about a second.
 
 Nothing here is wired up in the board yet.
 
-## 8. The vendor package
+## 8. The receive baseband tap
+
+Every software digital mode (P25, NXDN, YSF, APRS receive) needs the receiver's demodulated baseband at an MCU pin.
+The SCT3258 demodulates DMR and plays the voice itself, so the MCU never sees it on a DMR channel.
+
+| Fact | Confidence |
+|---|---|
+| **PC0 (ADC channel 10) is an audio-band receive input**, not a supply or thermistor line | stock, high. The stock DTMF decoder samples it, correlates a 128-sample window against quadrature references, and its eight phase increments resolve to the standard DTMF frequencies within rounding error. A supply monitor would not carry that computation |
+| The stock ADC runs channels 10, 11 and 12 as one continuous regular scan on ADC0 with circular DMA into three halfwords, software-triggered, sample time 55.5 cycles | stock, high |
+| Stock consumers do **not** buffer a waveform: a timer interrupt reads whatever the DMA last deposited | stock, high |
+| The stock signaling rates are 9,023.9 Hz (DTMF) and 11,200.3 Hz (an interval-counting mode). There is no 16 kHz stock stream | stock, high for the timer constants; medium-high for the rates, which assume the nominal 120 MHz clock |
+| The stock DTMF path keeps only the top 8 bits of each reading. That is a software choice, not an ADC limit — all 12 bits are available | stock, high |
+| PC1 is the battery reading and PC2 the volume control, both on the same scan | stock, high |
+
+### AT1846S register 0x58 — the filter bypass
+
+| Mode | Register 0x58 | Register 0x40 |
+|---|---|---|
+| Analog FM receive | `0x8085` | `0x0030` |
+| Digital receive | `0x80E5` | `0x0031` |
+
+The difference is exactly `0x0060`: bits 6 and 5 bypass the voice high-pass and low-pass filters, and bit 7, set in
+both, bypasses pre/de-emphasis. So the stock firmware asks the RF chip for a **flatter audio output on a digital
+channel** than on an FM one. That is the register to reach for when a software mode needs flat baseband, and the
+first thing to try before touching the board.
+
+Confidence: high for the written values, medium-high for the field meanings, which come from the AT1846S
+programming guide rev 1.4.
+
+### What was looked for and not found
+
+| Question | Answer | Confidence |
+|---|---|---|
+| Does any register explicitly route a raw discriminator signal to a pin? | None identified. Register `0x3A`'s upper field is **transmit** input selection, not receive output routing, so it is not the AT1846S counterpart of the D578UV's AF routing register | medium, a negative search |
+| Does the MCU ever read raw samples or symbols out of the SCT3258? | Nothing found. The host port carries a framed packet protocol whose payloads were not shown to be samples; no packet type or chip address was identified as raw PCM, discriminator or symbol data. Absence of evidence, not proof | medium, a negative search |
+| Is there a spare ADC-capable pin for a wire? | None can be certified: every external ADC channel on the part is configured for something in the stock firmware. A board survey, not firmware, would settle it | high for the pin uses, unknown for actual spare nets |
+
+What is still unproven is the part that firmware cannot answer: **the analog path itself**. Whether PC0 carries a
+flat, unmuted, usefully biased signal during a digital channel, and what its response is above the signaling band,
+needs a scope on the radio. Audio reaching the pin for DTMF does not establish bandwidth or DC behavior.
+
+### Where to start
+
+1. Confirm the chain end to end at the **stock rate** first: sample PC0 at about 9,024 Hz and decode a DTMF
+   transmission. A known signal proves the pin, the ADC and the plumbing in one step, before an unknown one is asked
+   to prove anything.
+2. Then try 16 kHz, and the `0x58` bypass, as two separate changes.
+3. Measure PC0 and the AT1846S audio output with a scope under both FM and digital receive before considering a wire.
+
+## 9. The vendor package
 
 | File | Size | What it is |
 |---|---:|---|
@@ -171,10 +220,12 @@ Nothing here is wired up in the board yet.
 
 None of the three is a NAND dump, so none carries a radio's factory calibration.
 
-## 9. Open questions
+## 10. Open questions
 
 1. The NAND's exact part and device ID, its spare geometry and its ECC configuration — read them off the radio.
 2. Whether any board-level line has to be driven before the NAND answers.
 3. The audio routing: PA7's polarity and what PE0 does.
 4. Which of star and hash is sense bit 0.
 5. The third LED's colour, and the battery divider and reference, measured rather than assumed.
+6. Whether PC0 carries flat baseband during a digital channel, and what register, if any, makes it so — see
+   [section 8](#8-the-receive-baseband-tap). This gates every software digital mode.
