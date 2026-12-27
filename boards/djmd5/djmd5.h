@@ -40,6 +40,13 @@ extern const hal_radio_t djmd5_radio;
 #define DJMD5_NAND_RAILS	0
 #endif
 
+// Which level on the PTT line means the key is down. The family's other handheld reads it low, and this radio
+// behaves as though it were the other way round; not settled on a radio yet, so the safe reading stays the default
+// and input_djmd5.c keys nothing until the line has read released once (gotchas.md 16.3)
+#ifndef DJMD5_PTT_ACTIVE_HIGH
+#define DJMD5_PTT_ACTIVE_HIGH	0
+#endif
+
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0

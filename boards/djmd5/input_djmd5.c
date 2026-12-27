@@ -64,7 +64,8 @@ static uint8_t sense_low(void)
 // display's push-pull outputs. The panel ignores its data lines while its chip select is high
 static uint8_t last_low[KEYPAD_ROWS];	// the last scan's sense lines, for the diagnostics page
 static bool last_pb2_idle;
-static uint8_t last_direct;		// PTT, PF1, PF2 as bits 0, 1, 2, low = held
+static uint8_t last_direct;		// PTT, P1, P2 as bits 0, 1, 2, set = held
+static bool ptt_armed;			// the PTT line has read released at least once since start-up
 
 // The last scan's raw lines, so the keypad map can be read off the radio: which sense line closed on which row for
 // each printed key (keypad.h). The direct keys are the three the matrix doesn't reach
@@ -99,7 +100,14 @@ static uint32_t scan_matrix(void)
 	// left PTT stuck on through a transmission, and reading them with the rows released high inverted it
 	mcu_port_put(KEY_ROW_PORT, 0, ROW_MASK);
 	hal_delay_us(ROW_SETTLE_US);
-	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
+	bool ptt = mcu_pin_read(PIN_PTT) == (DJMD5_PTT_ACTIVE_HIGH != 0);
+	// A press is a fall from released, never a level found at start-up (docs/spec/gotchas.md 16.3). Until the line
+	// has read released once, it keys nothing: a polarity read the wrong way round, or a line held by something
+	// else, then leaves the radio silent instead of transmitting from the moment it is switched on
+	if (!ptt) {
+		ptt_armed = true;
+	}
+	last_direct = (uint8_t)(((ptt && ptt_armed) ? 1u : 0) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
 				(mcu_pin_read(PIN_P2) ? 0 : 4u));
 	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, false, false);
 	djmd5_display_unlock();
