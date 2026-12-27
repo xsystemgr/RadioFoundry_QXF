@@ -47,7 +47,7 @@ static void put_x(out_t *o, uint32_t v, int digits)
 bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 {
 	out_t o = { buf, buf + len - 1 };
-	if (i == 0) {
+	if (i == 7) {
 		put(&o, "nand id=");
 		put_x(&o, djmd5_nand_id(), 4);
 #if CONFIG_NAND_STORAGE
@@ -167,7 +167,7 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, pb2_idle);
 		put(&o, " direct ");
 		put_u(&o, direct);
-	} else if (i == 7) {
+	} else if (i == 0) {
 		// Looking for a discriminator tap: the ADC channels this radio samples, each read in a burst and shown as
 		// its spread and mean. A pin carrying the receiver's demodulated audio swings with a signal and sits flat
 		// on a quiet channel; a supply or a knob reads nearly the same either way. PC1 is the battery and PC2 the
