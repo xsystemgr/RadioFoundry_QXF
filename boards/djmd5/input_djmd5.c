@@ -85,12 +85,6 @@ static uint32_t scan_matrix(void)
 	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, true, true);
 	hal_delay_us(ROW_SETTLE_US);
 	bool pb2_idle = !mcu_pin_read(PIN_KEY_SENSE2);
-	// The direct keys are read here, with every row released, and not after the scan. The rows are the display's
-	// data lines: once they go back to it they sit at whatever byte it wrote last, and a row held low can pull a
-	// direct key's line down through the matrix, which left PTT stuck on through a transmission (the 868 page has
-	// PA10 among the keypad's sense inputs, so it is on the matrix as well as its own line)
-	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
-				(mcu_pin_read(PIN_P2) ? 0 : 4u));
 	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
 		uint16_t row = (uint16_t)(1u << (KEY_ROW_SHIFT + r));
 		mcu_port_put(KEY_ROW_PORT, 0, row);
@@ -98,6 +92,15 @@ static uint32_t scan_matrix(void)
 		low[r] = sense_low();
 		mcu_port_put(KEY_ROW_PORT, row, 0);
 	}
+	// The keys that have a line of their own but cross the matrix as well (the 868 page has PA10, the PTT's line,
+	// among the keypad's sense inputs) read the button only while the line they cross is low, so they are read
+	// here, with every row pulled low together, and inside the scan. Reading them after it, as this board did at
+	// first, reads them against whatever byte the display last left on the rows, which it owns between scans: that
+	// left PTT stuck on through a transmission, and reading them with the rows released high inverted it
+	mcu_port_put(KEY_ROW_PORT, 0, ROW_MASK);
+	hal_delay_us(ROW_SETTLE_US);
+	last_direct = (uint8_t)((mcu_pin_read(PIN_PTT) ? 0 : 1u) | (mcu_pin_read(PIN_P1) ? 0 : 2u) |
+				(mcu_pin_read(PIN_P2) ? 0 : 4u));
 	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, false, false);
 	djmd5_display_unlock();
 	for (unsigned r = 0; r < KEYPAD_ROWS; r++) {
