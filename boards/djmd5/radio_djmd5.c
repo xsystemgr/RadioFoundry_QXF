@@ -269,6 +269,8 @@ static uint32_t keyed_ms;
 static uint32_t tx_keys, tx_refused, tx_last_ms, tx_last_len_ms;
 static bool tx_last_on;
 static uint16_t tx_last_drive;	// the last key-up's PA drive (PA4's DAC word)
+static uint32_t tx_last_hz;		// and where it was, and for which power level
+static uint8_t tx_last_level;
 #if CONFIG_DMR && DJMD5_TX
 static bool tx_dmr;			// the key-up is a DMR transmission (the burst watch runs)
 static txg_burst_watch_t burst_watch;
@@ -358,6 +360,8 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 		txg_watch_start(&burst_watch, djmd5_burst_edges(), keyed_ms);
 		tx_dmr = true;
 		tx_last_drive = drive;
+		tx_last_hz = hz;
+		tx_last_level = power;
 		uint16_t dctl = 0;
 		tx_last_on = at1846s_read(&rf, 0, 0x30, &dctl) && (dctl & (1u << 6)) != 0;
 		tx_keys++;
@@ -574,6 +578,17 @@ void djmd5_tx_log(uint32_t *keys, uint32_t *refused, uint32_t *last_ms, uint32_t
 	*last_ms = tx_last_ms;
 	*len_ms = tx_last_len_ms;
 	*chip_on = tx_last_on;
+}
+
+// What the last key-up asked the PA for, and where. The drive is the calibration's byte for that level shifted up by
+// four (cal_djmd5.h), so it reads back as the byte as well: a drive of 0 is the calibration refusing to give one -
+// either the frequency is outside both tables or the levels at that entry do not rise, which the lookup treats as a
+// flipped byte and answers with no drive rather than a wrong one
+void djmd5_tx_drive(uint16_t *drive, uint32_t *hz, uint8_t *level)
+{
+	*drive = tx_last_drive;
+	*hz = tx_last_hz;
+	*level = tx_last_level;
 }
 
 uint32_t djmd5_tx_stalled(void)

@@ -146,6 +146,21 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put_u(&o, dur);
 		put(&o, " chip_tx ");
 		put_u(&o, on);
+		// What the PA was actually asked for. The drive is the calibration's byte for that level times 16, so
+		// drive/16 is the byte: 0 means the calibration gave none at all, which is either a frequency outside both
+		// tables or levels that do not rise at that entry (cal_djmd5.h), and a small one means the calibration
+		// itself asks for little. Neither is the same as a PA that is not reaching its drive
+		uint16_t drive = 0;
+		uint32_t at_hz = 0;
+		uint8_t lvl = 0;
+		djmd5_tx_drive(&drive, &at_hz, &lvl);
+		put(&o, " drive ");
+		put_u(&o, drive);
+		put(&o, " lvl ");
+		put_u(&o, lvl);
+		put(&o, " at ");
+		put_u(&o, at_hz / 1000u);
+		put(&o, "k");
 	} else if (i == 6) {
 		// The raw keypad lines, so this radio's map can be read off the screen: hold one printed key and note the
 		// row digit and the sense line under it (keypad.h). "-" is a row with nothing closed
