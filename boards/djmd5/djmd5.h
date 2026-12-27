@@ -82,6 +82,8 @@ uint16_t djmd5_rf_flags(void);	// its reg 0x1C as the last status read it
 void djmd5_tx_log(uint32_t *keys, uint32_t *refused, uint32_t *last_ms, uint32_t *len_ms, bool *chip_on);
 // What the last key-up asked the PA for: the DAC word, the frequency and the power level it was for
 void djmd5_tx_drive(uint16_t *drive, uint32_t *hz, uint8_t *level);
+// The FM transmit registers read back off the chip at the last key-up (rf_fm_tx.h)
+void djmd5_tx_fm_regs(uint16_t *r3a, uint16_t *r41, uint16_t *r44);
 uint16_t djmd5_tx_last_drive(void);	// the last key-up's PA drive, 0 before one
 uint32_t djmd5_burst_edges(void);
 uint32_t djmd5_tx_stalled(void);	// DMR transmissions the burst watch ended (txguard.h)

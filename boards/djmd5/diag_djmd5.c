@@ -161,6 +161,17 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put(&o, " at ");
 		put_u(&o, at_hz / 1000u);
 		put(&o, "k");
+		// The FM transmit registers as the chip held them at that key-up (rf_fm_tx.h): 3a's top nibble is the
+		// voice source, 4 the microphone and 0 nothing at all, and 41 and 44 are the transmit gains. These are
+		// what a transmission that is heard quietly turns on, where drive is what it is heard weakly on
+		uint16_t r3a = 0, r41 = 0, r44 = 0;
+		djmd5_tx_fm_regs(&r3a, &r41, &r44);
+		put(&o, " fm 3a=");
+		put_x(&o, r3a, 4);
+		put(&o, " 41=");
+		put_x(&o, r41, 4);
+		put(&o, " 44=");
+		put_x(&o, r44, 4);
 	} else if (i == 6) {
 		// The raw keypad lines, so this radio's map can be read off the screen: hold one printed key and note the
 		// row digit and the sense line under it (keypad.h). "-" is a row with nothing closed

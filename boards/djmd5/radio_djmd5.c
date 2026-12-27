@@ -271,6 +271,7 @@ static bool tx_last_on;
 static uint16_t tx_last_drive;	// the last key-up's PA drive (PA4's DAC word)
 static uint32_t tx_last_hz;		// and where it was, and for which power level
 static uint8_t tx_last_level;
+static uint16_t tx_last_3a, tx_last_41, tx_last_44;	// the FM transmit registers as the chip held them
 #if CONFIG_DMR && DJMD5_TX
 static bool tx_dmr;			// the key-up is a DMR transmission (the burst watch runs)
 static txg_burst_watch_t burst_watch;
@@ -396,6 +397,12 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 #endif
 	uint16_t ctl = 0;
 	tx_last_on = at1846s_read(&rf, 0, 0x30, &ctl) && (ctl & (1u << 6)) != 0;
+	// Read back the three the FM transmit path just wrote (rf_fm_tx.h), so a key-up that sounds weak can be told
+	// apart: these say whether the voice source and the transmit gains are in force on the chip, where the drive
+	// below says what the PA was asked for. A write that never landed reads back as whatever receive left
+	(void)at1846s_read(&rf, 0, 0x3A, &tx_last_3a);
+	(void)at1846s_read(&rf, 0, 0x41, &tx_last_41);
+	(void)at1846s_read(&rf, 0, 0x44, &tx_last_44);
 	tx_keys++;
 	tx_last_ms = keyed_ms;
 	mcu_pin_out(PIN_RF_SAFE_PC4, true, false);
@@ -589,6 +596,13 @@ void djmd5_tx_drive(uint16_t *drive, uint32_t *hz, uint8_t *level)
 	*drive = tx_last_drive;
 	*hz = tx_last_hz;
 	*level = tx_last_level;
+}
+
+void djmd5_tx_fm_regs(uint16_t *r3a, uint16_t *r41, uint16_t *r44)
+{
+	*r3a = tx_last_3a;
+	*r41 = tx_last_41;
+	*r44 = tx_last_44;
 }
 
 uint32_t djmd5_tx_stalled(void)
