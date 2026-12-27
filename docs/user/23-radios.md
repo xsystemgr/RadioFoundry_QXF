@@ -981,6 +981,39 @@ The air band's signal scale and AM squelch aren't calibrated for the WX4818N yet
 
 An AT32 radio can still get its original firmware back: `rfoundry restore-stock FW.CDD --board d578uva`, where the
 `.CDD` is an AT32 build, or the installer's restore task on the AT-D578UV.
+## AnyTone AT-D878UVII Plus
+
+A GD32F303 handheld with an SCT3258 DMR baseband and an AT1846S RF chip. **Bring-up on one radio**
+([the record](../testing/d878uv-bringup.md)): FM and DMR receive and transmit with voice, the volume knob, the
+display, the keypad, settings storage and updates through the flash stub work on the radio.
+
+The DMR baseband holds the vocoder, so the voice never reaches the processor. That leaves out the hotspot, SFR, DMR
+privacy and network audio, and YSF's full-rate voice, on this radio and on the DJ-MD5 below.
+
+Transmit power and frequency come from the radio's own factory calibration. Power has not been measured with a
+wattmeter and FM deviation has not been measured, so treat both as unchecked. CTCSS and DCS are not sent yet.
+
+The factory update mode is never written, so a radio that does not start can be put back with the manufacturer's
+firmware file.
+
+## AnyTone Alinco DJ-MD5
+
+The Alinco-badged member of the same family: the same GD32F303 processor, SCT3258 baseband and AT1846S RF chip as the
+AT-D878UVII Plus above, with a 1 Gbit NAND where that radio has 2 Gbit, and its own keypad and pin wiring
+([the hardware notes](../spec/hardware-djmd5.md)). **Bring-up on one radio**
+([the record](../testing/djmd5-bringup.md)): FM and DMR receive and transmit with voice, the volume knob, the display,
+the keypad, settings storage and updates through the flash stub work on the radio.
+
+Quick VFO is on **star held**, not a side key: this radio does not appear to have the third side key the family's other
+handheld puts it on.
+
+What the baseband keeps to itself is the same as above. P25, NXDN and YSF wait on a receive tap: the signal a software
+mode needs has not been found on a processor pin on this radio yet ([the hardware notes](../spec/hardware-djmd5.md)
+section 8).
+
+Transmit power and frequency come from the factory calibration, neither measured. CTCSS and DCS are not sent yet. As
+above, the factory update mode is never written.
+
 ## Retevis RT10
 
 A handheld for 902-928 MHz with a 16-position channel knob, two side keys and no display. FM receive with CTCSS
