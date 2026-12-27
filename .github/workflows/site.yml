@@ -20,6 +20,12 @@ permissions:
 jobs:
   rebuild:
     # the hook URL is a secret: GitHub's runners only. The site environment hands it only to main and release tags
+    #
+    # And only this repository has it. In a fork the secret is empty, curl is handed an empty URL and the run fails
+    # every time for a deployment that was never a fork's to make: a fork publishes its own way
+    # (site-pages.yml). Written in the case the repository carries, so it holds whether or not the comparison turns
+    # out to ignore it: getting that wrong silently stops this project's own deployments
+    if: ${{ github.repository == 'RadioFoundry/radiofoundry' }}
     runs-on: ubuntu-24.04
     environment: site
     steps:
