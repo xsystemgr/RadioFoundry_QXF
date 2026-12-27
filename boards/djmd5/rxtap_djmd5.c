@@ -34,9 +34,13 @@ static int16_t drain[256];
 
 // Whether the last start was taken, and whether the stream is running now: zeros everywhere mean nothing came, and
 // these say whether that is a stream that refused to start or one that started and delivers nothing
-bool djmd5_rxtap_probe_state(bool *running)
+bool djmd5_rxtap_probe_state(bool *running, uint32_t *us)
 {
 	*running = sample_tap_rx_running();
+	// The driver counts a tick for each half of the DMA's buffer it was handed, and its clock is those ticks: so a
+	// clock that stands still with the stream running says the interrupt is not arriving, and one that moves while
+	// no sample reaches the ring puts the fault after it, in the averaging or the ring
+	*us = sample_tap_rx_time_us();
 	return started;
 }
 

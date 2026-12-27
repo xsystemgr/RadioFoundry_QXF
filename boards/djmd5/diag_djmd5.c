@@ -186,10 +186,13 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		put(&o, " lost ");
 		put_u(&o, drop);
 		bool run = false;
+		uint32_t us = 0;
 		put(&o, " ok ");
-		put_u(&o, djmd5_rxtap_probe_state(&run));
+		put_u(&o, djmd5_rxtap_probe_state(&run, &us));
 		put(&o, " run ");
 		put_u(&o, run);
+		put(&o, " ms ");
+		put_u(&o, us / 1000u);
 #else
 		static const uint8_t chans[] = { 10u, 12u };
 		put(&o, "adc");
