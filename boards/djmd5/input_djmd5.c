@@ -66,6 +66,9 @@ static uint8_t last_low[KEYPAD_ROWS];	// the last scan's sense lines, for the di
 static bool last_pb2_idle;
 static uint8_t last_direct;		// PTT, P1, P2 as bits 0, 1, 2, set = held
 static bool ptt_armed;			// the PTT line has read released at least once since start-up
+#if CONFIG_KEY_PROBE
+static uint8_t ptt_states;		// bring-up: PTT read low with the rows low (1), released high (2), floating (4)
+#endif
 
 // The last scan's raw lines, so the keypad map can be read off the radio: which sense line closed on which row for
 // each printed key (keypad.h). The direct keys are the three the matrix doesn't reach
@@ -100,6 +103,20 @@ static uint32_t scan_matrix(void)
 	// left PTT stuck on through a transmission, and reading them with the rows released high inverted it
 	mcu_port_put(KEY_ROW_PORT, 0, ROW_MASK);
 	hal_delay_us(ROW_SETTLE_US);
+#if CONFIG_KEY_PROBE
+	// Bring-up: the PTT line read against each state the drive lines can be in, so what the line is tied to can be
+	// told apart from how it is read. Low here, then released high, then the rows left floating
+	ptt_states = mcu_pin_read(PIN_PTT) ? 0 : 1u;
+	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, true, true);
+	hal_delay_us(ROW_SETTLE_US);
+	ptt_states |= mcu_pin_read(PIN_PTT) ? 0 : 2u;
+	mcu_pin_in(KEY_ROW_PORT, ROW_MASK, MCU_PULL_NONE);
+	hal_delay_us(ROW_SETTLE_US);
+	ptt_states |= mcu_pin_read(PIN_PTT) ? 0 : 4u;
+	mcu_pin_out(KEY_ROW_PORT, ROW_MASK, true, true);
+	mcu_port_put(KEY_ROW_PORT, 0, ROW_MASK);
+	hal_delay_us(ROW_SETTLE_US);
+#endif
 	bool ptt = mcu_pin_read(PIN_PTT) == (DJMD5_PTT_ACTIVE_HIGH != 0);
 	// A press is a fall from released, never a level found at start-up (docs/spec/gotchas.md 16.3). Until the line
 	// has read released once, it keys nothing: a polarity read the wrong way round, or a line held by something
@@ -141,6 +158,8 @@ static const char *raw_line(void)
 	sb_u32(&b, last_pb2_idle ? 1u : 0u, 1);
 	sb_chr(&b, ' ');
 	sb_u32(&b, last_direct, 1);
+	sb_str(&b, " ptt");
+	sb_u32(&b, ptt_states, 1);
 	return s;
 }
 #endif
