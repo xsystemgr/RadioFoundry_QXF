@@ -32,6 +32,14 @@ static bool started;
 // Read the samples away so the levels cover the time since the last look, not a ring that filled and stopped
 static int16_t drain[256];
 
+// Whether the last start was taken, and whether the stream is running now: zeros everywhere mean nothing came, and
+// these say whether that is a stream that refused to start or one that started and delivers nothing
+bool djmd5_rxtap_probe_state(bool *running)
+{
+	*running = sample_tap_rx_running();
+	return started;
+}
+
 void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped)
 {
 	if (!started) {

@@ -55,6 +55,7 @@ extern const hal_radio_t djmd5_radio;
 #endif
 #if DJMD5_RXTAP_PROBE
 void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped);
+bool djmd5_rxtap_probe_state(bool *running);
 #endif
 
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
