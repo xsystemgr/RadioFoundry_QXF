@@ -310,7 +310,6 @@ static void pa_dac(bool on, uint16_t v)
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_tone)
 {
 	(void)bw;
-	(void)tx_tone;		// CTCSS and DCS on transmit: not written yet (board.toml, 23-radios.md)
 	if (keyed) {
 		tx_off();	// a key-up over a key-up: its receive words (fm_rx_*) would be read in transmit otherwise
 	}
@@ -378,6 +377,12 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tx_to
 	// FM voice (the transmit plan's Task 7): the AT1846S modulates from its own microphone input (rf_fm_tx.h); the
 	// baseband stays in analog receive. The microphone on (GPIO3 low), the mic as the TX voice source, the TX gains
 	uint32_t thz = tx_tune_hz(hz);
+	// The sub-tone the channel asks for, before the frequency and the state as the chip wants it. The chip adds it
+	// to what it modulates, so nothing downstream of here has to know about it, and a channel with none set clears
+	// whatever the last key-up left
+	uint16_t tone_value = 0;
+	at1846s_tone_t tone = tone_of(tx_tone, &tone_value);
+	(void)at1846s_set_tx_tone(&rf, tone, tone_value);
 	if (!at1846s_set_freq(&rf, thz, thz) || !at1846s_set_state(&rf, AT1846S_STATE_FM_TX)) {
 		board_rf_safe();
 		tx_refused++;
@@ -431,6 +436,7 @@ static void tx_off(void)
 #endif
 	board_rf_safe();	// the transmitter's lines off before the RF chip changes state
 	if (rf_ok) {
+		(void)at1846s_set_tx_tone(&rf, AT1846S_TONE_NONE, 0);	// no sub-tone into the next transmission
 		(void)at1846s_write_force(&rf, 0, AT1846S_REG_GPIO, DJMD5_RF_GPIO_RX);	// the microphone off again
 	}
 #if DJMD5_BENCH_STEPS

@@ -39,7 +39,8 @@ level = "bring-up"
 summary = """\
 Bring-up on one radio (docs/testing/djmd5-bringup.md): FM and DMR receive and transmit with voice, the volume knob, \
 the display, keys, storage and updates through the flash stub work. Transmit power and frequency come from the factory \
-calibration; power not yet measured in watts, FM deviation not measured, no CTCSS or DCS on transmit yet."""
+calibration; power not yet measured in watts, FM deviation not measured. CTCSS and DCS are sent on an FM
+transmission, untested on the radio."""
 release = "testing"
 
 # The vendor bootloader (0x08000000..0x08003FFF) is never written; the image goes to 0x08004000 through the factory

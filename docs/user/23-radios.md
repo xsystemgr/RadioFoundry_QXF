@@ -19,7 +19,8 @@ and what has been checked on it.
 | [Radioddity GD-88](#radioddity-gd-88) | Kydera DR-880UV | Broadcast FM receive, analog FM, DMR voice and data, P25 Phase 1+2 and NXDN voice, dual watch on the second receiver, transmit, saved settings and the host link work on the radio. Open: a wattmeter check of the power levels. |
 | [AnyTone AT-D578UV](#anytone-at-d578uv) | AnyTone AT-D578UV PRO, AnyTone AT-D578UV PLUS | FM, DMR voice, text messages and positions, P25 and NXDN voice, dual watch, GPS and the flash stub work on the GD32F303 radios. Open: air band AM on a radio with the KTMicro receiver. The AT32 radios take the d578uva beta build. |
 | [AnyTone AT-D878UVII Plus](#anytone-at-d878uvii-plus) |  | Bring-up on one radio (docs/testing/d878uv-bringup.md): FM and DMR receive and transmit with voice, the volume knob, the display, keys, storage and updates through the flash stub work. Transmit power and frequency come from the factory calibration; power not yet measured in watts, FM deviation not measured, no CTCSS or DCS on transmit yet. |
-| [AnyTone Alinco DJ-MD5](#anytone-alinco-dj-md5) |  | Bring-up on one radio (docs/testing/djmd5-bringup.md): FM and DMR receive and transmit with voice, the volume knob, the display, keys, storage and updates through the flash stub work. Transmit power and frequency come from the factory calibration; power not yet measured in watts, FM deviation not measured, no CTCSS or DCS on transmit yet. |
+| [AnyTone Alinco DJ-MD5](#anytone-alinco-dj-md5) |  | Bring-up on one radio (docs/testing/djmd5-bringup.md): FM and DMR receive and transmit with voice, the volume knob, the display, keys, storage and updates through the flash stub work. Transmit power and frequency come from the factory calibration; power not yet measured in watts, FM deviation not measured. CTCSS and DCS are sent on an FM
+transmission, untested on the radio. |
 | [Retevis RT10](#retevis-rt10) |  | Boots from the boot ROM with the host link, stub entry, the watchdog and the crash log. FM receive with CTCSS/DCS decode, FM transmit, DMR transmit and receive with the radio's own codec, P25 (conventional and trunked, Phase 1 and 2), NXDN, YSF and DMR Tier III trunking on stored channels, and APRS transmit work on the radio. |
 | [Baofeng DM-36](#baofeng-dm-36) | DM36UV, DM36PRO, DM36 PLUS, DM36Ultra, MD36UV, AT36D, GT36D | Boot and debug link verified over the programming cable. Two-way FM and DMR voice checks are pending on this build. |
 <!-- end generated -->
@@ -1011,8 +1012,9 @@ What the baseband keeps to itself is the same as above. P25, NXDN and YSF wait o
 mode needs has not been found on a processor pin on this radio yet ([the hardware notes](../spec/hardware-djmd5.md)
 section 8).
 
-Transmit power and frequency come from the factory calibration, neither measured. CTCSS and DCS are not sent yet. As
-above, the factory update mode is never written.
+Transmit power and frequency come from the factory calibration, neither measured. CTCSS and DCS are sent on an FM
+transmission, which has not been checked on the radio yet - a repeater that needs a sub-tone is the test. As above,
+the factory update mode is never written.
 
 ## Retevis RT10
 
