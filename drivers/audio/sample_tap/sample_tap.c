@@ -158,7 +158,21 @@ bool sample_tap_rx_start(uint8_t ch, uint32_t hz, uint16_t *buf, uint16_t len)
 	if (rx_on || tx_on || hz == 0u || len < 4u) {
 		return false;
 	}
-	over_n = hz >= SAMPLE_TAP_OVER_MIN_HZ ? SAMPLE_TAP_OVER_N : 1u;
+	// Average where the rate leaves room for it, and only as far as the ADC reaches: at 16 kHz that is the full
+	// SAMPLE_TAP_OVER_N, at 32 kHz half of it, and above the ceiling none at all. Averaging past the ceiling would
+	// ask the ADC for conversions it cannot finish, and the readings stop rather than come in slower
+	over_n = 1u;
+	if (hz >= SAMPLE_TAP_OVER_MIN_HZ) {
+		for (uint8_t n = SAMPLE_TAP_OVER_N; n > 1u; n /= 2u) {
+			if (hz * n <= SAMPLE_TAP_MAX_ADC_HZ) {
+				over_n = n;
+				break;
+			}
+		}
+	}
+	if (hz > SAMPLE_TAP_MAX_ADC_HZ) {
+		return false;	// the ADC cannot keep up with the samples themselves, let alone average any
+	}
 	// Half the memory each, the DMA's a whole number of samples a half
 	dma_buf = buf;
 	dma_len = (uint16_t)(len / 2u / (2u * over_n) * (2u * over_n));

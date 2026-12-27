@@ -58,6 +58,13 @@ void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uin
 bool djmd5_rxtap_probe_state(bool *running, uint32_t *us);
 #endif
 
+#if CONFIG_TETRA
+// TETRA receive from the discriminator tap (tetra_djmd5.c), bring-up only: poll hands the tap's samples to the engine
+// and returns whether it is running, state reports what the symbol layer makes of them
+bool djmd5_tetra_poll(void);
+void djmd5_tetra_state(bool *locked, uint8_t *err_deg, int16_t *off_hz, uint32_t *samples);
+#endif
+
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0

@@ -24,16 +24,17 @@ Two consequences fall out of that and both matter to a board:
   the symbols. Modulo one turn that is nothing, which is why the phase is kept that way.
 
 The layers above it — burst synchronization, channel coding, the speech decoder and the air-interface ciphers — are
-in this tree under GPL, as the README says, and nothing calls them yet: a build with `CONFIG_TETRA=y` compiles them
-and the linker drops every one, because no radio mode, tap or screen reaches them. What is wired is this layer and
-its test. So today this decodes symbols, not traffic, and it answers the question that comes first anyway — whether a
-radio's tap can see TETRA at all.
+in this tree under GPL, as the README says. A board reaches them by handing `tetra_rx_samples` what its tap reads;
+until a board does, `CONFIG_TETRA=y` compiles them and the linker drops every one, which is worth knowing because the
+image then comes out the same size as the default and nothing has gone wrong. There is no user interface for any of
+it: what a board gets is a receive engine and a view of what it makes of the signal.
 
 ## What a board has to provide
 
 | Requirement | Why |
 |---|---|
 | Samples at **32 kHz** | 18000 symbols/s needs better than two samples a symbol to place the instant |
+| An ADC that sustains them | the shared tap averages several readings into a sample, but only as far as the ADC reaches (`SAMPLE_TAP_MAX_ADC_HZ`): past that the trigger arrives while a conversion is still running and the readings stop rather than slow down |
 | **25 kHz IF** | the signal is 25 kHz wide; a 12.5 kHz filter cuts the outer phase steps |
 | Flat to about **9 kHz**, or about 6 kHz with the board's inverse (`eq`) | a ±135 degree step a symbol is 6.75 kHz of deviation, and the transitions sit above that |
 | A known **counts per kHz** | see above: the scale cannot be recovered from the signal |

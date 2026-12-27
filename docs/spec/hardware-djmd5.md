@@ -202,6 +202,21 @@ What is still unproven is the part that firmware cannot answer: **the analog pat
 flat, unmuted, usefully biased signal during a digital channel, and what its response is above the signaling band,
 needs a scope on the radio. Audio reaching the pin for DTMF does not establish bandwidth or DC behavior.
 
+### What is wired for it
+
+`CONFIG_TETRA=y` (off by default, and GPL — `core/tetra/README.md`) builds `boards/djmd5/tetra_djmd5.c`, which starts
+the shared tap on PC0 at 32 kHz, hands what it reads to the receive engine, and puts the symbol layer's own view on
+the first line of the diagnostics page: whether the tap is up, whether it locked, the average step error in degrees,
+the carrier offset and the number of samples fed. It runs only while that page asks for the line, so it changes
+nothing elsewhere. It costs about 27 KB of flash and 12 KB of RAM, which takes this board to 92 % of its RAM.
+
+Read it with the page's own cautions in mind: a lock is not a carrier (a tap reading a constant locks and reports no
+error at all, because a phase that never moves sits on a step as well as any other), the offset rails at its limit on
+a pin carrying nothing, and `n` is the one number that says whether any sample arrived.
+
+The scale the engine is given, `DJMD5_TETRA_CPK`, is **a guess at 1000 counts per kHz**: nothing on this radio has
+been measured. The symbol layer cannot recover that from the signal, so a wrong figure reads as no lock.
+
 ### Where to start
 
 1. Confirm the chain end to end at the **stock rate** first: sample PC0 at about 9,024 Hz and decode a DTMF

@@ -172,7 +172,32 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		// its spread and mean. A pin carrying the receiver's demodulated audio swings with a signal and sits flat
 		// on a quiet channel; a supply or a knob reads nearly the same either way. PC1 is the battery and PC2 the
 		// volume knob, so PC0 is the one with no identified use (docs/spec/hardware-djmd5.md 2)
-#if DJMD5_RXTAP_PROBE
+#if CONFIG_TETRA
+		// The symbol layer's view of the same pin, which is the question this build exists to answer. err is the
+		// average distance of the steps from where a quadrant has them, 22 for a random input; off is the carrier
+		// offset and rails at its limit on a pin carrying nothing. Neither a lock nor a zero error is a carrier on
+		// its own (docs/spec/tetra-fm.md): n says whether any sample arrived at all
+		bool locked = false;
+		uint8_t err = 0;
+		int16_t off = 0;
+		uint32_t fed = 0;
+		bool up = djmd5_tetra_poll();
+		djmd5_tetra_state(&locked, &err, &off, &fed);
+		put(&o, "tetra ");
+		put(&o, up ? "up" : "down");
+		put(&o, locked ? " lock" : " nolock");
+		put(&o, " err ");
+		put_u(&o, err);
+		put(&o, " off ");
+		if (off < 0) {
+			put(&o, "-");
+			put_u(&o, (uint32_t)(-off));
+		} else {
+			put_u(&o, (uint32_t)off);
+		}
+		put(&o, " n ");
+		put_u(&o, fed);
+#elif DJMD5_RXTAP_PROBE
 		// The sample tap's view of PC0: peak and RMS of what it heard since the last look
 		uint16_t pk = 0, rms = 0;
 		uint32_t rd = 0, drop = 0;

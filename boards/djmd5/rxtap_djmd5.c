@@ -44,16 +44,60 @@ bool djmd5_rxtap_probe_state(bool *running, uint32_t *us)
 	return started;
 }
 
+// The driver's own levels are cleared as they are read, and the diagnostics page asks a board for a line several times
+// an refresh - once to find out whether a further page exists, once for each line it draws - so reading them there
+// returns whatever landed between two calls a few microseconds apart, which is nothing even with a signal on the pin.
+// So the peak and the sum are kept here instead, over everything drained since the start, and nothing clears them
+// The driver keeps its own square root to itself, and this wants one for the same reason
+static uint16_t isqrt_u32(uint32_t v)
+{
+	uint32_t r = 0, bit = 1u << 30;
+
+	while (bit > v) {
+		bit >>= 2;
+	}
+	while (bit != 0u) {
+		if (v >= r + bit) {
+			v -= r + bit;
+			r = (r >> 1) + bit;
+		} else {
+			r >>= 1;
+		}
+		bit >>= 2;
+	}
+	return (uint16_t)r;
+}
+
+static uint16_t keep_peak;
+static uint64_t keep_sq;
+static uint32_t keep_n;
+
 void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped)
 {
 	if (!started) {
 		mcu_pin_analog(PIN_RX_AUDIO);
 		started = sample_tap_rx_start(ADC_RX_AUDIO, TAP_HZ, ring, RING_LEN);
 	}
-	while (sample_tap_rx_read(drain, (uint16_t)(sizeof drain / sizeof drain[0])) != 0) {
-		// the levels are kept as the samples go by
+	for (;;) {
+		uint16_t n = sample_tap_rx_read(drain, (uint16_t)(sizeof drain / sizeof drain[0]));
+		if (n == 0u) {
+			break;
+		}
+		for (uint16_t i = 0; i < n; i++) {
+			int32_t v = drain[i] < 0 ? -drain[i] : drain[i];
+			if ((uint16_t)v > keep_peak) {
+				keep_peak = (uint16_t)v;
+			}
+			keep_sq += (uint64_t)((uint32_t)v * (uint32_t)v);
+		}
+		keep_n += n;
 	}
-	sample_tap_rx_levels(peak, rms, read, dropped);
+	uint16_t dummy_peak = 0, dummy_rms = 0;
+	uint32_t dummy_read = 0;
+	sample_tap_rx_levels(&dummy_peak, &dummy_rms, &dummy_read, dropped);	// only for the dropped count
+	*peak = keep_peak;
+	*rms = keep_n != 0u ? (uint16_t)isqrt_u32((uint32_t)(keep_sq / keep_n)) : 0u;
+	*read = keep_n;
 }
 
 #endif	// DJMD5_RXTAP_PROBE

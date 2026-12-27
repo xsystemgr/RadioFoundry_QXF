@@ -34,6 +34,13 @@
 
 #define SAMPLE_TAP_OVER_N	4u
 #define SAMPLE_TAP_OVER_MIN_HZ	16000u
+// The most conversions a second the ADC sustains, which caps the averaging: a platform samples the pin for a long
+// aperture on purpose, as a first low-pass against what it carries past the band, and that aperture sets a ceiling.
+// Asking for more leaves the trigger arriving while a conversion is still running. A platform whose ADC does better,
+// or worse, defines this itself
+#ifndef SAMPLE_TAP_MAX_ADC_HZ
+#define SAMPLE_TAP_MAX_ADC_HZ	64000u
+#endif
 
 // --- Receive ---
 // Start sampling ADC channel ch (the board has set its pin analog) at hz into ring (len readings: the DMA's buffer and
