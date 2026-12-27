@@ -28,6 +28,7 @@ These are the lines that cost the port time, because the family's other handheld
 | **SPI NAND chip select** | **PE2**, active low, idle high | PB8 | stock, high |
 | **USB D+ pull-up** | **PE1**, high = connected | PE2 | stock, high |
 | **Power** | **holds itself on: PC3 high**, let go to switch off; **PA0** high is the switch asking | no hold line, the volume knob cuts the supply | stock, high |
+| **PTT** | **high = held**, its own line with an external pull-down | low = held | radio |
 | **Display layout** | **128x160, MADCTL 0xC8** (MY, MX, BGR, **MV clear**) | 160x128 with MV set | radio |
 | **NAND size** | **1 Gbit, 1024 blocks** | 2 Gbit, 2048 blocks | stock, high |
 | **Keypad drive lines** | **PE7-PE12**, six rows | PE7-PE14 | stock, and the radio found rows 0-5 only |
@@ -52,7 +53,7 @@ Confirmed on the radio unless the source column says otherwise.
 | SCT3258: PIO1 strap / enables | PC12 / PA8, PC6 | family |
 | Keypad drive | PE7-PE12 | stock; the radio found rows 0-5 |
 | Keypad sense | PC5 (bit 0), PB1 (bit 1), PB2 (bit 2), pull-ups, low = closed | radio |
-| PTT | PA10 | family |
+| **PTT** | **PA10, high = held** (the family reads it low), its own line with an external pull-down | radio |
 | P1 / P2 | PA13 / PA14, direct, active low | stock |
 | Channel knob | PC8, PC9 quadrature | family |
 | **USB connect** | **PE1**, high = connected | stock, high |
@@ -79,6 +80,16 @@ Read on the radio, one printed key at a time, with `CONFIG_KEY_PROBE`.
 | 3 | 4 | 5 | 6 |
 | 4 | 7 | 8 | 9 |
 | 5 | star | 0 | hash |
+
+**PTT is not on the matrix.** Read with the key probe against each drive-line state: at rest it reads low whether
+the drive lines are pulled low, released high or left floating, and held it reads high in all three. So the key has
+a line of its own, the board pulls it down and the key takes it high — the opposite of the family's other handheld.
+The board pulls the pin the way the key is not, so a connection that comes apart reads released.
+
+Read before this was settled, the radio transmitted at rest, which looked like a PTT that stuck through a
+transmission and would not release. The start-up rule saved it from keying at power-on: the line has to read
+released once before it can key (gotchas.md 16.3), so the first press armed it and the inversion only showed after
+that, which is what made the fault look like a latch.
 
 **Open:** star and hash both read as bit 1 and cannot share it; star is taken as bit 0, by the order every other row
 follows. Rows 6 and 7 answered no key, which agrees with the stock analysis putting the drive lines at PE7-PE12.

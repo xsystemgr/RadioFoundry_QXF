@@ -34,7 +34,9 @@ void MCU_EXTI9_5_HANDLER(void)
 
 static void init(void)
 {
-	mcu_pin_in(PIN_PTT, MCU_PULL_UP);
+	// Pulled the way the key is not: the board pulls this line down and the key takes it high (djmd5.h), so a
+	// connection that comes apart reads released rather than keying the radio
+	mcu_pin_in(PIN_PTT, DJMD5_PTT_ACTIVE_HIGH ? MCU_PULL_DOWN : MCU_PULL_UP);
 	mcu_pin_in(PIN_P1, MCU_PULL_UP);
 	mcu_pin_in(PIN_P2, MCU_PULL_UP);
 	mcu_pin_in(PIN_KEY_SENSE0, MCU_PULL_UP);
