@@ -2,8 +2,12 @@
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
 # TETRA downlink symbols from an FM discriminator
 
-`CONFIG_TETRA_FM` (`core/tetra/tetra_fm.h`). Receive only, and the symbol layer only: samples in, dibits out. Which
-radios have it is in [the feature matrix](../feature-matrix.md).
+`CONFIG_TETRA` (`core/tetra/tetra_fm.h`). Receive only. Which radios have it is in
+[the feature matrix](../feature-matrix.md).
+
+**Licence first: everything in `core/tetra` but `tetra_fm.*` is GPL-3.0-or-later, so a build with `CONFIG_TETRA=y` is
+GPL as a whole.** Read [core/tetra/README.md](../../core/tetra/README.md) before turning it on. This page describes
+the MIT symbol layer, which is the part that is tested here and the part an MIT tree can keep.
 
 ## What this is, and what it is not
 
@@ -19,9 +23,11 @@ Two consequences fall out of that and both matter to a board:
 - **A discriminator miscounts a whole turn** where the envelope passes next to zero — on a recorded cell about 7 % of
   the symbols. Modulo one turn that is nothing, which is why the phase is kept that way.
 
-What this does **not** include: burst synchronization, channel coding, the speech decoder and the air-interface
-ciphers. Those layers are not in this tree. So this decodes symbols, not traffic — it answers whether a radio's tap
-can see TETRA at all, and it is the floor everything else would stand on.
+The layers above it — burst synchronization, channel coding, the speech decoder and the air-interface ciphers — are
+in this tree under GPL, as the README says, and nothing calls them yet: a build with `CONFIG_TETRA=y` compiles them
+and the linker drops every one, because no radio mode, tap or screen reaches them. What is wired is this layer and
+its test. So today this decodes symbols, not traffic, and it answers the question that comes first anyway — whether a
+radio's tap can see TETRA at all.
 
 ## What a board has to provide
 
@@ -32,7 +38,7 @@ can see TETRA at all, and it is the floor everything else would stand on.
 | Flat to about **9 kHz**, or about 6 kHz with the board's inverse (`eq`) | a ±135 degree step a symbol is 6.75 kHz of deviation, and the transitions sit above that |
 | A known **counts per kHz** | see above: the scale cannot be recovered from the signal |
 
-This is wider than the soft modem's other modes ask for, which is why `CONFIG_TETRA_FM` is off unless a board says its
+This is wider than the soft modem's other modes ask for, which is why `CONFIG_TETRA` is off unless a board says its
 tap reaches that far. A radio whose receive filtering rolls off in the voice band will not do, however fast it samples
 — and many RF chips keep a voice high-pass and low-pass in the path that a register has to bypass first.
 
@@ -58,7 +64,6 @@ before it trusts anything above this layer. `tests/host/tetraFmTest.c` pins this
 
 ## Where this came from
 
-The symbol recovery is M17Forge's, MIT, carried over unchanged. The layers above it there are GPL and were left
-behind deliberately: this tree is MIT, and GPL code cannot be relicensed under it. If TETRA traffic is wanted rather
-than symbols, those layers would have to be written here or the whole work relicensed — see
-[CLEANROOM.md](../CLEANROOM.md).
+All of it is M17Forge's, carried over unchanged: the symbol layer under MIT, everything above it under GPL. The tree
+owner's decision to carry GPL here, and what it costs, is recorded in [AGENTS.md](../../AGENTS.md) rule 1 and in
+[core/tetra/README.md](../../core/tetra/README.md).

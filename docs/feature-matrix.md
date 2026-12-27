@@ -322,7 +322,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `P25_PHASE2` | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ○ | ● | ● |
 | `NXDN` | ● | ● | ● | ● | ● | ● | ● | ● | ● | … | … | ● | ● |
 | `NXDN_SCRAMBLER` | ● | ● | ● | ● | ● | ● | ● | ● | ● | … | … | ● | ● |
-| `TETRA_FM` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | … | ○ | ○ |
+| `TETRA` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | … | ○ | ○ |
 | `YSF` | ● | ● | ● | ● | ● | ● | ● | ● | ● | … | … | ● | ● |
 | `AIR_RX_ADAPT` | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ | ○ | ● | ● |
 | Voltage reading (board, no switch) | Battery | Battery | Battery | None | Battery | Battery | Supply | Battery | Supply | None | None | Battery | Battery |

@@ -18,9 +18,23 @@ line, add the user's copyright below ours, never in place of it, and tell the us
 ## Hard rules
 
 1. **Clean room.** Never open, read, search or copy another radio firmware's source (the aftermarket firmware,
-   OpenRTX, MMDVMHost or any GPL code), vendor SDKs under restrictive licenses, or disassembly. Work from `docs/spec/`,
-   datasheets, public standards (ETSI TS 102 361-1..4, the MMDVM protocol) and permissively licensed code. The full
-   rules are in [docs/CLEANROOM.md](docs/CLEANROOM.md). If a task seems to need foreign code, stop and ask.
+   OpenRTX, MMDVMHost), vendor SDKs under restrictive licenses, or disassembly. That includes a stock image the tree
+   owner offers: decline it and ask for prose, datasheets or captures instead. Work from `docs/spec/`, datasheets,
+   public standards (ETSI TS 102 361-1..4, the MMDVM protocol) and permissively licensed code. The full rules are in
+   [docs/CLEANROOM.md](docs/CLEANROOM.md). If a task seems to need foreign code, stop and ask.
+
+   **GPL code: allowed in this fork, by the owner's decision (2026-12-27), under conditions.** This fork is internal
+   and is intended to be relicensed GPL-3.0-or-later later, so GPL sources may be carried here where upstream
+   RadioFoundry could not take them. MIT is GPL-compatible, so the combination is legitimate: RadioFoundry's MIT
+   notices stay where they are and are never stripped, every incoming file keeps its own SPDX and copyright lines, and
+   the directory carries a README naming what came from where and under which licence
+   (`core/nxdn/README.md`, `core/tetra/README.md` are the pattern). A build switch that pulls GPL code in is **off by
+   default on every board**, so a default image stays MIT. Nothing GPL goes upstream, and a branch meant for a pull
+   request carries none of it. The obligations attach to distribution: while an image is not handed to anyone,
+   nothing is owed; once it is, that recipient is owed the complete corresponding source under the GPL.
+
+   This paragraph covers licensing only. It does not touch the sentence above it: vendor firmware images, vendor SDKs
+   and disassembly stay out whatever their licence, and so does anything rule 2 lists.
 2. **Never commit** the AMBE codec, stock firmware images, bootloader keys, memory or flash dumps, or audio recordings.
    `codecs/` and `build/` are ignored for that reason. Don't weaken those ignore rules. The one exception is the
    synthesized test speech in `tests/data/voice`, tracked by name with `git add -f`
