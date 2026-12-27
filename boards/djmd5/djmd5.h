@@ -82,6 +82,11 @@ uint16_t djmd5_rf_flags(void);	// its reg 0x1C as the last status read it
 void djmd5_tx_log(uint32_t *keys, uint32_t *refused, uint32_t *last_ms, uint32_t *len_ms, bool *chip_on);
 // What the last key-up asked the PA for: the DAC word, the frequency and the power level it was for
 void djmd5_tx_drive(uint16_t *drive, uint32_t *hz, uint8_t *level);
+#if CONFIG_BENCH_DIAG
+// board.bench_item / board.bench_step: the RF chip's receive GPIO modes, stepped on the air (Tools > Board bench)
+bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen);
+void djmd5_bench_step(uint8_t i, int8_t delta);
+#endif
 // The FM transmit registers read back off the chip at the last key-up (rf_fm_tx.h)
 void djmd5_tx_fm_regs(uint16_t *r3a, uint16_t *r41, uint16_t *r44);
 uint16_t djmd5_tx_last_drive(void);	// the last key-up's PA drive, 0 before one

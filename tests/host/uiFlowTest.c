@@ -2542,6 +2542,15 @@ static void no_battery_checks(void)
 		// The board's hardware version warning: shown on the diagnostics page, and only when the board raises it
 		{ "Diagnostics: no version warning", "ok 6 7", "screen=diag hides=This_firmware" },
 		{ "Diagnostics: version warning", "variant ok 6 7", "screen=diag shows=This_firmware" },
+		// Tools > Board bench (CONFIG_BENCH_DIAG): listed only where the board offers values, and OK steps the
+		// one under the cursor. The tool is last, so every other tool keeps the number it had
+#if CONFIG_BENCH_DIAG
+		// Tools > Board bench: the tool is last in the list, and the list wraps, so one up from the top lands
+		// on it whatever else this build has in between
+		{ "Board bench: not there without a board", "ok 6 up ok", "hides=GPIO7" },
+		{ "Board bench: opens and shows the board's values", "bench ok 6 up ok", "screen=bench shows=GPIO7" },
+		{ "Board bench: OK steps the value under the cursor", "bench ok 6 up ok ok", "screen=bench shows=1" },
+#endif
 		{ "Tools: Roaming is 6", "nobattery ok 6 6", "screen=roaming" },
 		{ "Power settings with a battery", "ok 7 7", "shows=Battery_saver shows=Low_battery" },
 		{ "Power settings", "nobattery ok 7 7", "hides=Battery_saver hides=Low_battery shows=Auto_power_off" },

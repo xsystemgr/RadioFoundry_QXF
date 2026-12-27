@@ -9,6 +9,7 @@
 #include "pins.h"
 #include "mcu_io.h"
 #include "hal_time.h"
+#include "ui/fmt.h"	// str_copy, for the bench values' names
 #include "rf/rfbus/rfbus.h"
 #include "rf/at1846s/at1846s.h"
 #include "rf/at1846s/at1846s_rfbus.h"
@@ -169,10 +170,21 @@ static uint16_t last_flags;	// reg 0x1C as the last status read it (diag)
 // DMR, its analog mode for FM; out on the codec's HPL and through PE0 to the speaker): the AT1846S's own audio path
 // carries no voice to the speaker (silent with GPIO3 high, session 47). So without the baseband (an image without its
 // boot block, a build without DMR, a failed boot, the first seconds after power-on) the radio receives but plays nothing
+#if CONFIG_BENCH_DIAG
+// The receive GPIO word a bench build is using. rf_gpio.h's was measured on one radio on one band (432.775 MHz), and
+// the stock firmware moves two of these bits with the band, so which word a band wants is open: Tools > Board bench
+// steps them on the air rather than one image per candidate. Receive only, and nothing is stored
+static uint16_t rf_gpio_rx = DJMD5_RF_GPIO_RX;
+#define RF_GPIO_RX_WORD	rf_gpio_rx
+#else
+#define RF_GPIO_RX_WORD	DJMD5_RF_GPIO_RX
+#endif
+
 static bool rf_gpio_apply(void)
 {
-	return at1846s_write(&rf, 0, AT1846S_REG_GPIO, DJMD5_RF_GPIO_RX);
+	return at1846s_write(&rf, 0, AT1846S_REG_GPIO, RF_GPIO_RX_WORD);
 }
+
 
 // The 26 MHz reference (hardware-anytone.md 1): reg 0x05's special word at its harmonics
 static const at1846s_spur_cfg_t spur = { .step_hz = 6500000u, .step_r05 = AT1846S_R05_26M };
@@ -1046,3 +1058,41 @@ int djmd5_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *d
 #endif
 	return -1;
 }
+
+#if CONFIG_BENCH_DIAG
+// Three of the chip's GPIOs, each stepped through its modes and applied at once. GPIO7 and GPIO4 are the pair the
+// stock firmware moves with the band, GPIO0 is the one worth about 48 dB of front end on this radio (rf_gpio.h)
+static const struct { const char *name; uint8_t pin; } bench_gpio[] = {
+	{ "GPIO7", 7 }, { "GPIO4", 4 }, { "GPIO0", 0 },
+};
+static const char *const gpio_mode_name[4] = { "hi-z", "func", "low", "high" };
+
+static uint8_t bench_mode_of(uint8_t pin)
+{
+	return (uint8_t)((RF_GPIO_RX_WORD >> (pin * 2u)) & 3u);
+}
+
+bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)
+{
+	if (i >= sizeof bench_gpio / sizeof bench_gpio[0]) {
+		return false;
+	}
+	str_copy(name, nlen, bench_gpio[i].name);
+	str_copy(value, vlen, gpio_mode_name[bench_mode_of(bench_gpio[i].pin)]);
+	return true;
+}
+
+void djmd5_bench_step(uint8_t i, int8_t delta)
+{
+	if (i >= sizeof bench_gpio / sizeof bench_gpio[0]) {
+		return;
+	}
+	uint8_t pin = bench_gpio[i].pin;
+	uint8_t next = (uint8_t)((bench_mode_of(pin) + (delta >= 0 ? 1u : 3u)) & 3u);
+
+	rf_gpio_rx = (uint16_t)((rf_gpio_rx & ~(3u << (pin * 2u))) | ((uint16_t)next << (pin * 2u)));
+	if (rf_ok && !keyed) {
+		(void)rf_gpio_apply();	// heard at once, so the ear judges it
+	}
+}
+#endif

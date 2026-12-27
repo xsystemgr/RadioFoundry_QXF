@@ -180,6 +180,13 @@ typedef struct {
 	bool (*diag_line)(uint8_t i, char *buf, uint8_t len);
 	// Optional: zero the counters behind diag_line (the debug link's RESET_COUNTERS)
 	void (*diag_reset)(void);
+	// Optional, bench builds (CONFIG_BENCH_DIAG): board values a bench screen shows and steps on the radio, so a
+	// setting that has to be judged by ear or on a meter can be swept without building an image for each candidate
+	// (Tools > Board bench). Item i: a short name and its value as text; false past the last item
+	bool (*bench_item)(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen);
+	// Moves item i by delta and applies it at once, so the next transmission or the signal being heard uses it.
+	// Nothing is stored: the radio comes back on whatever the board was built with
+	void (*bench_step)(uint8_t i, int8_t delta);
 	// Optional: line i of the board's own debug link view keys as "key=value" (the debug link's `board` section adds
 	// the "board." prefix; the keys are listed in the radio's hardware spec); false past the last line
 	bool (*view_line)(uint8_t i, char *buf, uint8_t len);

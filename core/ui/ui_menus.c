@@ -6634,7 +6634,8 @@ void ui_crash_tick(uint32_t now_ms)
 
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
-enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS, T_COUNT };
+enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS,
+       T_BENCH, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6643,6 +6644,10 @@ static bool tool_shown(uint16_t i)
 	if (i == T_ZONE_OFFER)
 		return offer_waiting();	// 0 on the keypad: only while another radio's zone waits
 #endif
+	if (i == T_BENCH) {
+		// A bench build, and only where the board has something to offer: most have none
+		return CONFIG_BENCH_DIAG && board.bench_item != NULL;
+	}
 	return (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
 	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF);
 }
@@ -6691,7 +6696,7 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms") };
+					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_BOARD_BENCH, "Board bench") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
@@ -6800,9 +6805,58 @@ static void tools_select(uint16_t row, bool hold)
 #if CONFIG_YSF
 	case T_ROOMS: ui_rooms_open(); break;
 #endif
+#if CONFIG_BENCH_DIAG
+	case T_BENCH: ui_push(SCR_BOARD_BENCH, 0); break;
+#endif
 	default: break;
 	}
 }
+
+// ======================= Tools > Board bench (CONFIG_BENCH_DIAG) =======================
+// Whatever the board offers through board.bench_item: a name, a value, and OK to step it. For a setting that cannot be
+// read off a register and has to be judged on the air - which of two filter words sounds better, where a gain stops
+// clipping - so it is swept on the radio instead of one image per candidate. Nothing is stored
+#if CONFIG_BENCH_DIAG
+#define BENCH_MAX_ITEMS	16u
+
+static uint16_t bench_count(void)
+{
+	char name[16], value[16];
+	uint16_t n = 0;
+
+	while (n < BENCH_MAX_ITEMS && board.bench_item != NULL &&
+	       board.bench_item((uint8_t)n, name, sizeof name, value, sizeof value)) {
+		n++;
+	}
+	return n;
+}
+
+static void bench_item_row(uint16_t row, ui_item_t *it)
+{
+	char name[16], value[16];
+
+	if (board.bench_item == NULL || !board.bench_item((uint8_t)row, name, sizeof name, value, sizeof value)) {
+		return;
+	}
+	sbuf_t b;
+	sb_init(&b, it->label, sizeof it->label);
+	sb_str(&b, name);
+	sb_str(&b, "  ");
+	sb_str(&b, value);
+}
+
+static void bench_select(uint16_t row, bool hold)
+{
+	if (board.bench_step != NULL) {
+		board.bench_step((uint8_t)row, hold ? -1 : 1);	// held: back the other way
+	}
+}
+
+static const ui_scr_def_t bench_screen = {
+	.name = "bench", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(TITLE_BOARD_BENCH, "Board bench"),
+	.count = bench_count, .item = bench_item_row, .select = bench_select,
+};
+#endif
 
 static const ui_scr_def_t tools_screen = {
 	.name = "tools", .flags = SF_LIST | SF_NUMBERED | SF_FIELD | SF_HINT_FN, .prefix = TRN(TITLE_TOOLS, "Tools"),
@@ -8591,6 +8645,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_MESSAGES] = &messages_screen, [SCR_MESSAGE] = &message_screen, [SCR_COMPOSE] = &compose_screen,
 	[SCR_MESSAGE_READ] = &message_read_screen,
 	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,
+#if CONFIG_BENCH_DIAG
+	[SCR_BOARD_BENCH] = &bench_screen,
+#endif
 	[SCR_TOOLS] = &tools_screen, [SCR_SETTINGS] = &settings_screen, [SCR_GROUP] = &group_screen,
 	[SCR_PICKER] = &picker_screen, [SCR_INFO] = &info_screen, [SCR_CONFIRM] = &confirm_screen,
 #if CONFIG_DMR_TRUNK

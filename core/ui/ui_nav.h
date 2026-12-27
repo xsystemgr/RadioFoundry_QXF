@@ -57,6 +57,9 @@ typedef enum {
 #if CONFIG_BENCH_DIAG && CONFIG_P25 && CONFIG_UI_SETTINGS
 	SCR_P25_TEST,
 #endif
+#if CONFIG_BENCH_DIAG
+	SCR_BOARD_BENCH,		// Tools > Board bench: the board's own bench values, stepped on the radio
+#endif
 	SCR_COUNT
 } ui_scr_t;
 

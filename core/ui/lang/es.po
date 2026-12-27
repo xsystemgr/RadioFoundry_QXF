@@ -3978,6 +3978,11 @@ msgid "Rooms"
 msgstr "Salas"
 
 #: core/ui/ui_menus.c
+msgctxt "TITLE_BOARD_BENCH"
+msgid "Board bench"
+msgstr "Banco de pruebas"
+
+#: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
 msgstr "Doble escucha"

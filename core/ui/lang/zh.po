@@ -3980,6 +3980,11 @@ msgid "Rooms"
 msgstr "房间"
 
 #: core/ui/ui_menus.c
+msgctxt "TITLE_BOARD_BENCH"
+msgid "Board bench"
+msgstr "硬件调试台"
+
+#: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
 msgid "Dual watch"
 msgstr "双守候"

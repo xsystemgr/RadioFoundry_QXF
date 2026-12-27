@@ -71,6 +71,7 @@
 //   nobattery           the board has no battery (CAP_NO_BATTERY), until the next reset
 //   variant             the board suspects the image is for another hardware version, until the next reset
 //   diaglines           the board has diagnostics lines, each wider than most screens, until the next reset
+//   bench               the board offers bench values (Tools > Board bench), until the next reset
 //   supply:<mv>         no battery, and the board measures its DC input, which reads mv (hal_power_t.supply_mv)
 //   contacts:full       every contact number holds a talkgroup ("Long 31" ...), but every third: a list past 128
 //   contacts:<n>        the same up to contact n (a list just past 128 at 220)
@@ -483,6 +484,25 @@ static bool long_diag_line(uint8_t i, char *buf, uint8_t len)
 	snprintf(buf, len, "%-59s L%02u", "flash EF4018 cal factory rf A and more counters to the end", i);
 	return true;
 }
+// "bench": a board that offers values for Tools > Board bench (board_t.bench_item), so the screen is drawn here
+#if CONFIG_BENCH_DIAG
+static int8_t sim_bench_value[2];
+static bool sim_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)
+{
+	static const char *const names[2] = { "GPIO7", "GAIN" };
+
+	if (i >= 2u)
+		return false;
+	snprintf(name, nlen, "%s", names[i]);
+	snprintf(value, vlen, "%d", sim_bench_value[i]);
+	return true;
+}
+static void sim_bench_step(uint8_t i, int8_t delta)
+{
+	if (i < 2u)
+		sim_bench_value[i] = (int8_t)(sim_bench_value[i] + delta);
+}
+#endif
 static const char *const power_names[] = { "50mW", "250mW", "500mW", "750mW", "1W", "2W", "3W", "4W", "5W" };
 
 static bool afsk_tx_start(const uint8_t *t, uint16_t n, uint16_t baud, uint16_t mark, uint16_t space, uint8_t level)
@@ -3064,6 +3084,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	power.supply_mv = NULL;
 	board.variant_mismatch = NULL;
 	board.diag_line = NULL;
+#if CONFIG_BENCH_DIAG
+	board.bench_item = NULL;		// most boards offer none, and then the tool is not listed
+	board.bench_step = NULL;
+#endif
 	// The MD-9600's panel names its QUICK and CONTEXT keys in the hints
 	board.quick_label = map == SIM_MAP_P ? "P1" : NULL;
 	board.context_label = map == SIM_MAP_P ? "P2" : NULL;
@@ -4343,6 +4367,14 @@ static bool run_token(char *t, char *err, size_t len)
 		board.diag_line = long_diag_line;
 		return true;
 	}
+#if CONFIG_BENCH_DIAG
+	if (strcmp(t, "bench") == 0) {
+		board.bench_item = sim_bench_item;
+		board.bench_step = sim_bench_step;
+		sim_bench_value[0] = sim_bench_value[1] = 0;
+		return true;
+	}
+#endif
 	if (strcmp(t, "nobattery") == 0) {
 		board.caps |= CAP_NO_BATTERY;
 		advance(1100);

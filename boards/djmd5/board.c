@@ -99,6 +99,10 @@ const board_t board = {
 #endif
 #if CONFIG_DIAG
 	.diag_line = djmd5_diag_line,
+#if CONFIG_BENCH_DIAG
+	.bench_item = djmd5_bench_item,
+	.bench_step = djmd5_bench_step,
+#endif
 	.chip_reg_bytes = djmd5_chip_reg_bytes,
 #endif
 };

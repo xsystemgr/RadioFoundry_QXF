@@ -217,6 +217,15 @@ a pin carrying nothing, and `n` is the one number that says whether any sample a
 The scale the engine is given, `DJMD5_TETRA_CPK`, is **a guess at 1000 counts per kHz**: nothing on this radio has
 been measured. The symbol layer cannot recover that from the signal, so a wrong figure reads as no lock.
 
+### Stepping the RF chip's GPIOs on the air
+
+The receive GPIO word in `rf_gpio.h` was measured on one radio on one band (432.775 MHz), and the stock firmware
+moves two of its bits with the band, so which word each band wants is open. A bench build
+(`make BOARD=djmd5 CONFIG_BENCH_DIAG=y`) lists GPIO7, GPIO4 and GPIO0 under **Tools > Board bench** and steps each
+through hi-z, its own function, low and high, applying it at once so the change is heard while a signal is on.
+Nothing is stored: the radio comes back on what it was built with, and a word that proves better belongs in
+`rf_gpio.h` with what was heard written beside it.
+
 ### Where to start
 
 1. Confirm the chain end to end at the **stock rate** first: sample PC0 at about 9,024 Hz and decode a DTMF
