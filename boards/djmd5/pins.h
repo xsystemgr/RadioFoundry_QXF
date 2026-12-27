@@ -51,6 +51,11 @@
 #define PIN_SCT_PC7		GPIOC, MCU_PIN(7)	// low in the reset sequence (role not measured)
 #define PIN_SCT_PIO1		GPIOC, MCU_PIN(12)	// boot strap, low through RSTN's rise (Intel bus)
 
+// The pin the family's other SCT3258 radio reads the receiver's demodulated signal on, and the one the stock
+// firmware samples here with no identified use. Not confirmed to carry anything on this radio (rxtap_djmd5.c)
+#define PIN_RX_AUDIO		GPIOC, MCU_PIN(0)
+#define ADC_RX_AUDIO		10u
+
 // Bit-banged I2C (open drain, pull-ups on the board): the RDA5807-family FM receiver (0x10/0x11) and the MMA8653FC
 // accelerometer (0x1D). The 868 page names the FM part RDA5802
 // 868: SCL PB6, SDA PB7 -- swapped against the measured 878UVII (hardware-anytone.md section 4.1)

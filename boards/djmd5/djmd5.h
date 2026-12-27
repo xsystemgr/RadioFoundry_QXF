@@ -48,6 +48,15 @@ extern const hal_radio_t djmd5_radio;
 #define DJMD5_PTT_ACTIVE_HIGH	1
 #endif
 
+// Bring-up: sample PC0 at 16 kHz through the shared sample tap and show its levels, to find out whether this radio
+// carries the receiver's demodulated signal there (rxtap_djmd5.c). The stream owns the ADC while it runs
+#ifndef DJMD5_RXTAP_PROBE
+#define DJMD5_RXTAP_PROBE	0
+#endif
+#if DJMD5_RXTAP_PROBE
+void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped);
+#endif
+
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default
 #ifndef DJMD5_PE3_LATCH
 #define DJMD5_PE3_LATCH		0

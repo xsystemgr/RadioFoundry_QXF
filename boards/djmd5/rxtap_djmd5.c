@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors
+// Alinco DJ-MD5 receive tap, bring-up only (DJMD5_RXTAP_PROBE).
+//
+// Every software mode on this radio needs symbols, and this radio's baseband gives none of its own: the SCT3258's
+// symbol ring (drivers/modem/sct/sct_ring.c) is the SCT3288's. The family's other radio with an SCT3258 reads the
+// receiver's demodulated signal on an ADC pin instead, PC0 channel 10, and the stock firmware samples PC0 here too
+// with no identified use. Whether this radio's board carries that signal to the pin is not known: its RF chip is an
+// AT1846S where that radio's is a QA4818N, so even the register that would route it is a different chip's.
+//
+// So this samples PC0 the way the real thing would, with the shared sample tap (the platform's ADC stream: its own
+// ADC, a timer's trigger, DMA) at 16 kHz, and reports the levels. A pin carrying the demodulated signal reads a
+// peak and an RMS that follow what the receiver hears; a pin tied to nothing reads noise that doesn't. Burst reads
+// of mcu_adc_read cannot tell those apart, which is what a first attempt tried.
+//
+// While this runs the stream owns the ADC, so the volume knob and the battery read through it are not to be trusted:
+// a bench build, never a normal one.
+#include "djmd5.h"
+#include "config.h"
+#if DJMD5_RXTAP_PROBE
+#include "pins.h"
+#include "mcu_io.h"
+#include "audio/sample_tap/sample_tap.h"
+
+#define TAP_HZ		16000u
+// The DMA's buffer and the ring of samples, half each (sample_tap.h), a power of two: 32 ms at 16 kHz
+#define RING_LEN	1024u
+
+static uint16_t ring[RING_LEN];
+static bool started;
+
+// Read the samples away so the levels cover the time since the last look, not a ring that filled and stopped
+static int16_t drain[256];
+
+void djmd5_rxtap_probe_levels(uint16_t *peak, uint16_t *rms, uint32_t *read, uint32_t *dropped)
+{
+	if (!started) {
+		mcu_pin_analog(PIN_RX_AUDIO);
+		started = sample_tap_rx_start(ADC_RX_AUDIO, TAP_HZ, ring, RING_LEN);
+	}
+	while (sample_tap_rx_read(drain, (uint16_t)(sizeof drain / sizeof drain[0])) != 0) {
+		// the levels are kept as the samples go by
+	}
+	sample_tap_rx_levels(peak, rms, read, dropped);
+}
+
+#endif	// DJMD5_RXTAP_PROBE

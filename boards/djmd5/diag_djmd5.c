@@ -172,6 +172,20 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 		// its spread and mean. A pin carrying the receiver's demodulated audio swings with a signal and sits flat
 		// on a quiet channel; a supply or a knob reads nearly the same either way. PC1 is the battery and PC2 the
 		// volume knob, so PC0 is the one with no identified use (docs/spec/hardware-djmd5.md 2)
+#if DJMD5_RXTAP_PROBE
+		// The sample tap's view of PC0: peak and RMS of what it heard since the last look
+		uint16_t pk = 0, rms = 0;
+		uint32_t rd = 0, drop = 0;
+		djmd5_rxtap_probe_levels(&pk, &rms, &rd, &drop);
+		put(&o, "tap pk ");
+		put_u(&o, pk);
+		put(&o, " rms ");
+		put_u(&o, rms);
+		put(&o, " n ");
+		put_u(&o, rd);
+		put(&o, " lost ");
+		put_u(&o, drop);
+#else
 		static const uint8_t chans[] = { 10u, 12u };
 		put(&o, "adc");
 		for (unsigned c = 0; c < sizeof(chans) / sizeof(chans[0]); c++) {
@@ -190,6 +204,7 @@ bool djmd5_diag_line(uint8_t i, char *buf, uint8_t len)
 			put(&o, "/");
 			put_u(&o, sum / 64u);
 		}
+#endif
 	} else if (i == 8) {
 		// What the probe saw and the part it settled on: step 5 is a part read, 4 nothing driving the data
 		// line, 1 to 3 a command that failed. The window follows the chip's size (nand_djmd5.c)
