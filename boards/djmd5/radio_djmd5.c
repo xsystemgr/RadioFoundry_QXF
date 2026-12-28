@@ -1087,14 +1087,17 @@ int djmd5_chip_reg_bytes(uint8_t chip, uint8_t pg, uint8_t reg, const uint8_t *d
 // experiment: the chip's GPIO modes (rf_gpio.h was measured on one band, and the stock firmware moves two of them with
 // the band), the voice filter word the stock firmware changes between FM and digital, the receive tap's rate, the
 // microphone and transmit gains, and four readings that answer what the changes did. Nothing is stored
+// The readings come first and the controls under them: this screen is for turning something and watching what it did,
+// and a radio's screen does not hold the whole list at once, so a meter at the bottom would scroll out of sight
+// exactly when it is wanted
 enum {
+	BI_RSSI,		// reading: the receiver's level and the chip's flags
+	BI_TAP,			// reading: the tap's samples and level
 	BI_GPIO0, BI_GPIO3, BI_GPIO4, BI_GPIO6, BI_GPIO7,	// step: the pin's mode
+	BI_TUNE,		// the front end's tuning voltage, away from what rxtune.h interpolates
 	BI_R58,			// the voice filter bypass (0x58): FM's word, digital's, and both filters bypassed
 	BI_TAP_HZ,		// the receive tap: off, 8k, 16k, 32k
 	BI_TX_41, BI_TX_44,	// the transmit gains, stepped by one nibble
-	BI_TUNE,		// the front end's tuning voltage, away from what rxtune.h interpolates
-	BI_RSSI,		// reading: the receiver's level and the chip's flags
-	BI_TAP,			// reading: the tap's samples and level
 	BI_COUNT
 };
 
@@ -1121,7 +1124,7 @@ bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t 
 
 	switch (i) {
 	case BI_GPIO0: case BI_GPIO3: case BI_GPIO4: case BI_GPIO6: case BI_GPIO7: {
-		uint8_t pin = bench_gpio_pin[i];
+		uint8_t pin = bench_gpio_pin[i - BI_GPIO0];
 		char n[8];
 		sbuf_t nb;
 		sb_init(&nb, n, sizeof n);
@@ -1189,7 +1192,7 @@ void djmd5_bench_step(uint8_t i, int8_t delta)
 
 	switch (i) {
 	case BI_GPIO0: case BI_GPIO3: case BI_GPIO4: case BI_GPIO6: case BI_GPIO7: {
-		uint8_t pin = bench_gpio_pin[i];
+		uint8_t pin = bench_gpio_pin[i - BI_GPIO0];
 		uint8_t next = (uint8_t)((bench_mode_of(pin) + fwd) & 3u);
 
 		rf_gpio_rx = (uint16_t)((rf_gpio_rx & ~(3u << (pin * 2u))) | ((uint16_t)next << (pin * 2u)));

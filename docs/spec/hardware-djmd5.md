@@ -227,13 +227,12 @@ effect at once:
 
 | Row | Steps through | What it answers |
 |---|---|---|
+| `rx`, `tap n` | — | the readings, kept at the top: a radio's screen does not hold the whole list, and a meter that scrolls away is no use while something is being turned |
 | `GPIO0` `GPIO3` `GPIO4` `GPIO6` `GPIO7` | hi-z, its own function, low, high | `rf_gpio.h` was measured on one band, and the stock firmware moves GPIO7 and GPIO4 with the band |
 | `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
 | `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
 | `tx 44` | the gain's nibble | transmit level, tried between key-ups |
 | `tune` | PA6, 128 a step either way | `rxtune.h`'s points were swept on the AT-D878UVII's front end, not this one |
-| `rx` | — | the level and flags the last status read saw, so a change above is judged without leaving the screen |
-| `tap n` | — | samples and level from the tap: whether it delivers at all |
 
 Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
 source with what was heard written beside it.
