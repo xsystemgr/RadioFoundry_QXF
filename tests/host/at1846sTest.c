@@ -227,6 +227,16 @@ static void test_init(void)
 	CHECK((last_write(0x4E) & 0x0600) == 0x0600 && last_write(0x4A) == 13440);
 	CHECK(at1846s_tx_tail(&dev, false));
 	CHECK(((last_write(0x4E) >> 8) & 0xC7) == 0x04);
+	// The two directions share these registers, which a board has to allow for: clearing the transmit tone writes
+	// 0x4D, where the receive tone lives, so a receive tone does not survive the end of a transmission and has to be
+	// written again. A board that writes it only when it tunes goes deaf on a tone-squelched channel from the first
+	// key-up, which is what this pins down
+	CHECK(at1846s_set_rx_tone(&dev, AT1846S_TONE_CTCSS, 1000) && last_write(0x4D) == 10000);
+	CHECK(at1846s_set_tx_tone(&dev, AT1846S_TONE_NONE, 0));
+	CHECK(last_write(0x4D) == 0);		// the receive tone is gone with it
+	CHECK(at1846s_set_rx_tone(&dev, AT1846S_TONE_CTCSS, 1000) && last_write(0x4D) == 10000);
+	CHECK((last_write(0x4E) & 0x0600) == 0);	// and putting it back clears the transmit selection too
+
 	CHECK(at1846s_set_tx_tone(&dev, AT1846S_TONE_DCS_INV, 023));
 	CHECK(at1846s_tx_tail(&dev, true) && at1846s_tx_tail(&dev, false));
 	CHECK(((last_write(0x4E) >> 6) & 0x1F) == 0x16);	// back to the inverted code

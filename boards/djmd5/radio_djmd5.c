@@ -162,6 +162,7 @@ static uint32_t tx_tune_hz(uint32_t hz)
 #endif
 static bool uhf;
 static at1846s_tone_t rx_tone_type;
+static uint16_t rx_tone_value;	// its value, for restoring the receive tone after a transmission
 static uint16_t last_flags;	// reg 0x1C as the last status read it (diag)
 static int16_t last_rssi_dbm;	// and the level it worked out, for the bench screen
 
@@ -260,6 +261,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	}
 	uint16_t value;
 	rx_tone_type = tone_of(rx_tone, &value);
+	rx_tone_value = value;	// kept so transmit can put it back (below)
 	uhf = hz >= 300000000u;
 	rx_hz = hz;
 	bool ok = at1846s_set_bandwidth(&rf, bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5) &&
@@ -449,7 +451,11 @@ static void tx_off(void)
 #endif
 	board_rf_safe();	// the transmitter's lines off before the RF chip changes state
 	if (rf_ok) {
-		(void)at1846s_set_tx_tone(&rf, AT1846S_TONE_NONE, 0);	// no sub-tone into the next transmission
+		// Put the receive tone back rather than clearing the transmit one. The two share registers - the receive
+		// tone lives in 0x4D and a DCS code in 0x4B and 0x4C - so clearing the transmit tone drops the receive
+		// tone with it, and this board writes the receive tone only when it tunes. Left cleared, the tone squelch
+		// stops opening from the first key-up until the next channel change, which is a radio that has gone deaf
+		(void)at1846s_set_rx_tone(&rf, rx_tone_type, rx_tone_value);
 		(void)at1846s_write_force(&rf, 0, AT1846S_REG_GPIO, DJMD5_RF_GPIO_RX);	// the microphone off again
 	}
 #if DJMD5_BENCH_STEPS

@@ -121,6 +121,11 @@ bool at1846s_set_mode(at1846s_t *dev, at1846s_mode_t mode);
 bool at1846s_set_freq(at1846s_t *dev, uint32_t hz, uint32_t ch_hz);
 bool at1846s_set_state(at1846s_t *dev, at1846s_state_t state);
 // Sub-audio (5.7). value: CTCSS Hz x 10, DCS the 9-bit code (octal digits as 3-bit groups, 023 -> 0x13)
+// The transmit and receive tones share the chip's registers: the tone sits in 0x4A or 0x4D by direction and a DCS code
+// in 0x4B and 0x4C either way, so setting one direction's tone disturbs the other's. Setting the transmit tone to
+// AT1846S_TONE_NONE clears 0x4D, which is where the receive tone lives, so a board that writes the receive tone only
+// when it tunes goes deaf on a tone-squelched channel from the first key-up. Put the receive tone back when a
+// transmission ends instead of clearing the transmit one: at1846s_set_rx_tone also clears the transmit selection
 bool at1846s_set_tx_tone(at1846s_t *dev, at1846s_tone_t type, uint16_t value);
 // The DCS turn-off tail (5.7), while transmitting DCS: on switches TX sub-audio from CDCSS to CTCSS, which sends 0x4A's
 // 134.4 Hz (the DCS bit rate) as a tone; off goes back to the code. False with no DCS set (nothing written)
