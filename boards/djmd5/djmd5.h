@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "board.h"
+#include "hal_baseband.h"
 #include "config.h"
 
 extern const hal_display_t djmd5_display;
@@ -68,6 +69,8 @@ void djmd5_tetra_stop(void);
 bool djmd5_tetra_poll(void);
 // The receive audio path's bandwidth (radio_djmd5.c): TETRA needs the chip's wide, digital filter word
 void djmd5_rf_wide_audio(bool wide);
+// The wide raw receive path (baseband_djmd5.c): the discriminator on PC0, pushed to whichever mode asked
+extern const hal_baseband_t djmd5_baseband;
 void djmd5_tetra_state(bool *locked, uint8_t *err_deg, int16_t *off_hz, uint32_t *samples);
 #endif
 

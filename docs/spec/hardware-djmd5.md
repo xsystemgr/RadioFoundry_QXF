@@ -222,95 +222,34 @@ line now.
 The screen above is a reading of the engine, not the mode M17Forge runs: that one (`core/radio/radio_tetra.c`,
 `core/ui/ui_tetra.c`) scans, holds a cell and its neighbors, keeps groups and memories, and plays speech. It takes one
 block from the shared engine memory for all of it - receiver state, scan, sample ring, speech ring and its own task's
-stack - which measures about **26.9 KB** at the sizes it uses (rx 7,736 B, scan 744 B, ring 8,192 B, speech 4,096 B,
-stack 6,144 B).
+stack - which measures about **26.9 KB** at the sizes it uses (rx 7,736 B, scan 744 B, sample ring 8,192 B, speech ring
+4,096 B, stack 6,144 B).
 
-Today's engine costs 12.4 KB of static memory, which that block would replace, so the real increase is about 14.5 KB.
-Measured against this radio's 96 KB (2026-12-29):
+**Count every section, not `.bss`.** This board keeps task stacks and kernel objects in `.rtos_ram`, nearly 17 KB of
+it, which `arm-none-eabi-size`'s `bss` column leaves out; `.data` and the heap-and-stack block are outside it too. A
+first pass at these figures read `bss` alone and was about 3 KB too generous on every line. The RAM is 96 KB less the
+272 B the bootloader keeps (`memory.ld`), so 98,032 B, and what is free is that less `.data + .bss + .rtos_ram +
+._user_heap_stack`.
+
+Measured that way, with the wide receive path of this section already built in (2026-12-29):
 
 | Build | RAM free |
 |---|---:|
-| `CONFIG_TETRA=y` as it stands | 8,656 B |
-| and `CONFIG_BT=n CONFIG_BT_AUDIO=n CONFIG_BT01=n` | 8,656 B - Bluetooth is not built on this board, so it frees nothing |
-| and `CONFIG_APRS=n CONFIG_SATELLITE_TLE=n CONFIG_DUAL_WATCH=n` | 11,812 B |
-| and `CONFIG_NET_HTTP=n CONFIG_HOTSPOT=n CONFIG_USB_NETWORK=n` | 11,812 B - these cost flash here, not RAM |
+| `CONFIG_TETRA=y` as it stands | 6,476 B |
+| and `CONFIG_APRS=n CONFIG_SATELLITE_TLE=n CONFIG_DUAL_WATCH=n` | 9,640 B |
+| and `CONFIG_DEBUGLINK=n CONFIG_CPS_OPENFW=n` | 15,204 B |
 
-So it does not fit as an addition. It fits as **a TETRA image instead of an APRS and satellite one**, and only with the
-sample ring halved from 128 ms to 64 ms, which leaves about 3.4 KB. That is a build this radio's owner chooses, not
-something a default image grows into.
+Replacing `tetra_djmd5.c` with the real mode gives back its receiver state and ring, about 11.8 KB, so the increase
+from the last line is about 15.1 KB against 15,204 B free: a margin of roughly a hundred bytes, which is none. Halving
+the **speech** ring from 256 ms to 128 ms frees 2 KB more and leaves about 2.2 KB, which is a margin. The **sample**
+ring stays at 128 ms: that is the one that has to survive a redraw during a call.
 
-The task's stack living inside that block is what makes even this possible: a stack of its own would be more static
-memory again, and this platform builds without FreeRTOS software timers (`configUSE_TIMERS 0`), so there is no timer
-task to borrow instead.
+So it fits as **a TETRA image in place of an APRS, satellite, debug-link and codeplug-service one** - a build this
+radio's owner chooses, not something a default image grows into.
 
-Read it with the page's own cautions in mind: a lock is not a carrier (a tap reading a constant locks and reports no
-error at all, because a phase that never moves sits on a step as well as any other), the offset rails at its limit on
-a pin carrying nothing, and `n` is the one number that says whether any sample arrived.
-
-The scale the engine is given, `DJMD5_TETRA_CPK`, is **a guess at 1000 counts per kHz**: nothing on this radio has
-been measured. The symbol layer cannot recover that from the signal, so a wrong figure reads as no lock.
-
-### Stepping the RF chip's GPIOs on the air
-
-The receive GPIO word in `rf_gpio.h` was measured on one radio on one band (432.775 MHz), and the stock firmware
-moves two of its bits with the band, so which word each band wants is open. A bench build
-(`make BOARD=djmd5 CONFIG_BENCH_DIAG=y`) puts what is still open on this radio under **Tools > Board bench**, in one
-image rather than one image an experiment. OK steps the row under the cursor, held steps it back, and each takes
-effect at once:
-
-| Row | Steps through | What it answers |
-|---|---|---|
-| `rx`, `tap n` | — | the readings, kept at the top: a radio's screen does not hold the whole list, and a meter that scrolls away is no use while something is being turned |
-| `GPIO0` `GPIO3` `GPIO4` `GPIO6` `GPIO7` | hi-z, its own function, low, high | `rf_gpio.h` was measured on one band, and the stock firmware moves GPIO7 and GPIO4 with the band |
-| `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
-| `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
-| `tx 44` | the gain's nibble | transmit level, tried between key-ups |
-| `sweep rf` | OK runs it, OK again stops it | holds each of the sixteen GPIO0 and GPIO7 pairs for 300 ms and finishes on the best, scored as the chip's level less half its noise reading: level alone picks whichever setting hears the most noise, which is not the same as hearing the signal best. It shows the level and the noise it settled on |
-| `sweep tune` | the same | the same along PA6, -2048 to 2048 in steps of 128 |
-| `tune` | PA6, 128 a step either way | `rxtune.h`'s points were swept on the AT-D878UVII's front end, not this one |
-
-Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
-source with what was heard written beside it.
-
-### What the receiver turned out to be
-
-The receiver is **not deaf**, and the figure that said it was had nothing behind it.
-
-Measured against a reference radio on the same repeater at the same moment (2026-12-28): this radio read **-99 dBm**
-and a Baofeng UV-17 beside it read about **-95 to -90 dBm** on 438.975 MHz. A few dB between two different signal
-meters is agreement, so the front end, the receive GPIO word carried over from the AT-D878UVII and the band filters
-are all doing their job. The earlier reading of -48 dBm from a handheld in the same room says the same thing: a
-receiver 50 dB short does not produce it.
-
-What was wrong was quality, not level, and the offender was the **front end's tuning voltage**. `rxtune.h`'s points
-were swept on the AT-D878UVII's front end, and this radio's sits 128 counts above them. Found by ear on a live
-repeater: the recovered audio was cleanest at `tune` +128, while the level barely moved across the whole range.
-`RXTUNE_OFFSET` in `rxtune.h` carries it, and `rxTuneTest` pins what it comes to.
-
-**One radio, one frequency, UHF.** A constant bias is the simplest reading of a front end that differs from the one
-that was swept, but VHF has not been listened to and may want a figure of its own.
-
-### What the sweep could not do, and why
-
-Two sweeps were run over the receive GPIO pair before the tuning voltage was suspected, and neither could have found
-anything, for reasons worth recording:
-
-- **It scored on signal level, and the fault did not change the level.** A tuning voltage 128 counts off wrecks the
-  recovered audio and leaves the level where it was. No amount of scoring in dBm reaches that; an ear reaches it in
-  a minute. Pick the instrument for the quantity.
-- **A run with nothing on the channel compares one noise floor against another** and answers with whichever setting
-  was noisiest, which is worse than no answer because it looks like one. Two runs did exactly this and returned
-  -80 dBm and -98 dBm, two measurements of nothing. The rows say `no signal` now and leave the radio as they found
-  it.
-- **Both rows shared one result slot**, so whichever sweep ran last appeared against both. Two rows showing
-  `best -98 n17` read as two measurements agreeing when there had only ever been one. Each row keeps its own now.
-
-The sweeps remain in the bench for the question they can answer - which candidate hears a steady carrier loudest -
-and the signal has to be present for the whole run, since a carrier that comes and goes is scored as whichever
-setting it arrived on. Analog or digital makes no difference: what is measured is the carrier, not what rides on it.
-
-The AT-D878UVII's [bring-up log](../testing/d878uv-bringup.md) is still worth reading, because it records what did
-**not** move that radio's floor, which is most of the board.
+The mode's task stack living inside that shared block is what makes even this possible: a stack of its own would be
+more static memory again, and this platform builds without FreeRTOS software timers (`configUSE_TIMERS 0`), so there
+is no timer task to borrow instead. The wide path's own pump task is the exception and costs about 1 KB.
 
 ### Where to start
 
