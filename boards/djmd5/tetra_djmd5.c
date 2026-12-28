@@ -48,6 +48,25 @@ static void tune_fixed(void *ctx, uint32_t hz)
 	(void)hz;
 }
 
+// Put the front end where TETRA needs it and begin. Until this is called the radio receives as it always does: the
+// mode costs nothing while the screen is closed, and a radio left on it does not sit with a wide filter
+bool djmd5_tetra_start(void)
+{
+	djmd5_rf_wide_audio(true);	// 0x58: the digital word, flat far enough out for an 18 kBd discriminator
+	return djmd5_tetra_poll();
+}
+
+void djmd5_tetra_stop(void)
+{
+	if (running) {
+		sample_tap_rx_stop();
+		running = false;
+	}
+	opened = false;		// the engine is reopened from scratch next time, rather than resumed on stale state
+	fed = 0;
+	djmd5_rf_wide_audio(false);
+}
+
 bool djmd5_tetra_poll(void)
 {
 	uint32_t now = hal_millis();

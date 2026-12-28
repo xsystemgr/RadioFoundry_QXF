@@ -60,6 +60,9 @@ typedef enum {
 #if CONFIG_BENCH_DIAG
 	SCR_BOARD_BENCH,		// Tools > Board bench: the board's own bench values, stepped on the radio
 #endif
+#if CONFIG_TETRA
+	SCR_TETRA,			// Tools > TETRA: what the board's TETRA receiver makes of the signal
+#endif
 	SCR_COUNT
 } ui_scr_t;
 
@@ -139,7 +142,7 @@ typedef struct {
 	bool (*key)(const input_event_t *ev);		// screen keys before the list's own (true: used)
 	void (*draw)(void);				// own drawing instead of the list
 	void (*enter)(void);				// on push
-#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE
+#if CONFIG_BACKLIGHT_TEST || CONFIG_SATELLITE_TLE || CONFIG_TETRA
 	void (*leave)(void);				// on leaving the stack (BACK, Home, replaced)
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)

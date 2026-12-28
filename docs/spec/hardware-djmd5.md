@@ -204,11 +204,18 @@ needs a scope on the radio. Audio reaching the pin for DTMF does not establish b
 
 ### What is wired for it
 
-`CONFIG_TETRA=y` (off by default, and GPL — `core/tetra/README.md`) builds `boards/djmd5/tetra_djmd5.c`, which starts
-the shared tap on PC0 at 32 kHz, hands what it reads to the receive engine, and puts the symbol layer's own view on
-the first line of the diagnostics page: whether the tap is up, whether it locked, the average step error in degrees,
-the carrier offset and the number of samples fed. It runs only while that page asks for the line, so it changes
-nothing elsewhere. It costs about 27 KB of flash and 12 KB of RAM, which takes this board to 92 % of its RAM.
+`CONFIG_TETRA=y` (off by default, and GPL — `core/tetra/README.md`) builds `boards/djmd5/tetra_djmd5.c`, which
+offers the board's TETRA hooks (`board_t.tetra_start`, `tetra_stop`, `tetra_poll`, `tetra_state`). The generic screen
+behind them is **Tools > TETRA**, and it shows three rows: whether the engine has the signal, how close the symbols
+sit to a quadrant as a percentage, and the carrier offset once locked.
+
+Opening the screen starts the receiver and leaving it puts the front end back, so the wide filter word TETRA needs
+(`0x58` = `0x80E5`, `djmd5_rf_wide_audio`) is in force only while someone is looking, and the radio receives as it
+always does the rest of the time. The tap runs at 32 kHz for this, against 16 kHz elsewhere. It costs about 28 KB of
+flash and 12 KB of RAM, which takes this board to 92 % of its RAM.
+
+This was on the first line of the diagnostics page until the mode had a screen of its own; the page carries no TETRA
+line now.
 
 Read it with the page's own cautions in mind: a lock is not a carrier (a tap reading a constant locks and reports no
 error at all, because a phase that never moves sits on a step as well as any other), the offset rails at its limit on

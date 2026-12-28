@@ -2551,6 +2551,13 @@ static void no_battery_checks(void)
 		{ "Board bench: opens and shows the board's values", "bench ok 6 up ok", "screen=bench shows=GPIO7" },
 		{ "Board bench: OK steps the value under the cursor", "bench ok 6 up ok ok", "screen=bench shows=1" },
 #endif
+#if CONFIG_TETRA
+		// Tools > TETRA (CONFIG_TETRA): listed only where the board's tap can carry it. The tool is last in
+		// the list and the list wraps, so one up from the top lands on it
+		{ "TETRA: not there without a board that can hear it", "ok 6 up ok", "hides=Signal" },
+		{ "TETRA: opens and says what the engine has", "tetra ok 6 up ok", "screen=tetra shows=Locked" },
+		{ "TETRA: the quality is what is left of a clean symbol", "tetra ok 6 up ok", "screen=tetra shows=90%" },
+#endif
 		{ "Tools: Roaming is 6", "nobattery ok 6 6", "screen=roaming" },
 		{ "Power settings with a battery", "ok 7 7", "shows=Battery_saver shows=Low_battery" },
 		{ "Power settings", "nobattery ok 7 7", "hides=Battery_saver hides=Low_battery shows=Auto_power_off" },

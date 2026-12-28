@@ -105,6 +105,13 @@ const board_t board = {
 #endif
 	.chip_reg_bytes = djmd5_chip_reg_bytes,
 #endif
+#if CONFIG_TETRA
+	// This radio's tap reaches 32 kHz, so it can carry TETRA (docs/spec/hardware-djmd5.md 8)
+	.tetra_start = djmd5_tetra_start,
+	.tetra_stop = djmd5_tetra_stop,
+	.tetra_poll = djmd5_tetra_poll,
+	.tetra_state = djmd5_tetra_state,
+#endif
 };
 
 // The 12 MHz crystal (measured, docs/testing/djmd5-bringup.md section 1) to 120 MHz

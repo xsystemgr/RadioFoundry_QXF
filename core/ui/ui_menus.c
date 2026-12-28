@@ -6635,7 +6635,7 @@ void ui_crash_tick(uint32_t now_ms)
 // Every tool keeps its number on every radio and build, so a key path (OK 6 7: Diagnostics; tests/hil/test_ui.py and the
 // user guide) is the same everywhere. A build without diagnostics skips 7, and one without satellite skips 9.
 enum { T_SCAN, T_POSITION, T_HOTSPOT, T_USB_NET, T_SFR, T_ROAM, T_DIAG, T_APRS, T_SATELLITE, T_ZONE_OFFER, T_ROOMS,
-       T_BENCH, T_COUNT };
+       T_BENCH, T_TETRA, T_COUNT };
 
 // A tool this build doesn't have is left out of the list
 static bool tool_shown(uint16_t i)
@@ -6647,6 +6647,11 @@ static bool tool_shown(uint16_t i)
 	if (i == T_BENCH) {
 		// A bench build, and only where the board has something to offer: most have none
 		return CONFIG_BENCH_DIAG && board.bench_item != NULL;
+	}
+	if (i == T_TETRA) {
+		// Only where the board's tap is wide enough to carry TETRA: offering a mode that cannot work is
+		// worse than not offering it
+		return CONFIG_TETRA && board.tetra_state != NULL;
 	}
 	return (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
 	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF);
@@ -6696,7 +6701,8 @@ static void tools_item(uint16_t row, ui_item_t *it)
 					 TRN(TOOLS_ROW_USB_NETWORK, "USB network"), TRN(TOOLS_ROW_SFR, "Single-freq repeater"),
 					 TRN(TITLE_ROAMING, "Roaming"), TRN(TITLE_DIAGNOSTICS, "Diagnostics"), TRX(WORD_APRS, "APRS"),
 					 TRN(SATELLITE_2, "Satellite"), TRN(TOOLS_ROW_SHARES_RECEIVED, "Zones/Chs Received"),
-					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_BOARD_BENCH, "Board bench") };
+					 TRN(WX_TITLE, "Rooms"), TRN(TITLE_BOARD_BENCH, "Board bench"),
+					 TRX(TITLE_TETRA, "TETRA") };
 	uint16_t i = tools_row(row);
 	if (i >= T_COUNT)
 		return;
@@ -6808,6 +6814,9 @@ static void tools_select(uint16_t row, bool hold)
 #if CONFIG_BENCH_DIAG
 	case T_BENCH: ui_push(SCR_BOARD_BENCH, 0); break;
 #endif
+#if CONFIG_TETRA
+	case T_TETRA: ui_push(SCR_TETRA, 0); break;
+#endif
 	default: break;
 	}
 }
@@ -6855,6 +6864,88 @@ static void bench_select(uint16_t row, bool hold)
 static const ui_scr_def_t bench_screen = {
 	.name = "bench", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(TITLE_BOARD_BENCH, "Board bench"),
 	.count = bench_count, .item = bench_item_row, .select = bench_select,
+};
+#endif
+
+// ======================= Tools > TETRA (CONFIG_TETRA) =======================
+// What the board's TETRA receiver makes of what it hears. Opening the screen starts the receiver and leaving it puts
+// the front end back, so the wide filter TETRA needs is in force only while someone is looking. Receive only, and no
+// speech: this says whether a carrier is there and whether the symbol layer has it (docs/spec/tetra-fm.md)
+#if CONFIG_TETRA
+enum { TET_STATE, TET_QUALITY, TET_OFFSET, TET_ROWS };
+
+static bool tetra_up;
+
+static void tetra_enter(void)
+{
+	tetra_up = board.tetra_start != NULL && board.tetra_start();
+}
+
+static void tetra_leave(void)
+{
+	if (board.tetra_stop != NULL) {
+		board.tetra_stop();
+	}
+	tetra_up = false;
+}
+
+static uint16_t tetra_count(void)
+{
+	if (board.tetra_poll != NULL) {
+		tetra_up = board.tetra_poll();	// once per refresh, before the rows are built from it
+	}
+	return TET_ROWS;
+}
+
+static void tetra_item(uint16_t row, ui_item_t *it)
+{
+	bool locked = false;
+	uint8_t err = 0;
+	int16_t off = 0;
+	uint32_t samples = 0;
+	sbuf_t b;
+
+	if (board.tetra_state != NULL) {
+		board.tetra_state(&locked, &err, &off, &samples);
+	}
+	sb_init(&b, it->label, sizeof it->label);
+	switch (row) {
+	case TET_STATE:
+		sb_str(&b, tr(TRN(LABEL_TETRA_SIGNAL, "Signal")));
+		sb_str(&b, "  ");
+		// No samples at all is the tap, not the signal, and saying "searching" there would send someone
+		// looking for a transmission that the radio could not have heard either way
+		sb_str(&b, !tetra_up || samples == 0u ? tr(TRN(VALUE_TETRA_NO_TAP, "No receiver"))
+						     : locked ? tr(TRN(VALUE_TETRA_LOCKED, "Locked"))
+							      : tr(TRN(VALUE_TETRA_SEARCHING, "Searching")));
+		break;
+	case TET_QUALITY:
+		// err is how far the symbols sit from a quadrant: 0 perfect, 22 a random input. Shown as what is left
+		sb_str(&b, tr(TRN(LABEL_TETRA_QUALITY, "Quality")));
+		sb_str(&b, "  ");
+		if (!tetra_up || samples == 0u) {
+			sb_str(&b, "-");
+		} else {
+			sb_u32(&b, err >= 22u ? 0u : (uint32_t)((22u - err) * 100u / 22u), 1);
+			sb_str(&b, "%");
+		}
+		break;
+	default:
+		sb_str(&b, tr(TRN(LABEL_TETRA_OFFSET, "Offset")));
+		sb_str(&b, "  ");
+		if (!tetra_up || samples == 0u || !locked) {
+			sb_str(&b, "-");	// unlocked, the offset is wherever the loop happens to sit
+		} else {
+			sb_i32(&b, off);
+			sb_str(&b, " Hz");
+		}
+		break;
+	}
+}
+
+static const ui_scr_def_t tetra_screen = {
+	.name = "tetra", .flags = SF_LIST | SF_NUMBERED, .prefix = TRX(TITLE_TETRA, "TETRA"),
+	.count = tetra_count, .item = tetra_item, .enter = tetra_enter, .leave = tetra_leave,
 };
 #endif
 
@@ -8647,6 +8738,9 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_RECENT] = &recent_screen, [SCR_ZONES] = &channels_screen, [SCR_ZONE] = &zone_screen,
 #if CONFIG_BENCH_DIAG
 	[SCR_BOARD_BENCH] = &bench_screen,
+#endif
+#if CONFIG_TETRA
+	[SCR_TETRA] = &tetra_screen,
 #endif
 	[SCR_TOOLS] = &tools_screen, [SCR_SETTINGS] = &settings_screen, [SCR_GROUP] = &group_screen,
 	[SCR_PICKER] = &picker_screen, [SCR_INFO] = &info_screen, [SCR_CONFIRM] = &confirm_screen,

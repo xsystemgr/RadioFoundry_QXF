@@ -603,6 +603,16 @@ static void burst_disarm(void)
 	burst_apply(PA_GATE_OFF);
 }
 
+#if CONFIG_TETRA
+// The AT1846S's voice filter bypass (0x58). Receive leaves it on FM's word, which rolls off well below the 9 kHz a
+// TETRA discriminator tap needs; the TETRA receiver asks for the digital word while it runs and puts FM's back when
+// it stops (docs/spec/hardware-djmd5.md 8, docs/spec/tetra-fm.md)
+void djmd5_rf_wide_audio(bool wide)
+{
+	(void)at1846s_write_force(&rf, 0, 0x58, wide ? 0x80E5u : 0x8085u);
+}
+#endif
+
 void djmd5_tx_log(uint32_t *keys, uint32_t *refused, uint32_t *last_ms, uint32_t *len_ms, bool *chip_on)
 {
 	*keys = tx_keys;

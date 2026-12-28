@@ -3982,7 +3982,7 @@ msgstr "房间"
 #: core/ui/ui_menus.c
 msgctxt "TITLE_BOARD_BENCH"
 msgid "Board bench"
-msgstr "硬件调试台"
+msgstr "电路测试台"
 
 #: core/ui/ui_menus.c
 msgctxt "WORD_DUAL_WATCH"
@@ -3998,6 +3998,36 @@ msgstr "网络"
 msgctxt "TOOLS_VALUE_USB_SERIAL"
 msgid "Serial"
 msgstr "串口"
+
+#: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_SIGNAL"
+msgid "Signal"
+msgstr "信号"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_NO_TAP"
+msgid "No receiver"
+msgstr "无接收器"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_LOCKED"
+msgid "Locked"
+msgstr "已锁定"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_SEARCHING"
+msgid "Searching"
+msgstr "搜索中"
+
+#: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_QUALITY"
+msgid "Quality"
+msgstr "水平"
+
+#: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_OFFSET"
+msgid "Offset"
+msgstr "偏移"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"

@@ -3998,6 +3998,36 @@ msgid "Serial"
 msgstr "Série"
 
 #: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_SIGNAL"
+msgid "Signal"
+msgstr "SignalSignal"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_NO_TAP"
+msgid "No receiver"
+msgstr "Pas de récepteurPas de récepteur"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_LOCKED"
+msgid "Locked"
+msgstr "AccrochéAccroché"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_SEARCHING"
+msgid "Searching"
+msgstr "RechercheRecherche"
+
+#: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_QUALITY"
+msgid "Quality"
+msgstr "QualitéQualité"
+
+#: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_OFFSET"
+msgid "Offset"
+msgstr "ÉcartÉcart"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_BACKLIGHT_10S_DIM"
 msgid "10s/dim"
 msgstr "10s/faible"
