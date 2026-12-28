@@ -6872,7 +6872,9 @@ static const ui_scr_def_t bench_screen = {
 // the front end back, so the wide filter TETRA needs is in force only while someone is looking. Receive only, and no
 // speech: this says whether a carrier is there and whether the symbol layer has it (docs/spec/tetra-fm.md)
 #if CONFIG_TETRA
-enum { TET_STATE, TET_QUALITY, TET_OFFSET, TET_ROWS };
+#include "tetra/tetra_acelp.h"
+
+enum { TET_STATE, TET_QUALITY, TET_OFFSET, TET_VOICE, TET_ROWS };
 
 static bool tetra_up;
 
@@ -6929,6 +6931,15 @@ static void tetra_item(uint16_t row, ui_item_t *it)
 			sb_u32(&b, err >= 22u ? 0u : (uint32_t)((22u - err) * 100u / 22u), 1);
 			sb_str(&b, "%");
 		}
+		break;
+	case TET_VOICE:
+		// ETSI's speech codebooks are not in this image and never will be: tools/tetra_tables.py writes them
+		// into it from the archive ETSI publishes, on the owner's own computer. Asking the decoder here is
+		// also what keeps the room for them in the image, which the linker drops when nothing refers to it
+		sb_str(&b, tr(TRN(LABEL_TETRA_VOICE, "Voice")));
+		sb_str(&b, "  ");
+		sb_str(&b, tetra_tables_ok(tetra_tables_room()) ? tr(TRN(VALUE_TETRA_CODEC_IN, "Codec loaded"))
+								: tr(TRN(VALUE_TETRA_CODEC_OUT, "No codec")));
 		break;
 	default:
 		sb_str(&b, tr(TRN(LABEL_TETRA_OFFSET, "Offset")));

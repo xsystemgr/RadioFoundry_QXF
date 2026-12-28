@@ -4023,6 +4023,21 @@ msgid "Quality"
 msgstr "CalidadCalidad"
 
 #: core/ui/ui_menus.c
+msgctxt "LABEL_TETRA_VOICE"
+msgid "Voice"
+msgstr "Voz"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_CODEC_IN"
+msgid "Codec loaded"
+msgstr "Códec cargado"
+
+#: core/ui/ui_menus.c
+msgctxt "VALUE_TETRA_CODEC_OUT"
+msgid "No codec"
+msgstr "Sin códec"
+
+#: core/ui/ui_menus.c
 msgctxt "LABEL_TETRA_OFFSET"
 msgid "Offset"
 msgstr "DesvíoDesvío"

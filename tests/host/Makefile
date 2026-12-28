@@ -1078,8 +1078,9 @@ uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 
 # TETRA on its own, not beside the bench: both tools are last in the list, so a build with the two of them moves the
 # one the bench flows reach by walking up from the top
-uiFlowTestTetra: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_TETRA=1 -o $@ uiFlowTest.c $(UIAPP) -lz
+uiFlowTestTetra: uiFlowTest.c $(UIDEPS) $(CORE)/tetra/tetra_tables.c $(CORE)/tetra/tetra_acelp.c
+	$(CC) $(UIFLAGS) -DCONFIG_TETRA=1 -o $@ uiFlowTest.c $(UIAPP) \
+		$(CORE)/tetra/tetra_tables.c $(CORE)/tetra/tetra_acelp.c -lz
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
