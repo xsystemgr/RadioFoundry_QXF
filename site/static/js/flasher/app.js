@@ -19,6 +19,7 @@
 
 import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js";
 import { unzip } from "./zip.js";
+import { withTables } from "./tetratables.js";
 import * as stockfw from "./stockfw.js";
 import { openVendorFile, describe as describeVendorFile, analysisCandidate, offerFile, logId, whyNot } from "./vendorfile.js";
 import { pickProblem, errorProblem, vendorContext, supportedFiles, foldSupported, keepNote, nowFor, nowChoice, OFFER } from "./explain.js";
@@ -1845,9 +1846,11 @@ async function requestBuild(redraw, dropped = []) {
 		// variant: the prebuilt choice this is, for the flash log (the service names every image it builds "custom")
 		// A build that left features out is not the variant the selection matches
 		const variant = leftOut({ ...first, second: other }).length ? "custom" : sel.matches(startCode) || "custom";
-		S.firmware = { ...first, source: t("flash.build.built", { version: first.manifest.version }), origin: "custom", variant, selection: key, pinned: !!VERSION_REF,
+		// withTables: an image with room for TETRA voice's tables gets the ones this browser already holds, and is
+		// marked so the install step can ask for them when it has none. A no-op for an image without the room
+		S.firmware = await withTables({ ...first, source: t("flash.build.built", { version: first.manifest.version }), origin: "custom", variant, selection: key, pinned: !!VERSION_REF,
 			second: other ? { ...other, source: t("flash.build.built", { version: other.manifest.version }), origin: "custom", variant } : null,
-			dropped };
+			dropped });
 		S.build = null;
 	} catch (e) {
 		if (e instanceof FitError && current()) {
@@ -1915,7 +1918,7 @@ async function loadOwnImage(f, redraw) {
 		if (backend().ownImage) f = { ...f, data: await backend().ownImage(fb(), S.radio.flash.board, f.data) };
 		const m = S.ownManifest || await forDevBuild(S.board, f.data);
 		const board = await verify(m, f.data, fb(), S.board.id);
-		S.firmware = { manifest: m, image: f.data, source: f.name, origin: "own", board };
+		S.firmware = await withTables({ manifest: m, image: f.data, source: f.name, origin: "own", board });
 	} catch (e) {
 		const text = errorText(e);
 		alert(reportingActive() && diag.currentError()?.eventId ? `${text}\n\n${t("report.reported_short")}` : text);

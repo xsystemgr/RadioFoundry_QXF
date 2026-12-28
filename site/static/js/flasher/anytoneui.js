@@ -18,6 +18,7 @@ import { h, t, notice, button, panel, progressBar, logBox, keyedError } from "./
 import { register } from "./backends.js";
 import { serialSupported, SerialStream } from "./link.js";
 import { radioPicture, holdKeys, keyList } from "./radiotop.js";
+import { tablesNotice, tablesStep } from "./tetratables.js";
 import { errorNotice } from "../report.js";
 import * as diag from "../diag.js";
 import { AnytoneUpdate, AnytoneProgram, AnytoneError, BAUD, judge, variantOf, variantLabel, stockSet, sortSet, setVariant, checkFits,
@@ -309,7 +310,7 @@ export function channelsView() {
 // install: the write, the end
 
 // The write itself, for the install and the restore: what is written, Install/Stop, progress, the outcome
-function writePanel({ title, rows, addr, data, report, okText, onDone }) {
+function writePanel({ title, rows, addr, data, report, okText, onDone, extra = null }) {
 	const a = session();
 	const box = h("div", { class: "flasher" });
 	const bar = progressBar();
@@ -360,13 +361,25 @@ function writePanel({ title, rows, addr, data, report, okText, onDone }) {
 		}
 	}
 	fill(box, panel(title, h("dl", { class: "kv-list" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-		h("p", {}, t("flash.at.write_lead")), bar.el, status, a.log.el));
+		extra, h("p", {}, t("flash.at.write_lead")), bar.el, status, a.log.el));
 	S().forward(button(t("flash.at.write_go"), go, { primary: true }));
 	return box;
 }
 
 export function writeView() {
 	const a = session();
+	// An image with room for TETRA voice's tables and none in it: they are asked for before anything is written,
+	// the same way whichever route brought the image here (tetratables.js)
+	const asked = S().firmware;
+	const step = tablesStep(asked, (next) => {
+		if (S().firmware !== asked) return;
+		S().firmware = next;
+		ctx.render();
+	});
+	if (step) {
+		S().forward(step.skip);
+		return step.view;
+	}
 	const fw = S().firmware;
 	let data;
 	try {
@@ -381,6 +394,7 @@ export function writeView() {
 			[t("flash.at.variant"), variantLabel(S().radio, a.verdict?.code)]],
 		report: { task: "install", source: fw.origin || "", radio: S().radio.flash.board, firmware: String(fw.manifest?.version || ""),
 			features: fw.manifest?.features || "", build: fw.build || null },
+		extra: tablesNotice(fw, (filled) => { S().firmware = filled; ctx.render(); }),
 		okText: t("flash.at.install_done"), onDone: () => ctx.next() });
 }
 
