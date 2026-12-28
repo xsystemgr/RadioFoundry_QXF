@@ -217,6 +217,32 @@ flash and 12 KB of RAM, which takes this board to 92 % of its RAM.
 This was on the first line of the diagnostics page until the mode had a screen of its own; the page carries no TETRA
 line now.
 
+### What the full TETRA mode would cost here, measured
+
+The screen above is a reading of the engine, not the mode M17Forge runs: that one (`core/radio/radio_tetra.c`,
+`core/ui/ui_tetra.c`) scans, holds a cell and its neighbors, keeps groups and memories, and plays speech. It takes one
+block from the shared engine memory for all of it - receiver state, scan, sample ring, speech ring and its own task's
+stack - which measures about **26.9 KB** at the sizes it uses (rx 7,736 B, scan 744 B, ring 8,192 B, speech 4,096 B,
+stack 6,144 B).
+
+Today's engine costs 12.4 KB of static memory, which that block would replace, so the real increase is about 14.5 KB.
+Measured against this radio's 96 KB (2026-12-29):
+
+| Build | RAM free |
+|---|---:|
+| `CONFIG_TETRA=y` as it stands | 8,656 B |
+| and `CONFIG_BT=n CONFIG_BT_AUDIO=n CONFIG_BT01=n` | 8,656 B - Bluetooth is not built on this board, so it frees nothing |
+| and `CONFIG_APRS=n CONFIG_SATELLITE_TLE=n CONFIG_DUAL_WATCH=n` | 11,812 B |
+| and `CONFIG_NET_HTTP=n CONFIG_HOTSPOT=n CONFIG_USB_NETWORK=n` | 11,812 B - these cost flash here, not RAM |
+
+So it does not fit as an addition. It fits as **a TETRA image instead of an APRS and satellite one**, and only with the
+sample ring halved from 128 ms to 64 ms, which leaves about 3.4 KB. That is a build this radio's owner chooses, not
+something a default image grows into.
+
+The task's stack living inside that block is what makes even this possible: a stack of its own would be more static
+memory again, and this platform builds without FreeRTOS software timers (`configUSE_TIMERS 0`), so there is no timer
+task to borrow instead.
+
 Read it with the page's own cautions in mind: a lock is not a carrier (a tap reading a constant locks and reports no
 error at all, because a phase that never moves sits on a step as well as any other), the offset rails at its limit on
 a pin carrying nothing, and `n` is the one number that says whether any sample arrived.
