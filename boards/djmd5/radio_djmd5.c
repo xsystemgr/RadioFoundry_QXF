@@ -666,6 +666,13 @@ bool djmd5_burst_level(void)
 static uint8_t vol_pct = 100;	// the volume (vol_apply, below)
 static int16_t hpl_sent = -1;
 
+// The chip's raw reading as dBm, by band: the sweep below reads the chip itself rather than waiting for the status
+// call, so this is shared
+static int16_t rssi_dbm(uint8_t rssi)
+{
+	return uhf ? (int16_t)(rssi - 151) : (int16_t)(-164 + rssi * 32 / 27);
+}
+
 static void status(radio_status_t *st)
 {
 	uint8_t rssi, noise;
@@ -688,7 +695,7 @@ static void status(radio_status_t *st)
 		st->tone_ok = rx_tone_type == AT1846S_TONE_NONE;
 		return;
 	}
-	st->rssi_dbm = uhf ? (int16_t)(rssi - 151) : (int16_t)(-164 + rssi * 32 / 27);
+	st->rssi_dbm = rssi_dbm(rssi);
 	st->noise = noise;
 	st->tone_ok = at1846s_tone_match(flags, rx_tone_type);
 	last_flags = flags;
@@ -1098,6 +1105,8 @@ enum {
 	BI_R58,			// the voice filter bypass (0x58): FM's word, digital's, and both filters bypassed
 	BI_TAP_HZ,		// the receive tap: off, 8k, 16k, 32k
 	BI_TX_41, BI_TX_44,	// the transmit gains, stepped by one nibble
+	BI_SWEEP_RF,		// run: try every GPIO0 and GPIO7 pair and keep the one that heard most
+	BI_SWEEP_TUNE,		// run: the same along the front end's tuning voltage
 	BI_COUNT
 };
 
@@ -1116,6 +1125,117 @@ static uint8_t bench_mode_of(uint8_t pin)
 }
 
 static void bench_u(sbuf_t *b, uint32_t v) { sb_u32(b, v, 1); }
+
+
+// ---- The sweep: the radio finding its own best setting, rather than an ear and a notebook ----
+//
+// Both of the things that decide this radio's sensitivity came from another radio (hardware-djmd5.md 8), and finding
+// the right one by hand means stepping a row, waiting, reading a number and remembering it, sixteen times over. The
+// radio can do that itself: hold a candidate, read the chip's own level, keep the best and finish on it.
+//
+// It needs a steady signal for the whole run, because it compares one candidate against another: a carrier that comes
+// and goes is measured as the setting that happened to be in when it was there. Analog or digital makes no difference,
+// since the level is of the carrier and not of what rides on it. It advances on the clock rather than per redraw, so
+// how often the screen asks does not change the dwell
+#define SWEEP_DWELL_MS	300u	// hold a candidate this long
+#define SWEEP_SETTLE_MS	120u	// and ignore this much of it while the chip follows
+#define SWEEP_RF_N	16u	// GPIO0 by GPIO7, four modes each
+#define SWEEP_TUNE_N	33u	// -2048 to 2048 in steps of 128
+
+static uint8_t sweep_mode;	// 0 idle, BI_SWEEP_RF or BI_SWEEP_TUNE while running
+static uint8_t sweep_at;	// the candidate being held
+static uint32_t sweep_since;	// when it was applied
+static uint8_t sweep_peak;	// the best raw level this candidate has shown
+static uint8_t sweep_best;	// and the best candidate so far, with its level
+static uint8_t sweep_best_rssi;
+static bool sweep_ran;		// a run has finished, so the row shows what it found
+
+static void sweep_apply(uint8_t which, uint8_t i)
+{
+	if (which == BI_SWEEP_RF) {
+		uint16_t w = rf_gpio_rx;
+
+		w = (uint16_t)((w & ~(3u << (0 * 2u))) | ((uint16_t)(i / 4u) << (0 * 2u)));	// GPIO0
+		w = (uint16_t)((w & ~(3u << (7 * 2u))) | ((uint16_t)(i % 4u) << (7 * 2u)));	// GPIO7
+		rf_gpio_rx = w;
+		if (rf_ok) {
+			(void)rf_gpio_apply();
+		}
+	} else {
+		tune_off = (int16_t)(((int16_t)i - 16) * 128);
+		tune_set(tune_base);
+	}
+}
+
+// One turn of the run, from wherever the screen happens to ask. Nothing blocks: a candidate is held until its dwell
+// is up, and the next redraw moves on
+static void sweep_poll(void)
+{
+	uint8_t rssi, noise;
+	uint32_t now = hal_millis();
+	uint8_t n = sweep_mode == BI_SWEEP_RF ? SWEEP_RF_N : SWEEP_TUNE_N;
+
+	if (sweep_mode == 0u || keyed) {
+		return;
+	}
+	if (now - sweep_since >= SWEEP_SETTLE_MS && rf_ok && at1846s_read_signal(&rf, &rssi, &noise)) {
+		if (rssi > sweep_peak) {
+			sweep_peak = rssi;	// the best this candidate showed, so a fade does not condemn it
+		}
+	}
+	if (now - sweep_since < SWEEP_DWELL_MS) {
+		return;
+	}
+	if (sweep_peak > sweep_best_rssi) {
+		sweep_best_rssi = sweep_peak;
+		sweep_best = sweep_at;
+	}
+	sweep_at++;
+	sweep_peak = 0;
+	sweep_since = now;
+	if (sweep_at >= n) {
+		sweep_apply(sweep_mode, sweep_best);	// finish on what heard most
+		sweep_mode = 0u;
+		sweep_ran = true;
+		return;
+	}
+	sweep_apply(sweep_mode, sweep_at);
+}
+
+static void sweep_start(uint8_t which)
+{
+	sweep_mode = which;
+	sweep_at = 0u;
+	sweep_peak = 0u;
+	sweep_best = 0u;
+	sweep_best_rssi = 0u;
+	sweep_ran = false;
+	sweep_since = hal_millis();
+	sweep_apply(which, 0u);
+}
+
+// What the row says: ready, how far along, or what the last run settled on
+static void sweep_text(sbuf_t *b, uint8_t which)
+{
+	if (sweep_mode == which) {
+		sb_u32(b, sweep_at + 1u, 1);
+		sb_str(b, "/");
+		sb_u32(b, which == BI_SWEEP_RF ? SWEEP_RF_N : SWEEP_TUNE_N, 1);
+		sb_str(b, " ");
+		sb_i32(b, rssi_dbm(sweep_best_rssi));
+		return;
+	}
+	if (sweep_mode != 0u) {
+		sb_str(b, "wait");	// the other one is running
+		return;
+	}
+	if (!sweep_ran) {
+		sb_str(b, "ready");
+		return;
+	}
+	sb_str(b, "best ");
+	sb_i32(b, rssi_dbm(sweep_best_rssi));
+}
 
 bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)
 {
@@ -1160,6 +1280,12 @@ bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t 
 		// offset moves PA6 either way from what the table gives for the frequency tuned
 		str_copy(name, nlen, "tune");
 		sb_i32(&b, tune_off);
+		break;
+	case BI_SWEEP_RF:
+	case BI_SWEEP_TUNE:
+		sweep_poll();	// the run advances from here, so it needs no task of its own
+		str_copy(name, nlen, i == BI_SWEEP_RF ? "sweep rf" : "sweep tune");
+		sweep_text(&b, i);
 		break;
 	case BI_RSSI:
 		// What the receiver heard at the last status read, so a GPIO change is judged without leaving the screen
@@ -1225,6 +1351,14 @@ void djmd5_bench_step(uint8_t i, int8_t delta)
 			tune_off = 2048;
 		}
 		tune_set(tune_base);	// the frequency's own point, with the new offset
+		break;
+	case BI_SWEEP_RF:
+	case BI_SWEEP_TUNE:
+		if (sweep_mode == i) {
+			sweep_mode = 0u;	// pressed again: stop where it is
+		} else if (sweep_mode == 0u && !keyed) {
+			sweep_start(i);
+		}
 		break;
 	default:
 		break;	// the readings

@@ -232,6 +232,8 @@ effect at once:
 | `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
 | `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
 | `tx 44` | the gain's nibble | transmit level, tried between key-ups |
+| `sweep rf` | OK runs it, OK again stops it | holds each of the sixteen GPIO0 and GPIO7 pairs for 300 ms, reads the chip's own level, and finishes on the pair that heard most |
+| `sweep tune` | the same | the same along PA6, -2048 to 2048 in steps of 128 |
 | `tune` | PA6, 128 a step either way | `rxtune.h`'s points were swept on the AT-D878UVII's front end, not this one |
 
 Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
@@ -251,8 +253,14 @@ Two of the things that decide sensitivity were measured on **the AT-D878UVII and
 - the front end's tuning voltage, `rxtune.h`, swept on that radio's front end at 16 frequencies (session 44)
 
 So the right combination for this radio is open, on both counts, and the bench rows above are there to settle it:
-tune to a steady signal, watch the `rx` row, and step `GPIO0`, `GPIO7` and `tune`. That log is worth reading first -
-it records what did **not** move the sibling's floor, which is most of the board.
+tune to a steady signal and run `sweep rf`, then `sweep tune`. Each holds a candidate, reads the chip's level
+directly rather than waiting for the status call, keeps the best it saw and finishes on it, so finding the
+combination needs neither an ear nor a notebook. The signal has to be there for the whole run, since the sweep
+compares one candidate against the next and a carrier that comes and goes is scored as whichever setting it arrived
+on; analog or digital makes no difference, because what is measured is the carrier and not what rides on it.
+
+That log is worth reading first - it records what did **not** move the sibling's floor, which is most of the board,
+and a sweep that moves nothing says the same thing here.
 
 ### Where to start
 
