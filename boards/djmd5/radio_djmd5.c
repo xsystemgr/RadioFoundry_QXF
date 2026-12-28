@@ -1145,9 +1145,11 @@ static void bench_u(sbuf_t *b, uint32_t v) { sb_u32(b, v, 1); }
 static uint8_t sweep_mode;	// 0 idle, BI_SWEEP_RF or BI_SWEEP_TUNE while running
 static uint8_t sweep_at;	// the candidate being held
 static uint32_t sweep_since;	// when it was applied
-static uint8_t sweep_peak;	// the best raw level this candidate has shown
-static uint8_t sweep_best;	// and the best candidate so far, with its level
-static uint8_t sweep_best_rssi;
+static int16_t sweep_peak;	// the best score this candidate has shown
+static uint8_t sweep_best;	// and the best candidate so far, with what it read
+static int16_t sweep_best_score;
+static uint8_t sweep_best_rssi, sweep_best_noise;
+static uint8_t sweep_rssi_at_peak, sweep_noise_at_peak;
 static bool sweep_ran;		// a run has finished, so the row shows what it found
 
 static void sweep_apply(uint8_t which, uint8_t i)
@@ -1179,19 +1181,29 @@ static void sweep_poll(void)
 		return;
 	}
 	if (now - sweep_since >= SWEEP_SETTLE_MS && rf_ok && at1846s_read_signal(&rf, &rssi, &noise)) {
-		if (rssi > sweep_peak) {
-			sweep_peak = rssi;	// the best this candidate showed, so a fade does not condemn it
+		// Level alone would pick whichever setting hears the most noise, which is not the same as hearing the
+		// signal best: a front end opened the wrong way reads a higher number on nothing at all. The chip's own
+		// noise reading falls as a carrier takes over the channel, so it is subtracted. Half weight, because the
+		// two are not in the same units and the level is still what is being looked for
+		int16_t score = (int16_t)((int16_t)rssi - (int16_t)(noise / 2u));
+
+		if (score > sweep_peak) {
+			sweep_peak = score;	// the best this candidate showed, so a fade does not condemn it
+			sweep_rssi_at_peak = rssi;
+			sweep_noise_at_peak = noise;
 		}
 	}
 	if (now - sweep_since < SWEEP_DWELL_MS) {
 		return;
 	}
-	if (sweep_peak > sweep_best_rssi) {
-		sweep_best_rssi = sweep_peak;
+	if (sweep_at == 0u || sweep_peak > sweep_best_score) {
+		sweep_best_score = sweep_peak;
+		sweep_best_rssi = sweep_rssi_at_peak;
+		sweep_best_noise = sweep_noise_at_peak;
 		sweep_best = sweep_at;
 	}
 	sweep_at++;
-	sweep_peak = 0;
+	sweep_peak = -32768;
 	sweep_since = now;
 	if (sweep_at >= n) {
 		sweep_apply(sweep_mode, sweep_best);	// finish on what heard most
@@ -1206,9 +1218,11 @@ static void sweep_start(uint8_t which)
 {
 	sweep_mode = which;
 	sweep_at = 0u;
-	sweep_peak = 0u;
+	sweep_peak = -32768;
 	sweep_best = 0u;
+	sweep_best_score = -32768;
 	sweep_best_rssi = 0u;
+	sweep_best_noise = 255u;
 	sweep_ran = false;
 	sweep_since = hal_millis();
 	sweep_apply(which, 0u);
@@ -1235,6 +1249,8 @@ static void sweep_text(sbuf_t *b, uint8_t which)
 	}
 	sb_str(b, "best ");
 	sb_i32(b, rssi_dbm(sweep_best_rssi));
+	sb_str(b, " n");
+	sb_u32(b, sweep_best_noise, 1);
 }
 
 bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)

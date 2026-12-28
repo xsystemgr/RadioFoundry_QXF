@@ -232,7 +232,7 @@ effect at once:
 | `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
 | `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
 | `tx 44` | the gain's nibble | transmit level, tried between key-ups |
-| `sweep rf` | OK runs it, OK again stops it | holds each of the sixteen GPIO0 and GPIO7 pairs for 300 ms, reads the chip's own level, and finishes on the pair that heard most |
+| `sweep rf` | OK runs it, OK again stops it | holds each of the sixteen GPIO0 and GPIO7 pairs for 300 ms and finishes on the best, scored as the chip's level less half its noise reading: level alone picks whichever setting hears the most noise, which is not the same as hearing the signal best. It shows the level and the noise it settled on |
 | `sweep tune` | the same | the same along PA6, -2048 to 2048 in steps of 128 |
 | `tune` | PA6, 128 a step either way | `rxtune.h`'s points were swept on the AT-D878UVII's front end, not this one |
 
@@ -251,6 +251,12 @@ Two of the things that decide sensitivity were measured on **the AT-D878UVII and
   about 70 dB, GPIO0 high alone about 48 and GPIO7 low alone about 15 ([its bring-up log](../testing/d878uv-bringup.md)
   session 43), and before that combination was found it was about 60 dB short exactly as this radio seems to be
 - the front end's tuning voltage, `rxtune.h`, swept on that radio's front end at 16 frequencies (session 44)
+
+**What this radio chose (2026-12-28, one run on one radio):** the sweep settled on **GPIO0 low and GPIO7 high**,
+which is the inverse of the AT-D878UVII's pair, with `tune` at -640 and a best of -80 dBm. That run scored on level
+alone, so it is a lead and not yet a finding - a front end opened the wrong way reads a higher level on noise - and
+the sweep scores against noise now. Nothing in the source has been changed for it: it wants a second run that both
+scores properly and is confirmed by ear on a signal that can be heard.
 
 So the right combination for this radio is open, on both counts, and the bench rows above are there to settle it:
 tune to a steady signal and run `sweep rf`, then `sweep tune`. Each holds a candidate, reads the chip's level
