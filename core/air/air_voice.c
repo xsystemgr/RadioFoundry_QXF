@@ -119,7 +119,7 @@ static void tx_fill(void *ctx)
 	}
 }
 
-static const air_session_ops_t ops = { tx_fill, NULL };
+static const air_session_ops_t ops = { .tx_fill = tx_fill };
 
 bool air_voice_open(air_voice_t *v, const hal_air_t *air, const air_mode_t *mode, void *mode_ctx,
 		    uint8_t *frame, int8_t *soft, uint16_t frame_syms, const air_voice_tx_ops_t *txo)

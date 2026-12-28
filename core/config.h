@@ -405,6 +405,11 @@
 #ifndef CONFIG_TETRA
 #define CONFIG_TETRA			0
 #endif
+// D-STAR DV. Everything in core/dstar but the MIT voice layer is GPL and makes the whole image GPL with it: read
+// core/dstar/README.md before turning this on
+#ifndef CONFIG_DSTAR
+#define CONFIG_DSTAR			0
+#endif
 // YSF (C4FM) voice, DN and VW (core/ysf, docs/spec/ysf.md)
 #ifndef CONFIG_YSF
 #define CONFIG_YSF			0

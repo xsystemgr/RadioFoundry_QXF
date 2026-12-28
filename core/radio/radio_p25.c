@@ -665,7 +665,7 @@ static void p2_why(p25p2_why_t why, void *ctx)
 }
 
 static const p25p2_sink_t p2_sink = { p2_start, p2_update, p2_voice, p2_end, p2_why, NULL };
-static const air_session_ops_t p2_ops = { NULL, NULL };	// receive only
+static const air_session_ops_t p2_ops = { 0 };	// receive only: the session's framer takes every chunk
 
 // Radio task: the Phase 1 engine and voice path stop for a Phase 2 voice channel (stopped already when coming from
 // another: from_p2), the slot's receiver opens there with the system's identity (its scrambler's seed) as the control

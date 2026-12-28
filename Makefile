@@ -160,6 +160,9 @@ endif
 ifeq ($(CONFIG_TETRA),y)
 CORE_DIRS += core/tetra
 endif
+ifeq ($(CONFIG_DSTAR),y)
+CORE_DIRS += core/dstar
+endif
 ifeq ($(CONFIG_CPS_OPENFW),y)
 CORE_DIRS += core/cps
 endif

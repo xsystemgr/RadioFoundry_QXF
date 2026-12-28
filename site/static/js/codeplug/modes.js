@@ -21,6 +21,7 @@ export const KINDS = [
 	{ id: 3, token: "P25_TRUNK", short: "P25T", feature: "P25_TRUNK", module: p25TrunkKind },
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnKind },
 	{ id: 5, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesKind },
+	{ id: 9, token: "DSTAR", short: "D-STAR", feature: "DSTAR", module: null },
 	{ id: 103, token: "YSF", short: "YSF", feature: "YSF", module: ysfKind },
 ];
 
