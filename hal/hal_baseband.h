@@ -12,6 +12,17 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "hal_traits.h"
+#include "hal_raw.h"
+
+// rx_wide_tap
+typedef enum {
+	HAL_WIDE_FM,	// the discriminator
+	HAL_WIDE_IF,	// no demodulator: one mixer branch, a carrier off the frequency by f a tone of |f|, up to about
+			// 13 kHz. Its level is held constant: a signal comes and goes against the noise, its AM is lost
+	HAL_WIDE_AM,	// the envelope, at full gain
+} hal_wide_tap_t;
+
+typedef void (*hal_baseband_wide_fn_t)(const int16_t *s, uint16_t n, bool gap, void *ctx);
 
 typedef struct {
 	// Receive: discriminator samples, signed 16 bit, positive = above the carrier
@@ -39,6 +50,23 @@ typedef struct {
 	// Up to max samples (frames x rx_channels) received since the last call; the board buffers 60 ms or more
 	uint16_t (*rx_read)(int16_t *buf, uint16_t max);
 	void (*rx_stop)(void);
+	// Optional: the discriminator at a higher rate, for data a voice band can't carry. fn gets every block of samples
+	// from the provider's task (gap: they don't follow the last block's) and must keep up: a block comes every few
+	// milliseconds. One receiver at a time, this or rx_start's; rx_stop ends either. Audio clocks may run fast
+	// meanwhile, so the owner keeps beeps off
+	uint32_t rx_wide_rate_hz;
+	bool (*rx_wide_start)(hal_baseband_wide_fn_t fn, void *ctx);
+	uint16_t rx_wide_counts_per_khz;	// of the samples through rx_wide_eq; 0 not measured
+	// The wide path's measured inverse, rx_wide_eq_n taps, Q14, newest sample first; negative where the path turns the
+	// discriminator upside down. NULL: flat
+	const int16_t *rx_wide_eq;
+	uint8_t rx_wide_eq_n;
+	// Optional, for a radio whose discriminator can't carry pi/4-DQPSK: true asks for one branch of the signal (above)
+	// from the next rx_wide_start on, false for the discriminator again. NULL, or returning NULL: always the discriminator
+	const hal_baseband_raw_t *(*rx_wide_raw)(bool on);
+	// Optional: what the next rx_wide_start takes, a hal_wide_tap_t, HAL_WIDE_FM again when the owner is done. The
+	// board in its digital mode, as for rx_wide_start; the owner retunes after rx_stop
+	bool (*rx_wide_tap)(uint8_t tap);
 	// Transmit: samples to the modulator, signed 16 bit, positive = above the carrier. The soft modem runs them
 	// through tx_eq first, so the band and scale below are what the path gives with it
 	uint32_t tx_rate_hz;
