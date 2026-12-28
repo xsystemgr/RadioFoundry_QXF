@@ -844,10 +844,25 @@ static bool bench_pin(uint8_t port, uint8_t pin, uint32_t *val, bool write)
 #define TUNE_TOP		4095u
 #define TIMER_CHCTL0_REG(b)	GD32_REG((b) + 0x18u)
 #define TIMER_CH0CV_REG(b)	GD32_REG((b) + 0x34u)
+#if CONFIG_BENCH_DIAG
+static int16_t tune_off;		// PA6 away from rxtune.h's point, for a front end measured elsewhere
+#endif
 static uint32_t tune_duty = 0xFFFFu;
+#if CONFIG_BENCH_DIAG
+static uint32_t tune_base = 0xFFFFu;	// what rxtune.h asked for, before the bench offset
+#endif
 
 static void tune_set(uint32_t duty)
 {
+#if CONFIG_BENCH_DIAG
+	// rxtune.h's points were swept on another radio's front end, so Tools > Board bench moves PA6 either way from
+	// them. Applied here so every path that tunes carries it, and so stepping it re-applies the frequency's own
+	tune_base = duty;
+	if (duty <= TUNE_TOP && tune_off != 0) {
+		int32_t v = (int32_t)duty + tune_off;
+		duty = (uint32_t)(v < 0 ? 0 : v > (int32_t)TUNE_TOP ? (int32_t)TUNE_TOP : v);
+	}
+#endif
 	if (duty > TUNE_TOP) {
 		mcu_pin_in(GPIOA, MCU_PIN(6), MCU_PULL_NONE);
 		TIMER_CTL0(TUNE_TIMER) = 0;
@@ -1077,6 +1092,7 @@ enum {
 	BI_R58,			// the voice filter bypass (0x58): FM's word, digital's, and both filters bypassed
 	BI_TAP_HZ,		// the receive tap: off, 8k, 16k, 32k
 	BI_TX_41, BI_TX_44,	// the transmit gains, stepped by one nibble
+	BI_TUNE,		// the front end's tuning voltage, away from what rxtune.h interpolates
 	BI_RSSI,		// reading: the receiver's level and the chip's flags
 	BI_TAP,			// reading: the tap's samples and level
 	BI_COUNT
@@ -1089,7 +1105,7 @@ static const char *const gpio_mode_name[4] = { "hi-z", "func", "low", "high" };
 static const uint16_t r58_word[3] = { 0x8085u, 0x80E5u, 0x80F5u };
 static const uint32_t tap_rate[4] = { 0u, 8000u, 16000u, 32000u };
 
-static uint8_t r58_sel, tap_sel = 2u;	// 16 kHz, where the family's other radio reads its tap
+static uint8_t r58_sel, tap_sel = 2u;	// 16 kHz, where the family's other radio reads its tap		// PA6 away from rxtune.h's point, for a front end measured elsewhere
 
 static uint8_t bench_mode_of(uint8_t pin)
 {
@@ -1135,6 +1151,12 @@ bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t 
 	case BI_TX_44:
 		str_copy(name, nlen, "tx 44");
 		sb_hex(&b, tx_last_44, 4);
+		break;
+	case BI_TUNE:
+		// rxtune.h's points were swept on another radio's front end, so what this one peaks at is open. The
+		// offset moves PA6 either way from what the table gives for the frequency tuned
+		str_copy(name, nlen, "tune");
+		sb_i32(&b, tune_off);
 		break;
 	case BI_RSSI:
 		// What the receiver heard at the last status read, so a GPIO change is judged without leaving the screen
@@ -1189,6 +1211,17 @@ void djmd5_bench_step(uint8_t i, int8_t delta)
 	case BI_TX_44:
 		// The transmit gain's nibble, tried between key-ups: the next transmission writes it
 		tx_last_44 = (uint16_t)((tx_last_44 & ~0x0F00u) | (((tx_last_44 >> 8) + fwd) & 0x0Fu) << 8);
+		break;
+	case BI_TUNE:
+		// 128 a step, which is about a thirtieth of the range: coarse enough to hear a peak move, fine enough
+		// not to jump over one
+		tune_off = (int16_t)(tune_off + (delta >= 0 ? 128 : -128));
+		if (tune_off > 2048) {
+			tune_off = -2048;
+		} else if (tune_off < -2048) {
+			tune_off = 2048;
+		}
+		tune_set(tune_base);	// the frequency's own point, with the new offset
 		break;
 	default:
 		break;	// the readings

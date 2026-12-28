@@ -231,11 +231,29 @@ effect at once:
 | `0x58` | `fm`, `digital`, `flat` | the voice filters the stock firmware bypasses on a digital channel (above). A flat path is what a software mode needs |
 | `tap` | off, 8k, 16k, 32k | what the receive tap can carry, without an image for each rate |
 | `tx 44` | the gain's nibble | transmit level, tried between key-ups |
+| `tune` | PA6, 128 a step either way | `rxtune.h`'s points were swept on the AT-D878UVII's front end, not this one |
 | `rx` | — | the level and flags the last status read saw, so a change above is judged without leaving the screen |
 | `tap n` | — | samples and level from the tap: whether it delivers at all |
 
 Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
 source with what was heard written beside it.
+
+### The receiver's sensitivity is unproven on this radio
+
+Nothing has shown this receiver to be sensitive. The strongest reading taken on it, -48 dBm with DMR decoding, was
+another handheld in the same room, which a deaf receiver hears too, and what has been reported since is weak on both
+bands at once.
+
+Two of the things that decide sensitivity were measured on **the AT-D878UVII and carried over unchanged**:
+
+- the receive GPIO word, `0x1F = 0x9003` in `rf_gpio.h`. On that radio GPIO0 high and GPIO7 low together are worth
+  about 70 dB, GPIO0 high alone about 48 and GPIO7 low alone about 15 ([its bring-up log](../testing/d878uv-bringup.md)
+  session 43), and before that combination was found it was about 60 dB short exactly as this radio seems to be
+- the front end's tuning voltage, `rxtune.h`, swept on that radio's front end at 16 frequencies (session 44)
+
+So the right combination for this radio is open, on both counts, and the bench rows above are there to settle it:
+tune to a steady signal, watch the `rx` row, and step `GPIO0`, `GPIO7` and `tune`. That log is worth reading first -
+it records what did **not** move the sibling's floor, which is most of the board.
 
 ### Where to start
 
