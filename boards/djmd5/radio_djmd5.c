@@ -1141,6 +1141,9 @@ static void bench_u(sbuf_t *b, uint32_t v) { sb_u32(b, v, 1); }
 #define SWEEP_SETTLE_MS	120u	// and ignore this much of it while the chip follows
 #define SWEEP_RF_N	16u	// GPIO0 by GPIO7, four modes each
 #define SWEEP_TUNE_N	33u	// -2048 to 2048 in steps of 128
+// A run with nothing on the channel compares one noise floor against another and answers with whichever setting is
+// noisiest, which is worse than no answer because it looks like one. Below this the run says so instead
+#define SWEEP_MIN_DBM	(-112)
 
 static uint8_t sweep_mode;	// 0 idle, BI_SWEEP_RF or BI_SWEEP_TUNE while running
 static uint8_t sweep_at;	// the candidate being held
@@ -1150,7 +1153,17 @@ static uint8_t sweep_best;	// and the best candidate so far, with what it read
 static int16_t sweep_best_score;
 static uint8_t sweep_best_rssi, sweep_best_noise;
 static uint8_t sweep_rssi_at_peak, sweep_noise_at_peak;
-static bool sweep_ran;		// a run has finished, so the row shows what it found
+static uint8_t sweep_from;	// the candidate the run started from, to put back if nothing is heard
+// What each run settled on, kept apart. One shared slot showed whichever ran last on both rows, so a tune run's
+// numbers appeared against the RF row too and read as two measurements agreeing when there was only ever one
+static uint8_t sweep_done_rssi[2], sweep_done_noise[2];
+static bool sweep_done[2];
+
+// Which slot a row keeps its result in
+static inline uint8_t sweep_slot(uint8_t which)
+{
+	return which == BI_SWEEP_RF ? 0u : 1u;
+}
 
 static void sweep_apply(uint8_t which, uint8_t i)
 {
@@ -1206,9 +1219,14 @@ static void sweep_poll(void)
 	sweep_peak = -32768;
 	sweep_since = now;
 	if (sweep_at >= n) {
-		sweep_apply(sweep_mode, sweep_best);	// finish on what heard most
+		// Finish on what heard most, unless nothing was heard: then put back what the run started from, so a
+		// run with no signal leaves the radio where it was instead of on the noisiest setting it found
+		sweep_apply(sweep_mode, rssi_dbm(sweep_best_rssi) > SWEEP_MIN_DBM ? sweep_best : sweep_from);
+		uint8_t slot = sweep_slot(sweep_mode);
+		sweep_done_rssi[slot] = sweep_best_rssi;
+		sweep_done_noise[slot] = sweep_best_noise;
+		sweep_done[slot] = true;
 		sweep_mode = 0u;
-		sweep_ran = true;
 		return;
 	}
 	sweep_apply(sweep_mode, sweep_at);
@@ -1223,8 +1241,12 @@ static void sweep_start(uint8_t which)
 	sweep_best_score = -32768;
 	sweep_best_rssi = 0u;
 	sweep_best_noise = 255u;
-	sweep_ran = false;
+	sweep_done[sweep_slot(which)] = false;
 	sweep_since = hal_millis();
+	// Where it started, so a run that hears nothing can put it back
+	sweep_from = which == BI_SWEEP_RF
+			 ? (uint8_t)((((rf_gpio_rx >> 0) & 3u) * 4u) + ((rf_gpio_rx >> 14) & 3u))
+			 : (uint8_t)((tune_off / 128) + 16);
 	sweep_apply(which, 0u);
 }
 
@@ -1243,14 +1265,21 @@ static void sweep_text(sbuf_t *b, uint8_t which)
 		sb_str(b, "wait");	// the other one is running
 		return;
 	}
-	if (!sweep_ran) {
+	uint8_t slot = sweep_slot(which);
+	if (!sweep_done[slot]) {
 		sb_str(b, "ready");
 		return;
 	}
+	if (rssi_dbm(sweep_done_rssi[slot]) <= SWEEP_MIN_DBM) {
+		// Nothing was heard the whole way through, so there was nothing to compare: say that rather than
+		// report the loudest patch of noise as a setting
+		sb_str(b, "no signal");
+		return;
+	}
 	sb_str(b, "best ");
-	sb_i32(b, rssi_dbm(sweep_best_rssi));
+	sb_i32(b, rssi_dbm(sweep_done_rssi[slot]));
 	sb_str(b, " n");
-	sb_u32(b, sweep_best_noise, 1);
+	sb_u32(b, sweep_done_noise[slot], 1);
 }
 
 bool djmd5_bench_item(uint8_t i, char *name, uint8_t nlen, char *value, uint8_t vlen)

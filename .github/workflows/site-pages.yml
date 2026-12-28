@@ -16,7 +16,9 @@ name: Web site (GitHub Pages)
 
 on:
   push:
-    branches: [main, djmd5-anytone]
+    # Every branch, rather than a list: naming the branch a port happens to live on would name a radio here, and the
+    # site builds the same way whichever branch it is read from
+    branches: ["**"]
     paths:
       - "site/**"
       - "docs/**"

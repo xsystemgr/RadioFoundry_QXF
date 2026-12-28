@@ -239,34 +239,45 @@ effect at once:
 Nothing is stored: the radio comes back on what it was built with, and a value that proves better belongs in the
 source with what was heard written beside it.
 
-### The receiver's sensitivity is unproven on this radio
+### What the receiver turned out to be
 
-Nothing has shown this receiver to be sensitive. The strongest reading taken on it, -48 dBm with DMR decoding, was
-another handheld in the same room, which a deaf receiver hears too, and what has been reported since is weak on both
-bands at once.
+The receiver is **not deaf**, and the figure that said it was had nothing behind it.
 
-Two of the things that decide sensitivity were measured on **the AT-D878UVII and carried over unchanged**:
+Measured against a reference radio on the same repeater at the same moment (2026-12-28): this radio read **-99 dBm**
+and a Baofeng UV-17 beside it read about **-95 to -90 dBm** on 438.975 MHz. A few dB between two different signal
+meters is agreement, so the front end, the receive GPIO word carried over from the AT-D878UVII and the band filters
+are all doing their job. The earlier reading of -48 dBm from a handheld in the same room says the same thing: a
+receiver 50 dB short does not produce it.
 
-- the receive GPIO word, `0x1F = 0x9003` in `rf_gpio.h`. On that radio GPIO0 high and GPIO7 low together are worth
-  about 70 dB, GPIO0 high alone about 48 and GPIO7 low alone about 15 ([its bring-up log](../testing/d878uv-bringup.md)
-  session 43), and before that combination was found it was about 60 dB short exactly as this radio seems to be
-- the front end's tuning voltage, `rxtune.h`, swept on that radio's front end at 16 frequencies (session 44)
+What was wrong was quality, not level, and the offender was the **front end's tuning voltage**. `rxtune.h`'s points
+were swept on the AT-D878UVII's front end, and this radio's sits 128 counts above them. Found by ear on a live
+repeater: the recovered audio was cleanest at `tune` +128, while the level barely moved across the whole range.
+`RXTUNE_OFFSET` in `rxtune.h` carries it, and `rxTuneTest` pins what it comes to.
 
-**What this radio chose (2026-12-28, one run on one radio):** the sweep settled on **GPIO0 low and GPIO7 high**,
-which is the inverse of the AT-D878UVII's pair, with `tune` at -640 and a best of -80 dBm. That run scored on level
-alone, so it is a lead and not yet a finding - a front end opened the wrong way reads a higher level on noise - and
-the sweep scores against noise now. Nothing in the source has been changed for it: it wants a second run that both
-scores properly and is confirmed by ear on a signal that can be heard.
+**One radio, one frequency, UHF.** A constant bias is the simplest reading of a front end that differs from the one
+that was swept, but VHF has not been listened to and may want a figure of its own.
 
-So the right combination for this radio is open, on both counts, and the bench rows above are there to settle it:
-tune to a steady signal and run `sweep rf`, then `sweep tune`. Each holds a candidate, reads the chip's level
-directly rather than waiting for the status call, keeps the best it saw and finishes on it, so finding the
-combination needs neither an ear nor a notebook. The signal has to be there for the whole run, since the sweep
-compares one candidate against the next and a carrier that comes and goes is scored as whichever setting it arrived
-on; analog or digital makes no difference, because what is measured is the carrier and not what rides on it.
+### What the sweep could not do, and why
 
-That log is worth reading first - it records what did **not** move the sibling's floor, which is most of the board,
-and a sweep that moves nothing says the same thing here.
+Two sweeps were run over the receive GPIO pair before the tuning voltage was suspected, and neither could have found
+anything, for reasons worth recording:
+
+- **It scored on signal level, and the fault did not change the level.** A tuning voltage 128 counts off wrecks the
+  recovered audio and leaves the level where it was. No amount of scoring in dBm reaches that; an ear reaches it in
+  a minute. Pick the instrument for the quantity.
+- **A run with nothing on the channel compares one noise floor against another** and answers with whichever setting
+  was noisiest, which is worse than no answer because it looks like one. Two runs did exactly this and returned
+  -80 dBm and -98 dBm, two measurements of nothing. The rows say `no signal` now and leave the radio as they found
+  it.
+- **Both rows shared one result slot**, so whichever sweep ran last appeared against both. Two rows showing
+  `best -98 n17` read as two measurements agreeing when there had only ever been one. Each row keeps its own now.
+
+The sweeps remain in the bench for the question they can answer - which candidate hears a steady carrier loudest -
+and the signal has to be present for the whole run, since a carrier that comes and goes is scored as whichever
+setting it arrived on. Analog or digital makes no difference: what is measured is the carrier, not what rides on it.
+
+The AT-D878UVII's [bring-up log](../testing/d878uv-bringup.md) is still worth reading, because it records what did
+**not** move that radio's floor, which is most of the board.
 
 ### Where to start
 
