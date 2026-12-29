@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+#
+# One board's image as a GitHub pre-release, by hand (docs/dev/release.md "Release artifacts").
+#
+# release.yml packages every board the registry calls releasable (board.toml [status] release = "stable") and publishes
+# a release. A board still in bring-up is not one of those and must not become one just to be installable: a release
+# marked stable is a claim about the board. This workflow is the other route - it packages the board you name, whatever
+# its status, and publishes the result as a **pre-release**, which the web flasher offers alongside the radio's own
+# "still in development" notice (board.toml [status] level, [flash] notice).
+#
+# The version must be a pre-release name (tools/release_version.py: vYY.M[.N]bN, the bN is what makes it one), so this
+# workflow cannot mint something that reads as a finished release.
+#
+# The image is built here with the board's own toolchain, read from its platform (platform/*/platform.toml
+# [toolchain]), so a board on any platform works without an edit.
+name: Board pre-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Board id, as in boards/<id> (tools/boards.py)
+        required: true
+      version:
+        description: Pre-release name, e.g. v26.12.40b1 (the bN is required)
+        required: true
+
+permissions:
+  contents: write   # creating the release
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read   # pulling a private ghcr.io csky-elf image with the job token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false   # tools/checkout-submodules.sh: the runner image's copies, then the network
+
+      - name: Check the board and the pre-release name
+        id: what
+        env:
+          BOARD: ${{ inputs.board }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import os, sys, tomllib
+          sys.path.insert(0, "tools")
+          import boards, release_version as rv
+          board, version = os.environ["BOARD"], os.environ["VERSION"]
+          reg = boards.load()
+          if board not in reg:
+              sys.exit("no boards/%s in the registry; have: %s" % (board, ", ".join(sorted(reg))))
+          key = rv.parse(version)
+          if key is None:
+              sys.exit("%s is not a release name (tools/release_version.py)" % version)
+          # the pre-release field of the key: a final release sorts above its own pre-releases
+          if key[3][0] != 0:
+              sys.exit("%s is a finished release name; this workflow publishes pre-releases only (add bN)" % version)
+          plat = reg[board].platform.id
+          with open("platform/%s/platform.toml" % plat, "rb") as f:
+              tc = tomllib.load(f)["toolchain"]["id"]
+          print("toolchain=%s" % tc)
+          print("platform=%s" % plat)
+          print("level=%s" % reg[board].data["status"]["level"])
+          EOF
+
+      - name: third_party submodules
+        run: tools/checkout-submodules.sh
+
+      - name: Toolchain (platform.toml [toolchain])
+        id: tc
+        uses: ./.github/actions/toolchain
+        with:
+          toolchain: ${{ steps.what.outputs.toolchain }}
+          image: ${{ vars.RFOUNDRY_CSKY_IMAGE }}
+          registry: ${{ vars.RFOUNDRY_CSKY_REGISTRY }}
+          registry-user: ${{ vars.RFOUNDRY_CSKY_REGISTRY_USER || github.actor }}
+          registry-token: ${{ secrets.RFOUNDRY_CSKY_REGISTRY_TOKEN || github.token }}
+
+      - name: Build and package
+        env:
+          RUN: ${{ steps.tc.outputs.run }}   # empty, or the csky-elf image's run.sh
+          BOARD: ${{ inputs.board }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          $RUN make "BOARD=$BOARD"
+          # release.py refuses an image that reaches into a codec sector or carries the codec signature, so the
+          # radio's own codec is never part of what this publishes
+          $RUN python3 tools/release.py --board "$BOARD" --version "$VERSION" --out dist
+          ls -l dist
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD: ${{ inputs.board }}
+          VERSION: ${{ inputs.version }}
+          LEVEL: ${{ steps.what.outputs.level }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -eu
+          {
+            echo "Built from \`$REF\` for the \`$BOARD\` board, whose status is **$LEVEL**."
+            echo
+            echo "A pre-release, not a release: it is here so the web flasher can install it, not because the"
+            echo "firmware has been checked on a handset. Read the radio's page and its install notice first,"
+            echo "keep verified backups and keep a way back."
+          } > notes.md
+          gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$REF" \
+            --title "$VERSION" --notes-file notes.md --prerelease

@@ -48,11 +48,45 @@ jobs:
           python-version: "3.12"
       - name: Install the site generator's dependencies
         run: pip install -r site/requirements.txt
+      - name: Firmware images for the flasher
+        # Upstream's site build takes these from the Cloudflare project (site/cloudflare-build.sh): the newest stable
+        # release's rfoundry-* assets into a directory, which site/build.py --firmware copies to firmware/<board>/.
+        # Without them the flasher has no image for any radio and can install nothing, so this does the same from this
+        # repository's own releases. Pre-releases count here, which is how a board still in bring-up becomes
+        # installable (board-prerelease.yml); the flasher still shows that radio's "in development" notice. A
+        # repository with no releases yet leaves the directory empty and the site builds as before.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p build/dist
+          python3 - <<'EOF'
+          import json, os, subprocess, sys, urllib.request
+          sys.path.insert(0, "tools")
+          import release_version as rv
+          out = subprocess.run(["gh", "api", "repos/%s/releases?per_page=30" % os.environ["GITHUB_REPOSITORY"]],
+                               capture_output=True, text=True)
+          if out.returncode != 0:
+              print("no releases read (%s); the flasher gets no images" % out.stderr.strip().splitlines()[-1:])
+              sys.exit(0)
+          named = {r["tag_name"]: r for r in json.loads(out.stdout)
+                   if not r.get("draft") and rv.parse(r["tag_name"]) is not None}
+          newest = rv.newest(list(named))
+          if not newest:
+              print("no release with a release name yet; the flasher gets no images")
+              sys.exit(0)
+          print("newest release", newest, "(pre-release)" if named[newest].get("prerelease") else "")
+          for a in named[newest]["assets"]:
+              if a["name"].startswith("rfoundry-"):
+                  urllib.request.urlretrieve(a["browser_download_url"], os.path.join("build/dist", a["name"]))
+                  print("asset", a["name"])
+          EOF
+
       - name: Build
         # --strict so a warning fails here rather than reaching the published site: a feature switch with no row in
         # the feature matrix, a broken link or a missing translation all warn
         run: |
-          python3 site/build.py --out build/site --strict \
+          python3 site/build.py --out build/site --strict --firmware build/dist \
             --repo-url "${{ github.server_url }}/${{ github.repository }}" \
             --ref "${{ github.ref_name }}"
       - uses: actions/upload-pages-artifact@v3
