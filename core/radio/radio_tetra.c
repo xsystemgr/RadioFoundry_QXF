@@ -192,6 +192,10 @@ void radio_tetra_load(void)
 	(void)settings_blob_load(SETTINGS_BLOB_TETRA, blob_parse, NULL);
 #else
 	(void)blob_parse;
+	// Nothing was kept, so every field is zero - and band 0 is tetra_bands[0], 390-395 MHz, which a 400-480 MHz
+	// radio cannot even tune. A search would walk a band it can hear nothing in and never reach the one the
+	// network is on. Every band instead, and board_tetra_in_band skips the ones out of reach
+	keep.band = TETRA_BAND_ALL;
 #endif
 }
 

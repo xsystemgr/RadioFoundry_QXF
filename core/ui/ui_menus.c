@@ -6838,7 +6838,13 @@ static void tools_select(uint16_t row, bool hold)
 	case T_BENCH: ui_push(SCR_BOARD_BENCH, 0); break;
 #endif
 #if CONFIG_TETRA
-	case T_TETRA: ui_tetra_open(); break;	// starts the receiver, then pushes the screen (ui_tetra.c)
+	case T_TETRA:
+		// On the frequency showing now, not on whatever a cell search happens to find. Nothing is kept
+		// across a power cycle here (radio_tetra.c), so without this the mode opens on nothing at all
+		if (!ui_tetra_from_vfo(ui_svc_view.ch.rx_hz)) {
+			ui_tetra_open();
+		}
+		break;
 #endif
 	default: break;
 	}
