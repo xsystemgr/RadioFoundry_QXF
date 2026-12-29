@@ -253,6 +253,14 @@ is about 15.1 KB, or about 13.1 KB with the **speech** ring halved from 256 ms t
 margin of about 1.7 KB. The **sample** ring stays at 128 ms: that is the one that has to survive a redraw during a
 call.
 
+**What it came to (2026-12-29).** The mode is ported and the image builds, at **99.27 % of this radio's RAM**: 97,320
+B of 98,032, with **712 B to spare**. The sample ring had to go to **64 ms** after all - at 128 ms the image is 3,384 B
+over and at 96 ms 1,336 B over - so the one thing the owner asked to keep is the one thing that did not fit. Raising it
+again means finding 2 KB somewhere else.
+
+Nothing here has been heard on a radio, and `rx_wide_counts_per_khz` is still the unmeasured 1000 the first attempt
+carried. If nothing locks, doubt that number before the engine.
+
 **What this radio's owner chose (2026-12-29):** everything above, APRS and satellite included, even though those two
 free almost nothing. Their four come to 12,856 B, which is about 250 B short of what the mode needs, so the codeplug
 service goes with them and the image has about 2.1 KB to spare:

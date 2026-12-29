@@ -763,6 +763,22 @@ static bool text_page_key(const input_event_t *ev, uint16_t *first, uint16_t max
 	return true;
 }
 
+// Paging keys for a screen that draws text rather than rows: up and down, and the encoder by its step, held inside
+// 0..max. Used by the TETRA voice screen (ui_tetra.c)
+bool ui_text_page_key(const input_event_t *ev, uint16_t *first, uint16_t max)
+{
+	int dir = ev->action == ACT_NAV_UP ? -1 : ev->action == ACT_NAV_DOWN ? 1 :
+		ev->action == ACT_ENC_STEP ? (ev->value > 0 ? 1 : -1) : 0;
+	if (dir == 0 || (ev->gesture != GESTURE_PRESS && ev->gesture != GESTURE_REPEAT && ev->gesture != GESTURE_LONG &&
+			ev->action != ACT_ENC_STEP))
+		return false;
+	int n = ev->action == ACT_ENC_STEP ? (ev->value < 0 ? -ev->value : ev->value) : 1;
+	int f = *first + dir * n;
+	*first = (uint16_t)(f < 0 ? 0 : f > max ? max : f);
+	ui_dirty();
+	return true;
+}
+
 // ======================= Messages =======================
 
 #define MSG_APRS_ARG	0x8000u
@@ -2262,6 +2278,13 @@ void ui_menus_text_from(const char *start, uint8_t max, void (*done)(void))
 const char *ui_menus_text_kept(void)
 {
 	return text_name_buf;
+}
+#endif
+#if CONFIG_TETRA
+void ui_menus_name_text(char *target, uint8_t max, void (*done)(void))
+{
+	text_open(target, max, SCR_TEXT);
+	text_done = done;
 }
 #endif
 #if CONFIG_SATELLITE_TLE
@@ -6649,9 +6672,9 @@ static bool tool_shown(uint16_t i)
 		return CONFIG_BENCH_DIAG && board.bench_item != NULL;
 	}
 	if (i == T_TETRA) {
-		// Only where the board's tap is wide enough to carry TETRA: offering a mode that cannot work is
-		// worse than not offering it
-		return CONFIG_TETRA && board.tetra_state != NULL;
+		// Only where the board's wide receive path can carry it (radio_tetra_fits): offering a mode that
+		// cannot work is worse than not offering it
+		return CODEPLUG_RUNS_TETRA;
 	}
 	return (i != T_POSITION || CONFIG_GPS) && (i != T_DIAG || CONFIG_DIAG) && i != T_ZONE_OFFER &&
 	       (i != T_SATELLITE || CONFIG_SATELLITE_TLE) && (i != T_ROOMS || CONFIG_YSF);
@@ -6815,7 +6838,7 @@ static void tools_select(uint16_t row, bool hold)
 	case T_BENCH: ui_push(SCR_BOARD_BENCH, 0); break;
 #endif
 #if CONFIG_TETRA
-	case T_TETRA: ui_push(SCR_TETRA, 0); break;
+	case T_TETRA: ui_tetra_open(); break;	// starts the receiver, then pushes the screen (ui_tetra.c)
 #endif
 	default: break;
 	}
@@ -6867,97 +6890,10 @@ static const ui_scr_def_t bench_screen = {
 };
 #endif
 
-// ======================= Tools > TETRA (CONFIG_TETRA) =======================
-// What the board's TETRA receiver makes of what it hears. Opening the screen starts the receiver and leaving it puts
-// the front end back, so the wide filter TETRA needs is in force only while someone is looking. Receive only, and no
-// speech: this says whether a carrier is there and whether the symbol layer has it (docs/spec/tetra-fm.md)
 #if CONFIG_TETRA
-#include "tetra/tetra_acelp.h"
-
-enum { TET_STATE, TET_QUALITY, TET_OFFSET, TET_VOICE, TET_ROWS };
-
-static bool tetra_up;
-
-static void tetra_enter(void)
-{
-	tetra_up = board.tetra_start != NULL && board.tetra_start();
-}
-
-static void tetra_leave(void)
-{
-	if (board.tetra_stop != NULL) {
-		board.tetra_stop();
-	}
-	tetra_up = false;
-}
-
-static uint16_t tetra_count(void)
-{
-	if (board.tetra_poll != NULL) {
-		tetra_up = board.tetra_poll();	// once per refresh, before the rows are built from it
-	}
-	return TET_ROWS;
-}
-
-static void tetra_item(uint16_t row, ui_item_t *it)
-{
-	bool locked = false;
-	uint8_t err = 0;
-	int16_t off = 0;
-	uint32_t samples = 0;
-	sbuf_t b;
-
-	if (board.tetra_state != NULL) {
-		board.tetra_state(&locked, &err, &off, &samples);
-	}
-	sb_init(&b, it->label, sizeof it->label);
-	switch (row) {
-	case TET_STATE:
-		sb_str(&b, tr(TRN(LABEL_TETRA_SIGNAL, "Signal")));
-		sb_str(&b, "  ");
-		// No samples at all is the tap, not the signal, and saying "searching" there would send someone
-		// looking for a transmission that the radio could not have heard either way
-		sb_str(&b, !tetra_up || samples == 0u ? tr(TRN(VALUE_TETRA_NO_TAP, "No receiver"))
-						     : locked ? tr(TRN(VALUE_TETRA_LOCKED, "Locked"))
-							      : tr(TRN(VALUE_TETRA_SEARCHING, "Searching")));
-		break;
-	case TET_QUALITY:
-		// err is how far the symbols sit from a quadrant: 0 perfect, 22 a random input. Shown as what is left
-		sb_str(&b, tr(TRN(LABEL_TETRA_QUALITY, "Quality")));
-		sb_str(&b, "  ");
-		if (!tetra_up || samples == 0u) {
-			sb_str(&b, "-");
-		} else {
-			sb_u32(&b, err >= 22u ? 0u : (uint32_t)((22u - err) * 100u / 22u), 1);
-			sb_str(&b, "%");
-		}
-		break;
-	case TET_VOICE:
-		// ETSI's speech codebooks are not in this image and never will be: tools/tetra_tables.py writes them
-		// into it from the archive ETSI publishes, on the owner's own computer. Asking the decoder here is
-		// also what keeps the room for them in the image, which the linker drops when nothing refers to it
-		sb_str(&b, tr(TRN(LABEL_TETRA_VOICE, "Voice")));
-		sb_str(&b, "  ");
-		sb_str(&b, tetra_tables_ok(tetra_tables_room()) ? tr(TRN(VALUE_TETRA_CODEC_IN, "Codec loaded"))
-								: tr(TRN(VALUE_TETRA_CODEC_OUT, "No codec")));
-		break;
-	default:
-		sb_str(&b, tr(TRN(LABEL_TETRA_OFFSET, "Offset")));
-		sb_str(&b, "  ");
-		if (!tetra_up || samples == 0u || !locked) {
-			sb_str(&b, "-");	// unlocked, the offset is wherever the loop happens to sit
-		} else {
-			sb_i32(&b, off);
-			sb_str(&b, " Hz");
-		}
-		break;
-	}
-}
-
-static const ui_scr_def_t tetra_screen = {
-	.name = "tetra", .flags = SF_LIST | SF_NUMBERED, .prefix = TRX(TITLE_TETRA, "TETRA"),
-	.count = tetra_count, .item = tetra_item, .enter = tetra_enter, .leave = tetra_leave,
-};
+extern const ui_scr_def_t ui_tetra_screen, ui_tetra_groups_screen, ui_tetra_voice_screen,
+	ui_tetra_info_screen, ui_tetra_search_screen, ui_tetra_mems_screen, ui_tetra_mem_screen,
+	ui_tetra_key_screen;	// ui_tetra.c
 #endif
 
 static const ui_scr_def_t tools_screen = {
@@ -8751,7 +8687,10 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 	[SCR_BOARD_BENCH] = &bench_screen,
 #endif
 #if CONFIG_TETRA
-	[SCR_TETRA] = &tetra_screen,
+	[SCR_TETRA] = &ui_tetra_screen, [SCR_TETRA_GROUPS] = &ui_tetra_groups_screen,
+	[SCR_TETRA_VOICE] = &ui_tetra_voice_screen, [SCR_TETRA_INFO] = &ui_tetra_info_screen,
+	[SCR_TETRA_KEY] = &ui_tetra_key_screen, [SCR_TETRA_SEARCH] = &ui_tetra_search_screen,
+	[SCR_TETRA_MEMS] = &ui_tetra_mems_screen, [SCR_TETRA_MEM] = &ui_tetra_mem_screen,
 #endif
 	[SCR_TOOLS] = &tools_screen, [SCR_SETTINGS] = &settings_screen, [SCR_GROUP] = &group_screen,
 	[SCR_PICKER] = &picker_screen, [SCR_INFO] = &info_screen, [SCR_CONFIRM] = &confirm_screen,

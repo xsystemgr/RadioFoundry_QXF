@@ -15,6 +15,7 @@
 #include "app/watchdog.h"
 #endif
 #include "radio/radio_tetra.h"
+#include "radio/radio_tetra_mem.h"
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_bands.h"
 #include "radio/radio_p25.h"
@@ -43,15 +44,15 @@
 #include "ui/i18n.h"
 #include "dsp/rx_agc.h"
 
-#define RING		4096u	// samples, a power of two: 128 ms at 32 kHz; a call and a redraw together take their time
+#define RING		RADIO_TETRA_RING	// samples, a power of two: 128 ms at 32 kHz; a call and a redraw together take their time
 #define BLOCK		128u	// samples a turn
 #define TICK_MS		20u
-#define PCM_RING	2048u	// speech at 8 kHz, a power of two: 256 ms
+#define PCM_RING	RADIO_TETRA_PCM_RING	// speech at 8 kHz, a power of two: 256 ms
 #define PCM_PRIME	720u	// queued before a call starts to play: a frame in 18 carries no speech
 #define PRIME_BLOCKS	2u	// and this many blocks more: a call that starts at that frame leaves 7 ms without them
 #define CUT_MS		600u	// the queue ran dry and speech goes on within this: a hole in a call
 #define TASK_STACK	256u	// words, the RTOS's; the work runs on the one below (on_stack.h)
-#define STACK		6144u
+#define STACK		RADIO_TETRA_STACK
 #define STACK_FILL	0x5AA5A55Au
 // The radio task's, below audio and the modem. Above input: where the keypad shares the display's bus, a key scan waiting
 // for it lends the UI the input task's priority for a whole redraw, 80 ms
@@ -59,13 +60,7 @@
 #define HZ_START	390000000u
 #define HEARD_MS	400u		// a call is being heard until this long after its last frame
 
-typedef struct {
-	tetra_rx_t rx;
-	tetra_scan_t scan;
-	int16_t ring[RING];
-	int16_t pcm[PCM_RING];
-	uint64_t stack[STACK / 8u];
-} mem_t;
+typedef radio_tetra_mem_t mem_t;	// radio_tetra_mem.h: the shared engine memory is sized from it
 
 static mem_t *volatile mem;		// while running
 // Snapshots of the tap for the debug link (tetra_ev section): SNAP samples into the lent memory past mem_t when it has

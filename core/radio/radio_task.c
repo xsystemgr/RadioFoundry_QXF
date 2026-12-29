@@ -1074,6 +1074,11 @@ bool radio_get_dual(radio_dual_ref_t ref[2], uint8_t *sel, uint8_t *at)
 	return false;
 #endif
 }
+#if CONFIG_TETRA
+// TETRA's screen asks the state machine to take the air interface, give it back, or retune (radio_tetra.h)
+void radio_req_tetra(bool on) { post(RREQ_TETRA, on, pdMS_TO_TICKS(50)); }
+void radio_req_tetra_tune(void) { post(RREQ_TETRA, 2, pdMS_TO_TICKS(50)); }
+#endif
 void radio_req_beep(uint8_t b) { post(RREQ_BEEP, b, 0); }
 void radio_req_beep_after(uint8_t b, uint32_t delay_ms) { post_pair(RREQ_BEEP, b, delay_ms, 0); }
 void radio_req_vibrate(uint8_t pattern) { post(RREQ_VIBRATE, pattern, 0); }

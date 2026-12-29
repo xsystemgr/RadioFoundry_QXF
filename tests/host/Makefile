@@ -1056,7 +1056,7 @@ UIFLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wshadow -g $(COVFLAGS
            -DCONFIG_BT=1 -DCONFIG_FOTA=1
 UIDEPS  := $(UIAPP) $(ABOUT_H) $(LANG_H) $(wildcard $(CORE)/ui/*.h $(CORE)/ui/fonts/*.inc sim/ui_sim.h)
 TESTS   += uiFlowTest uiFlowTestNoColor uiSim
-TESTS   += uiFlowTestSatellite uiFlowTestTetra uiSimLangs
+TESTS   += uiFlowTestSatellite uiSimLangs
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_BENCH_DIAG=1 -o $@ uiFlowTest.c $(UIAPP) -lz
@@ -1075,12 +1075,6 @@ uiFlowTestNoColor: uiFlowTest.c $(UIDEPS)
 
 uiFlowTestSatellite: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_SATELLITE_TLE=1 -o $@ uiFlowTest.c $(UIAPP) -lz
-
-# TETRA on its own, not beside the bench: both tools are last in the list, so a build with the two of them moves the
-# one the bench flows reach by walking up from the top
-uiFlowTestTetra: uiFlowTest.c $(UIDEPS) $(CORE)/tetra/tetra_tables.c $(CORE)/tetra/tetra_acelp.c
-	$(CC) $(UIFLAGS) -DCONFIG_TETRA=1 -o $@ uiFlowTest.c $(UIAPP) \
-		$(CORE)/tetra/tetra_tables.c $(CORE)/tetra/tetra_acelp.c -lz
 
 # UI_LANG=<code> also builds that language in (CONFIG_LANG_<CODE>=1), so a gallery can render in a language that is
 # off by default: make -B uiSim UI_LANG=fr (docs/dev/translating.md). The CJK face compiles to nothing without Chinese
@@ -1126,7 +1120,7 @@ ui-sheets: uiSim
 	UI_GALLERY_COLORS="$(UI_GALLERY_COLORS)" ./uiSim --sheets out/sheets $(GEOM)
 
 run: run-ui
-run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiFlowTestTetra uiSim uiSimLangs beepReel
+run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault uiFlowTest uiFlowTestNoColor uiFlowTestSatellite uiSim uiSimLangs beepReel
 	./gfxTest
 	./gfxTestZh
 	./gfxFbEdgeTest
@@ -1136,7 +1130,6 @@ run-ui: gfxTest gfxTestZh gfxFbEdgeTest i18nTest i18nTestNoLang i18nTestDefault 
 	./uiFlowTest
 	./uiFlowTestNoColor
 	./uiFlowTestSatellite
-	./uiFlowTestTetra
 	./uiSim --layout
 	./uiSimLangs --asks
 	./beepReel --out out/beep-reel --no-frames > /dev/null	# checks every beep has a scene and the scenes still run

@@ -64,14 +64,10 @@ void djmd5_rxtap_set_hz(uint32_t hz);
 #if CONFIG_TETRA
 // TETRA receive from the discriminator tap (tetra_djmd5.c), bring-up only: poll hands the tap's samples to the engine
 // and returns whether it is running, state reports what the symbol layer makes of them
-bool djmd5_tetra_start(void);
-void djmd5_tetra_stop(void);
-bool djmd5_tetra_poll(void);
 // The receive audio path's bandwidth (radio_djmd5.c): TETRA needs the chip's wide, digital filter word
 void djmd5_rf_wide_audio(bool wide);
 // The wide raw receive path (baseband_djmd5.c): the discriminator on PC0, pushed to whichever mode asked
 extern const hal_baseband_t djmd5_baseband;
-void djmd5_tetra_state(bool *locked, uint8_t *err_deg, int16_t *off_hz, uint32_t *samples);
 #endif
 
 // PE3 as a power hold line instead of the third LED color (leds.h): a bench reading, off by default

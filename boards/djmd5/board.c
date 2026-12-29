@@ -109,10 +109,6 @@ const board_t board = {
 	// This radio's tap reaches 32 kHz, so it can carry a wide mode (baseband_djmd5.c). Only the rx_wide_* fields
 	// are filled in: DMR here goes through the SCT3258, not a soft modem on this tap
 	.baseband = &djmd5_baseband,
-	.tetra_start = djmd5_tetra_start,
-	.tetra_stop = djmd5_tetra_stop,
-	.tetra_poll = djmd5_tetra_poll,
-	.tetra_state = djmd5_tetra_state,
 #endif
 };
 

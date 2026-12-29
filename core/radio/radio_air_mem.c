@@ -20,6 +20,9 @@ void *radio_air_engine_mem(size_t *len)
 #if CONFIG_YSF
 #include "ysf/ysf_engine.h"
 #endif
+#if CONFIG_TETRA
+#include "radio/radio_tetra_mem.h"
+#endif
 
 // One block for whichever of them runs, 8-aligned as their users check (a uint64_t member is 4-aligned on some
 // cores: C-SKY's ABI, where the engines then refused the block)
@@ -32,6 +35,9 @@ typedef union {
 #endif
 #if RADIO_AIR_VW_OWN
 	radio_air_vw_mem_t vw;
+#endif
+#if CONFIG_TETRA
+	radio_tetra_mem_t tetra;	// the mode's task stack is in it (radio_tetra_mem.h)
 #endif
 	uint64_t u64;
 } engine_mem_t;

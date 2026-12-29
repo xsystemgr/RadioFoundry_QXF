@@ -95,9 +95,14 @@ const hal_baseband_t djmd5_baseband = {
 	.rx_stop = wide_stop,
 	.rx_wide_rate_hz = WIDE_HZ,
 	.rx_wide_start = wide_start,
-	// Not measured on this radio. The mode reads it to scale the discriminator, and 0 tells it to say so rather
-	// than work from a number nobody took (docs/spec/hardware-djmd5.md 8)
-	.rx_wide_counts_per_khz = 0,
+	// **Not measured on this radio.** The mode scales the discriminator by it, and refuses to run at all when it
+	// is 0 (radio_tetra_fits), so a number has to be here for TETRA to be tried. 1000 is the figure the first
+	// attempt at this radio carried, with nothing behind it.
+	//
+	// If nothing ever locks, this is the first thing to doubt, not the engine: the symbol error on Tools > TETRA
+	// stays near a random input's when the scale is wrong, and the carrier offset rails. Measuring it means a
+	// known deviation on the air and reading what the tap returns (docs/spec/hardware-djmd5.md 8)
+	.rx_wide_counts_per_khz = 1000,
 };
 
 #endif	// CONFIG_TETRA

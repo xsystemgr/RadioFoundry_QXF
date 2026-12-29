@@ -61,7 +61,10 @@ typedef enum {
 	SCR_BOARD_BENCH,		// Tools > Board bench: the board's own bench values, stepped on the radio
 #endif
 #if CONFIG_TETRA
-	SCR_TETRA,			// Tools > TETRA: what the board's TETRA receiver makes of the signal
+	// Tools > TETRA (core/ui/ui_tetra.c): the system and the call, its groups and memories, why no call is heard,
+	// a search, and a network's key
+	SCR_TETRA, SCR_TETRA_GROUPS, SCR_TETRA_VOICE, SCR_TETRA_SEARCH, SCR_TETRA_MEMS, SCR_TETRA_MEM, SCR_TETRA_KEY,
+	SCR_TETRA_INFO,
 #endif
 	SCR_COUNT
 } ui_scr_t;
@@ -147,6 +150,18 @@ typedef struct {
 #endif
 	const ui_filter_def_t *filter;			// SF_FILTER: the rows before filtering (NULL: not a filtered list)
 } ui_scr_def_t;
+
+// Paging keys for a screen that draws text rather than rows (ui_menus.c)
+bool ui_text_page_key(const input_event_t *ev, uint16_t *first, uint16_t max);
+#if CONFIG_TETRA
+// Open the text editor on target, at most max characters, and call done when it is accepted
+void ui_menus_name_text(char *target, uint8_t max, void (*done)(void));
+// TETRA (ui_tetra.c): start the receiver and open its screen; the same without the page about ETSI's tables, for a
+// radio that was left in the mode; and the VFO's frequency in the mode it was left in
+void ui_tetra_open(void);
+void ui_tetra_resume(void);
+bool ui_tetra_from_vfo(uint32_t hz);
+#endif
 
 #if CONFIG_YSF
 // Rooms (ui_rooms.c): open its page, or say it needs a YSF channel

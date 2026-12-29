@@ -8,6 +8,9 @@
 #include "board.h"
 #include "radio/voice_gain.h"
 #include "radio/radio_sm.h"
+#if CONFIG_TETRA
+#include "radio/radio_tetra.h"
+#endif
 #include "radio/tones.h"
 #include "settings/settings.h"
 #include "config.h"
@@ -151,7 +154,7 @@ static inline bool air_mode(uint8_t mode)
 }
 // What a scan stop hears of an air mode's call (air_heard)
 enum { AIR_HEARD_NONE, AIR_HEARD_PENDING, AIR_HEARD_PLAYED, AIR_HEARD_OTHER };
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 #define BENCH_HELD(sm)		((sm)->air_bench)	// the debug link's air interface bench has the modem
 #else
 #define BENCH_HELD(sm)		false
@@ -7756,7 +7759,7 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 		deny(sm, TXDENY_HOTSPOT);	// the host link transmits for the hotspot; PTT does nothing until it ends
 		return;
 	}
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	if (sm->air_bench) {
 		deny(sm, TXDENY_BENCH);	// the air interface bench transmits; PTT does nothing until it ends
 		return;
@@ -8281,7 +8284,7 @@ static void hotspot_enter(radio_sm_t *sm, uint32_t rx_hz, uint32_t now_ms)
 	if (sm->hotspot || board.dmr == NULL || sm->ptt || sm->view.state == RS_TX || keyed || sm->dmr_killed) {
 		return;		// refused for now: the hotspot asks again
 	}
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	if (sm->air_bench) {
 		return;		// the air interface bench has the modem
 	}
@@ -8356,7 +8359,7 @@ static void hotspot_leave(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 // --- The debug link's air interface bench (debuglink_air.h): it takes the modem as a hotspot does, and keys only
 // through here ---
 
@@ -8374,6 +8377,52 @@ static void bench_unkey(radio_sm_t *sm)
 
 // The DMR stack and the air modes stopped, the board receiving in its digital mode on the channel's frequency. Refused while
 // transmitting or a hotspot (the bench asks again)
+#if CONFIG_TETRA
+static void bench_enter(radio_sm_t *sm, uint32_t now_ms);
+static void bench_leave(radio_sm_t *sm, uint32_t now_ms);
+
+// TETRA takes the air interface the way the debug link's bench does, because that is what this radio has: one
+// receiver, lent to whoever is using it. arg 1 take it and start, 0 stop and give it back, 2 retune where the mode
+// now says. Upstream also pulls the UI's tool off the channel first; this tree has no such step
+static void tetra_request(radio_sm_t *sm, int32_t arg, uint32_t now_ms)
+{
+	static const subtone_t none = { TONE_NONE, 0 };
+	uint32_t hz;
+
+	// On a TETRA channel the screen shows that channel's receiver, and closing it brings the channel back as
+	// stored: the screen may have moved the frequency
+	if (radio_tetra_on_channel() && arg != 2) {
+		if (arg == 0) {
+			tune(sm, now_ms);
+		}
+		return;
+	}
+	if (arg == 0) {
+		if (radio_tetra_running()) {
+			bench_leave(sm, now_ms);
+		}
+		return;
+	}
+	if (arg == 1) {
+		if (sm->air_bench) {
+			return;			// already, or the debug link has it
+		}
+		bench_enter(sm, now_ms);
+		if (!sm->air_bench) {
+			return;
+		}
+		if (!radio_tetra_begin()) {
+			bench_leave(sm, now_ms);
+			return;
+		}
+	}
+	hz = radio_tetra_hz();
+	if (radio_tetra_running() && board_tetra_in_band(hz)) {
+		board.radio->rx(hz, RADIO_BW_12K5, &none);
+	}
+}
+#endif
+
 static void bench_enter(radio_sm_t *sm, uint32_t now_ms)
 {
 	static const subtone_t none = { TONE_NONE, 0 };
@@ -9671,6 +9720,9 @@ enum {
 };
 
 static const uint8_t req_flags[RREQ_COUNT] = {
+#if CONFIG_TETRA
+	[RREQ_TETRA] = RQ_ALERT,	// the mode's own screen asks for it, not an activity of the user's
+#endif
 	[RREQ_BEEP] = RQ_ALERT,
 	[RREQ_VIBRATE] = RQ_ALERT,
 	[RREQ_VOLUME] = RQ_ALERT,
@@ -10389,7 +10441,7 @@ static void ysf_wx_request(radio_sm_t *sm, uint32_t now_ms)
 }
 #endif
 
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 // RREQ_AIR_BENCH and RREQ_AIR_TX: arg bit 0 on or off, bits 15:8 the debug link's sequence number (0 = none)
 static void bench_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 {
@@ -10419,7 +10471,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		aprs_rf_abort(sm, now_ms);	// the user does something: an APRS transmission gives way
 	}
 	bool busy = sm->view.state == RS_TX || sm->hotspot;	// no retuning while transmitting or a hotspot
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	busy = busy || sm->air_bench;				// ... or while the air interface bench has the modem
 #endif
 	if ((flags & RQ_ALERT) == 0) {
@@ -10551,6 +10603,9 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		}
 		break;
 #endif
+#if CONFIG_TETRA
+	case RREQ_TETRA: tetra_request(sm, req->arg, now_ms); break;
+#endif
 	case RREQ_BEEP: beep_request(sm, req, now_ms); break;
 #if CONFIG_VIBRATE
 	case RREQ_VIBRATE:
@@ -10587,7 +10642,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 		}
 		break;
 #endif
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	case RREQ_AIR_BENCH:
 	case RREQ_AIR_TX: bench_request(sm, req, now_ms); break;
 #endif
@@ -11124,7 +11179,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	own_rx = sm->aprs_phase == APRS_RF_OFF;
 #endif
 	(void)own_rx;
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	if (sm->air_bench) {
 		outputs(sm);
 		return;		// the bench has the modem: no squelch, scan or time-out here (bench_tick caps a keying)
@@ -11494,7 +11549,7 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	}
 #endif
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	if (sm->bench_keyed) {
 		bench_tick(sm, now_ms);
 	}

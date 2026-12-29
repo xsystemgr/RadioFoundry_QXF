@@ -967,6 +967,46 @@ uint32_t ui_freq_entry_hz(const char *digits, uint8_t len)
 	return hz;
 }
 
+#if CONFIG_TETRA
+// The same pair for a TETRA frequency. Networks sit mostly in 380-400 MHz, which no amateur band table has, so a
+// radio whose table reaches across it takes those too (board_tetra_in_band, hal/board.h)
+bool ui_tetra_entry_digit(char *digits, uint8_t *len, char d)
+{
+	if (*len >= UI_ENTRY_MAX)
+		return false;
+	digits[*len] = d;
+	uint32_t lo, hi;
+	entry_range(digits, *len + 1, &lo, &hi);
+	for (int i = 0; i < board_band_count(); i++) {
+		if (lo <= board_bands()[i].hi_hz && hi >= board_bands()[i].lo_hz) {
+			digits[++*len] = 0;
+			return true;
+		}
+	}
+	if (board_tetra_ext() && lo <= BOARD_TETRA_HI_HZ && hi >= BOARD_TETRA_LO_HZ) {
+		digits[++*len] = 0;
+		return true;
+	}
+	digits[*len] = 0;
+	return false;
+}
+
+uint32_t ui_tetra_entry_hz(const char *digits, uint8_t len)
+{
+	if (len < UI_ENTRY_MHZ) {
+		ui_toast(TR(FREQ_TOAST_TYPE_MHZ_DIGITS, "Type at least the MHz digits"));
+		return 0;
+	}
+	uint32_t lo, hi;
+	entry_range(digits, len, &lo, &hi);
+	if (!board_tetra_in_band(lo)) {
+		ui_toast(TR(FREQ_TOAST_NOT_IN_BAND, "Not in a band: type more digits"));
+		return 0;
+	}
+	return lo;
+}
+#endif
+
 static void entry_digit(char d)
 {
 	if (!ui_st.entry)

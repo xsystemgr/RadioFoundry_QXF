@@ -15,6 +15,45 @@
 #include "i18n.h"
 #include "radio/radio.h"
 #include "codeplug/zone_edit.h"
+#if CONFIG_TETRA
+#include "tetra/tetra_rx.h"
+#include "tetra/tetra_scan.h"
+#include "tetra/tetra_mem.h"
+#endif
+#if CONFIG_TETRA
+// The TETRA receiver (core/tetra/tetra_rx.h): its view, false without one on this radio; group row i, false past the
+// end; a group's mark, false when it can't be kept; hear only marked groups
+void ui_svc_tetra_run(bool on);		// the receiver on while a TETRA screen is open
+bool ui_svc_tetra_resume(void);		// at start-up, once: TETRA was open at power off
+bool ui_svc_tetra_view(tetra_view_t *v);
+bool ui_svc_tetra_group(uint8_t i, tetra_heard_t *g);
+bool ui_svc_tetra_mark(uint32_t ssi, bool on);
+void ui_svc_tetra_forget(uint32_t ssi);	// out of the list
+void ui_svc_tetra_filter(bool on);
+// The network's key into the codeplug, in place of the one it had, and into the receiver: alg 1-3 (TEA), key 10 bytes; alg
+// 0 removes it (key NULL). false: busy saving, try again; a write that fails later raises UI_EV_SAVE_FAILED
+bool ui_svc_tetra_key(uint16_t mcc, uint16_t mnc, uint8_t alg, const uint8_t *key);
+void ui_svc_tetra_private(bool on);	// private calls too
+void ui_svc_tetra_roam(bool on);	// move to a neighbor cell by the levels (on at first); off: stay on this one
+bool ui_svc_tetra_direct(bool on);	// direct mode, or the network; false: this radio has no direct mode
+void ui_svc_tetra_tune(uint32_t hz);	// in the mode it is in
+// Searches (tetra_scan.h). Network: until a cell answers. Direct mode: the n channels, or the band with n 0; false when
+// it can't. Stop leaves the receiver where it is
+bool ui_svc_tetra_search(const uint32_t *hz, uint8_t n);
+void ui_svc_tetra_search_stop(void);
+void ui_svc_tetra_search_skip(void);	// direct mode: leave the call it stays on
+bool ui_svc_tetra_reselect(void);	// network: measure the neighbors now, a call too (false: none to measure)
+void ui_svc_tetra_watch(void);		// network: the neighbors' levels are on the screen (each time it is drawn)
+void ui_svc_tetra_vfo_last(bool on);	// from the VFO: the last cell (on) or the VFO's frequency
+void ui_svc_tetra_search_auto(bool on);	// network: by itself, at the start and when the cell is lost
+bool ui_svc_tetra_band(uint8_t i);	// tetra_bands[i]: false where this radio doesn't receive
+void ui_svc_tetra_band_set(uint8_t i);
+void ui_svc_tetra_cells(void);		// network: list the band's cells
+bool ui_svc_tetra_cell(uint8_t i, tetra_scan_cell_t *c);
+// Memories: what it listens to now, without a name; and back to one
+bool ui_svc_tetra_now(tetra_mem_t *m);
+void ui_svc_tetra_recall(const tetra_mem_t *m);
+#endif
 #if CONFIG_SATELLITE_TLE
 #include "satellite/store.h"
 #endif

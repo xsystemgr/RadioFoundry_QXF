@@ -72,7 +72,6 @@
 //   variant             the board suspects the image is for another hardware version, until the next reset
 //   diaglines           the board has diagnostics lines, each wider than most screens, until the next reset
 //   bench               the board offers bench values (Tools > Board bench), until the next reset
-//   tetra               the board's tap carries TETRA (Tools > TETRA), locked on a clean signal
 //   supply:<mv>         no battery, and the board measures its DC input, which reads mv (hal_power_t.supply_mv)
 //   contacts:full       every contact number holds a talkgroup ("Long 31" ...), but every third: a list past 128
 //   contacts:<n>        the same up to contact n (a list just past 128 at 220)
@@ -502,31 +501,6 @@ static void sim_bench_step(uint8_t i, int8_t delta)
 {
 	if (i < 2u)
 		sim_bench_value[i] = (int8_t)(sim_bench_value[i] + delta);
-}
-#endif
-// "tetra": a board whose tap is wide enough for TETRA (board_t.tetra_state), so Tools > TETRA is listed and drawn.
-// Locked with a clean signal, so the rows show what they show when there is something to hear
-#if CONFIG_TETRA
-static bool sim_tetra_running;
-static bool sim_tetra_start(void)
-{
-	sim_tetra_running = true;
-	return true;
-}
-static void sim_tetra_stop(void)
-{
-	sim_tetra_running = false;
-}
-static bool sim_tetra_poll(void)
-{
-	return sim_tetra_running;
-}
-static void sim_tetra_state(bool *locked, uint8_t *err_deg, int16_t *off_hz, uint32_t *samples)
-{
-	*locked = sim_tetra_running;
-	*err_deg = 2u;			// close to a quadrant: 90% quality
-	*off_hz = -120;
-	*samples = sim_tetra_running ? 48000u : 0u;
 }
 #endif
 static const char *const power_names[] = { "50mW", "250mW", "500mW", "750mW", "1W", "2W", "3W", "4W", "5W" };
@@ -1118,11 +1092,7 @@ bool ui_svc_ysf_wx_room(uint8_t i, ysf_wx_room_t *out)
 	return true;
 }
 #endif
-#if CONFIG_TETRA
-// The real one asks the board's baseband for a wide receive path (radio_tetra.c); here the "tetra" keyword stands
-// for a radio that has one
-bool radio_tetra_fits(void) { return board.tetra_state != NULL; }
-#endif
+
 
 // Zones the zone editor wrote (ui_svc_zone_edit, the real zone_edit.c on these fakes): once one is written, every
 // zone is a copy here, which the editor changes
@@ -3119,12 +3089,6 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	board.bench_item = NULL;		// most boards offer none, and then the tool is not listed
 	board.bench_step = NULL;
 #endif
-#if CONFIG_TETRA
-	board.tetra_state = NULL;		// likewise: only a board with a wide enough tap lists the mode
-	board.tetra_start = NULL;
-	board.tetra_stop = NULL;
-	board.tetra_poll = NULL;
-#endif
 	// The MD-9600's panel names its QUICK and CONTEXT keys in the hints
 	board.quick_label = map == SIM_MAP_P ? "P1" : NULL;
 	board.context_label = map == SIM_MAP_P ? "P2" : NULL;
@@ -4409,16 +4373,6 @@ static bool run_token(char *t, char *err, size_t len)
 		board.bench_item = sim_bench_item;
 		board.bench_step = sim_bench_step;
 		sim_bench_value[0] = sim_bench_value[1] = 0;
-		return true;
-	}
-#endif
-#if CONFIG_TETRA
-	if (strcmp(t, "tetra") == 0) {
-		board.tetra_start = sim_tetra_start;
-		board.tetra_stop = sim_tetra_stop;
-		board.tetra_poll = sim_tetra_poll;
-		board.tetra_state = sim_tetra_state;
-		sim_tetra_running = false;
 		return true;
 	}
 #endif

@@ -187,17 +187,6 @@ typedef struct {
 	// Moves item i by delta and applies it at once, so the next transmission or the signal being heard uses it.
 	// Nothing is stored: the radio comes back on whatever the board was built with
 	void (*bench_step)(uint8_t i, int8_t delta);
-	// Optional (CONFIG_TETRA builds): the board's TETRA receiver. TETRA needs a discriminator tap wider than the other
-	// modes ask for (docs/spec/tetra-fm.md), so only a board that has one fills these in; NULL hides the mode from
-	// the menu rather than offering one that cannot work.
-	// tetra_start puts the front end where TETRA needs it and begins feeding core/tetra; tetra_stop puts back what
-	// receive had. tetra_poll is called while the mode is open, and tetra_state is what the engine makes of the
-	// signal: err_deg is how far the symbols sit from where a quadrant has them, 0 is perfect and 22 is a random
-	// input, and samples says whether anything arrived at all
-	bool (*tetra_start)(void);
-	void (*tetra_stop)(void);
-	bool (*tetra_poll)(void);
-	void (*tetra_state)(bool *locked, uint8_t *err_deg, int16_t *off_hz, uint32_t *samples);
 	// Optional: line i of the board's own debug link view keys as "key=value" (the debug link's `board` section adds
 	// the "board." prefix; the keys are listed in the radio's hardware spec); false past the last line
 	bool (*view_line)(uint8_t i, char *buf, uint8_t len);

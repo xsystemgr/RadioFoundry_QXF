@@ -7,6 +7,11 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
+
+// The air interface lent to something other than the normal receiver: the debug link's bench (CONFIG_AIR_RAW)
+// was the only borrower, and TETRA is another - built without the debug link, so the mechanism cannot be gated on it
+#define RADIO_AIR_LENT	(CONFIG_AIR_RAW || CONFIG_TETRA)
 #include "radio/radio.h"
 #include "radio/radio_squelch.h"
 #include "radio/scan.h"
@@ -220,6 +225,10 @@ typedef enum {
 #if CONFIG_RADIO_DETOUR
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
+#if CONFIG_TETRA
+	RREQ_TETRA,		// TETRA receive (CONFIG_TETRA, radio_tetra.h): arg 1 take the air interface and start,
+				// 0 stop and give it back, 2 retune where the mode now says
+#endif
 	// New request types go above
 
 	RREQ_COUNT		// KEEP LAST: sizes req_flags[] (radio_sm.c)
@@ -413,7 +422,7 @@ typedef struct {
 	bool p25_talk;			// the transmission runs on the voice channel granted to us
 #endif
 #endif
-#if CONFIG_AIR_RAW
+#if RADIO_AIR_LENT
 	bool air_bench;			// the debug link's air interface bench has the modem (RREQ_AIR_BENCH)
 	bool bench_keyed;		// ... and the transmitter keyed for it (RREQ_AIR_TX)
 	uint16_t bench_max_ms;		// its cap
