@@ -26,8 +26,24 @@ AnyTone-family board. The measured sibling to compare against is [d878uv-bringup
 | Display driver (GPIO bit-bang, ST7735S) | ✅ driver complete; color test binary available (§5) |
 | Backlight PWM (TIMER7 CH1N on PB0) | ✅ confirmed; APB2ENR bit 13 for TIMER7 |
 | First boot (green LED) | ✅ firmware flashes and runs; green LED confirms execution |
+| Receive GPIO pair (AT1846S 0x1F) | ✅ GPIO0 low, GPIO7 high — **the opposite of the AT-D878UVII's**, chosen by ear on 2026-12-29 (see below) |
+| Receive tuning voltage (PA6) | ✅ the swept table plus 128 counts (`RXTUNE_OFFSET`), by ear at 438.975 MHz; VHF unconfirmed |
+| Receiver sensitivity | ✅ not deaf: −99 dBm on a repeater a Baofeng UV-17 beside it read about −95 to −90 |
 
 Firmware flashed and confirmed running (2026-12). Green LED lights on power-on.
+
+### The receive GPIO pair, 2026-12-29
+
+`rf_gpio.h` arrived from the AT-D878UVII carrying that radio's pair — GPIO0 high, GPIO7 low, which recovered 70 dB
+there (`d878uv-bringup.md` session 43) — and a citation to a session of *this* radio's bring-up that does not exist.
+So the pair had never been tried here.
+
+Two images were built differing in nothing but the pair, and one repeater was listened to through each. **The
+inverse — GPIO0 low, GPIO7 high — was the clearer**, and is what `rf_gpio.h` now holds.
+
+One radio, one repeater, by ear. That is less than a measurement, and more than the inherited pair ever had here.
+A level reading cannot settle this: an earlier sweep scored candidates on RSSI alone and chose on noise
+([hardware-djmd5.md](../spec/hardware-djmd5.md) 8).
 Display under active bring-up; use the color test binary (§5.1) to verify the panel.
 
 ---
