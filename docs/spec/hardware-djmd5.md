@@ -231,21 +231,36 @@ first pass at these figures read `bss` alone and was about 3 KB too generous on 
 272 B the bootloader keeps (`memory.ld`), so 98,032 B, and what is free is that less `.data + .bss + .rtos_ram +
 ._user_heap_stack`.
 
-Measured that way, with the wide receive path of this section already built in (2026-12-29):
+Measured that way, with the wide receive path of this section already built in (2026-12-29), each switch priced on
+its own from `CONFIG_TETRA=y`:
 
-| Build | RAM free |
-|---|---:|
-| `CONFIG_TETRA=y` as it stands | 6,476 B |
-| and `CONFIG_APRS=n CONFIG_SATELLITE_TLE=n CONFIG_DUAL_WATCH=n` | 9,640 B |
-| and `CONFIG_DEBUGLINK=n CONFIG_CPS_OPENFW=n` | 15,204 B |
+| Off | Frees | RAM free |
+|---|---:|---:|
+| nothing | | 6,476 B |
+| `CONFIG_DUAL_WATCH=n` | 2,728 B | 9,204 B |
+| and `CONFIG_DEBUGLINK=n` | 3,216 B | 12,420 B |
+| and `CONFIG_CPS_OPENFW=n` | 2,348 B | **14,768 B** |
+| `CONFIG_SATELLITE_TLE=n` | **0 B** | - not built on this board, so it frees nothing |
+| `CONFIG_APRS=n` | 436 B | - costs flash here, not RAM |
+
+Two of those are worth reading twice. **Satellite frees nothing at all** on this radio, and **APRS frees 436 B**:
+neither is where the memory is. **Dual watch is**, at 2.7 KB, because a second receiver keeps a second set of state.
+An earlier pass here proposed giving up APRS and satellite, which would have cost the owner a feature they use and
+bought almost nothing.
 
 Replacing `tetra_djmd5.c` with the real mode gives back its receiver state and ring, about 11.8 KB, so the increase
-from the last line is about 15.1 KB against 15,204 B free: a margin of roughly a hundred bytes, which is none. Halving
-the **speech** ring from 256 ms to 128 ms frees 2 KB more and leaves about 2.2 KB, which is a margin. The **sample**
-ring stays at 128 ms: that is the one that has to survive a redraw during a call.
+is about 15.1 KB, or about 13.1 KB with the **speech** ring halved from 256 ms to 128 ms. Against 14,768 B that is a
+margin of about 1.7 KB. The **sample** ring stays at 128 ms: that is the one that has to survive a redraw during a
+call.
 
-So it fits as **a TETRA image in place of an APRS, satellite, debug-link and codeplug-service one** - a build this
-radio's owner chooses, not something a default image grows into.
+So it fits as **a TETRA image without dual watch, the debug link or the codeplug service** - and APRS and satellite
+stay. Program the radio with an ordinary image first, since the codeplug service is one of the three:
+
+```
+make BOARD=djmd5 CONFIG_TETRA=y CONFIG_DUAL_WATCH=n CONFIG_DEBUGLINK=n CONFIG_CPS_OPENFW=n
+```
+
+It is a build this radio's owner chooses, not something a default image grows into.
 
 The mode's task stack living inside that shared block is what makes even this possible: a stack of its own would be
 more static memory again, and this platform builds without FreeRTOS software timers (`configUSE_TIMERS 0`), so there
