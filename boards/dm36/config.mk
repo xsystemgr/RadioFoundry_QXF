@@ -16,4 +16,10 @@ CONFIG_VOX ?= n
 BOARD_NOT_WRITTEN += VOX # the board has no microphone level hook
 BOARD_NOT_WRITTEN += AUDIO_PROBE # the board has no audio tap hook
 
+CONFIG_APPS ?= n
+# The flash-hosted tools need an apps area in the board flash map (hal_flash_map_t apps_addr / apps_size), and
+# this board has none yet: core/apps/apps.c finds nothing and the entries stay empty, so the flash goes to the
+# modes instead. The wide tap the tools sample sits behind this switch too; TETRA keeps its own path
+BOARD_NOT_WRITTEN += APPS # no apps area in the board flash map yet
+
 include boards/dm32/config.mk

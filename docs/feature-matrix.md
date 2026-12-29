@@ -64,7 +64,7 @@ is `tools/bringup.py list --radio <id>`.
 | `m17` | not recorded | not recorded | off | off | off | not recorded | not recorded | off | not recorded |
 | `dpmr` | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded | not recorded |
 | `dpmr_aes` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded | not recorded |
-| `sstv` | off | off | not recorded | off | off | off | off | not recorded | off |
+| `sstv` | off | off | not recorded | off | off | off | off | not recorded | not recorded |
 | `dmr_monitor` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded | not recorded |
 | `panorama` | not recorded | off | not recorded | not recorded | not recorded | off | not recorded | not recorded | not recorded |
 | `ook` | not recorded | not recorded | off | off | off | not recorded | off | off | not recorded |
@@ -72,8 +72,8 @@ is `tools/bringup.py list --radio <id>`.
 | `ysf` | not recorded | not recorded | off | off | off | not recorded | not recorded | off | not recorded |
 | `tetra` | not recorded | off | off | off | off | off | off | off | not recorded |
 | `clock` | not recorded | off | off | off | off | off | off | off | not recorded |
-| `apps` | not recorded | off | off | off | off | off | off | off | not recorded |
-| `lora_tx` | not recorded | off | off | off | off | off | off | off | not recorded |
+| `apps` | not recorded | off | off | off | off | off | off | off | not written |
+| `lora_tx` | not recorded | off | off | off | off | off | off | off | off |
 | `pocsag` | not recorded | not recorded | off | off | off | not recorded | not recorded | off | not recorded |
 | `mbe2400` | not recorded | not recorded | off | off | off | not recorded | not recorded | off | not recorded |
 | `dmr_voice` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | partial, needs re-run | partial, needs re-run | not recorded |
@@ -364,12 +364,12 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `DSTAR` | ● | ● | ○ | ○ | ○ | ● | ● | ○ | ● |
 | `YSF` | ● | ● | ○ | ○ | ○ | ● | ● | ○ | ● |
 | `OOK` | ● | ● | ○ | ○ | ○ | ● | ○ | ○ | ● |
-| `LORA_TX` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
+| `LORA_TX` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `CLOCK` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
 | `DMR_MONITOR` | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
 | `PANORAMA` | ● | ○ | ● | ● | ● | ○ | ● | ● | ● |
-| `APPS` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
-| `SSTV` | ○ | ○ | ● | ○ | ○ | ○ | ○ | ● | ○ |
+| `APPS` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | … |
+| `SSTV` | ○ | ○ | ● | ○ | ○ | ○ | ○ | ● | ● |
 | `TETRA` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
 | `POCSAG` | ● | ● | ○ | ○ | ○ | ● | ● | ○ | ● |
 | `AIR_RAW` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -406,7 +406,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | OOK remote controls: fixed-code 433 MHz remotes (EV1527, PT2262, binary) in named memories, sent with PTT (Tools > OOK remote) | `OOK` | ~4,600 | ~700 | Needs a board that keys its carrier fast enough (`hal_radio_t.ook_start`). Checked on the MD-UV380 against a real receiver; not yet on air on the DM-32UV ([ook.md](spec/ook.md)) |
 | The time of day (Tools > Clock, the status strip): by hand, RDS or the pager, kept by the board's real-time clock; the OOK remotes' timers | `CLOCK` | 4,792 (DM-32UV) | 272 | A board without a real-time clock driver (`board_t.rtc`) forgets it at power-off. Host tests only ([clock.md](spec/clock.md)) |
 | POCSAG paging channels (1200 bit/s, ITU-R M.584): pages for the channel's RIC to the message inbox, messages sent as pages; Tools > Pager, a DAPNET pager: pages, news and the network's clock | `POCSAG` | ~9,500 | — | Needs an air-framed mode and DMR SMS; the engine borrows the DMR vocoder's memory while it runs. Pages received on air from a hotspot; transmit and the pager on host tests only ([pocsag.md](spec/pocsag.md)) |
-| TETRA receive, Tools > TETRA: a network (TMO) or direct mode (DMO), the cell, the groups talking, a group filter, roaming, voice with ETSI's tables added by the user | `TETRA` | ~32,600 | ~4,300 | On on the DM-32UV only, the only board with samples for it ([tetra.md](spec/tetra.md)) |
+| TETRA receive, Tools > TETRA: a network (TMO) or direct mode (DMO), the cell, the groups talking, a group filter, roaming, voice with ETSI's tables added by the user | `TETRA` | ~32,600 | ~4,300 | On where the HR_C7000 wide tap is written. Measured and heard on the DM-32UV only; on the DM-36 the path is the same code with the DM-32UV's equalizer and offset, unmeasured on that radio ([tetra.md](spec/tetra.md)) |
 | What the DMR signal received says about itself, Tools > DMR monitor: addresses, privacy type and key ID, system, slot, color code, bursts, level, bit errors | `DMR_MONITOR` | ~3,000 | ~70 | Off on the MD-9600: no flash left in its images of other languages. Host tests only, not tried on air ([dmr-voice.md](spec/dmr-voice.md)) |
 | RF waterfall, Tools > Panorama: 64 bins swept around the channel, 160 kHz to 6.4 MHz wide, spectrum and waterfall | `PANORAMA` | 2,820* | 2,580 | DM-1701 and UV380: in the release profiles only (measured in scanner), the full image has no flash left. The rows live in the air modes' idle block ([panorama.md](spec/panorama.md)) |
 | Tools kept in the data flash and run from RAM while open: Weather 433, Ships AIS, Marine DSC, Aircraft ACARS, SSB and CW, FT8, 406 beacons, TETRAPOL, and SSTV where its switch is off; the GPS's last position kept and its orbits given at power-on | `APPS` | — | — | On on the DM-32UV only: needs an executable window (`hal_vocoder_t.window`) and an apps area in the data flash. No DMR voice while one is open ([apps.md](spec/apps.md), [gps-aid.md](spec/gps-aid.md)) |
