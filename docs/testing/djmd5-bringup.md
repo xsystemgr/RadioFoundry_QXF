@@ -28,7 +28,8 @@ AnyTone-family board. The measured sibling to compare against is [d878uv-bringup
 | First boot (green LED) | ✅ firmware flashes and runs; green LED confirms execution |
 | Receive GPIO pair (AT1846S 0x1F) | ✅ GPIO0 low, GPIO7 high — **the opposite of the AT-D878UVII's**, chosen by ear on 2026-12-29 (see below) |
 | Receive tuning voltage (PA6) | ✅ the swept table plus 128 counts (`RXTUNE_OFFSET`), by ear at 438.975 MHz; VHF unconfirmed |
-| Receiver sensitivity | ✅ not deaf: −99 dBm on a repeater a Baofeng UV-17 beside it read about −95 to −90 |
+| Receiver sensitivity | ✅ **12 dB recovered 2026-12-29** by driving PC4 low in receive: −73 dBm on a DMR call a Baofeng UV-17 beside it read at −76, where before it read −85 |
+| Antenna path (PC4) | ✅ driven low to receive, high to transmit — it was left floating in receive |
 
 Firmware flashed and confirmed running (2026-12). Green LED lights on power-on.
 
@@ -44,6 +45,18 @@ inverse — GPIO0 low, GPIO7 high — was the clearer**, and is what `rf_gpio.h`
 One radio, one repeater, by ear. That is less than a measurement, and more than the inherited pair ever had here.
 A level reading cannot settle this: an earlier sweep scored candidates on RSSI alone and chose on noise
 ([hardware-djmd5.md](../spec/hardware-djmd5.md) 8).
+
+### The antenna path, 2026-12-29
+
+With the pair above settled, this radio still read **9 dB below** a Baofeng UV-17 beside it on the same DMR call:
+−85 against −76. That figure was already written down for the sibling: driving **PC4** high costs *about 9 dB* and
+"moves the antenna path toward the transmitter" ([d878uv-bringup.md](d878uv-bringup.md) session 42).
+
+Here PC4 was driven high to transmit and **left a floating input the rest of the time**, so in receive it sat
+wherever the board left it. Driven low in `rx()`, the same call read **−73 dBm**: 12 dB recovered, and 3 dB better
+than the reference radio.
+
+`PA4` and `PA5` are still floating inputs that nothing ever drives. Neither has been tried.
 Display under active bring-up; use the color test binary (§5.1) to verify the panel.
 
 ---

@@ -259,6 +259,12 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	if (!rf_ok) {
 		return false;
 	}
+	// The antenna path: PC4 is driven high to transmit, and was left a floating input the rest of the time. On the
+	// AT-D878UVII driving it high costs about 9 dB of receive, which is what it means - it moves the path toward
+	// the transmitter (d878uv-bringup.md session 42). Floating, it sits wherever the board leaves it, and this
+	// radio read 9 dB below a reference receiver on the same call. Driven low it reads 12 dB better: -73 dBm on a
+	// DMR call a Baofeng UV-17 beside it read at -76, where before it read -85 (2026-12-29)
+	mcu_pin_out(PIN_RF_SAFE_PC4, false, false);
 	uint16_t value;
 	rx_tone_type = tone_of(rx_tone, &value);
 	rx_tone_value = value;	// kept so transmit can put it back (below)
