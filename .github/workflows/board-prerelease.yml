@@ -14,9 +14,20 @@
 #
 # The image is built here with the board's own toolchain, read from its platform (platform/*/platform.toml
 # [toolchain]), so a board on any platform works without an edit.
+# Run it by pushing a tag that names the board and the version:
+#
+#   git tag prerelease-dm36-v26.12.40b1 && git push origin prerelease-dm36-v26.12.40b1
+#
+# That tag, not "v*", is the trigger on purpose: release.yml takes "v*" and would publish a whole release beside this
+# one. The release this creates is tagged with the version alone (v26.12.40b1), which is what the flasher and the site
+# read (tools/release_version.py). A tag the token creates starts no further run, so release.yml stays out of it.
+# workflow_dispatch is here too, for a checkout whose default branch carries this file (GitHub only lists a dispatch
+# workflow that the default branch has).
 name: Board pre-release
 
 on:
+  push:
+    tags: ["prerelease-*"]
   workflow_dispatch:
     inputs:
       board:
@@ -45,12 +56,21 @@ jobs:
         env:
           BOARD: ${{ inputs.board }}
           VERSION: ${{ inputs.version }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import os, sys, tomllib
           sys.path.insert(0, "tools")
           import boards, release_version as rv
-          board, version = os.environ["BOARD"], os.environ["VERSION"]
+          board, version, tag = os.environ["BOARD"], os.environ["VERSION"], os.environ["TAG"]
+          if tag:
+              # prerelease-<board>-<version>: the version is the last part, the board the rest
+              rest = tag[len("prerelease-"):]
+              board, _, version = rest.rpartition("-")
+              if not board or not version:
+                  sys.exit("tag %s is not prerelease-<board>-<version>" % tag)
+          if not board or not version:
+              sys.exit("give board and version, or push a prerelease-<board>-<version> tag")
           reg = boards.load()
           if board not in reg:
               sys.exit("no boards/%s in the registry; have: %s" % (board, ", ".join(sorted(reg))))
@@ -66,6 +86,8 @@ jobs:
           print("toolchain=%s" % tc)
           print("platform=%s" % plat)
           print("level=%s" % reg[board].data["status"]["level"])
+          print("board=%s" % board)
+          print("version=%s" % version)
           EOF
 
       - name: third_party submodules
@@ -84,8 +106,8 @@ jobs:
       - name: Build and package
         env:
           RUN: ${{ steps.tc.outputs.run }}   # empty, or the csky-elf image's run.sh
-          BOARD: ${{ inputs.board }}
-          VERSION: ${{ inputs.version }}
+          BOARD: ${{ steps.what.outputs.board }}
+          VERSION: ${{ steps.what.outputs.version }}
         run: |
           set -eu
           $RUN make "BOARD=$BOARD"
@@ -97,10 +119,10 @@ jobs:
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          BOARD: ${{ inputs.board }}
-          VERSION: ${{ inputs.version }}
+          BOARD: ${{ steps.what.outputs.board }}
+          VERSION: ${{ steps.what.outputs.version }}
           LEVEL: ${{ steps.what.outputs.level }}
-          REF: ${{ github.ref_name }}
+          REF: ${{ github.sha }}
         run: |
           set -eu
           {
