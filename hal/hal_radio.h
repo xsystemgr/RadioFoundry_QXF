@@ -16,6 +16,7 @@
 // channel tag), so moving one would read every stored channel as a different mode
 typedef enum { RADIO_MODE_FM, RADIO_MODE_DMR, RADIO_MODE_P25, RADIO_MODE_NXDN, RADIO_MODE_YSF,
 	RADIO_MODE_DSTAR,	// D-STAR DV (core/radio/radio_dstar.c, core/dstar/README.md)
+	RADIO_MODE_TETRA,	// TETRA, receive only (core/radio/radio_tetra.c, core/tetra/README.md)
 } radio_mode_t;
 typedef enum { RADIO_BW_12K5, RADIO_BW_25K } radio_bw_t;
 

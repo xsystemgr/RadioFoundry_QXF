@@ -35,7 +35,7 @@ typedef struct {
 
 // Where the NXDN and YSF engines run: P25's memory while P25 idles, where the board's vocoder doesn't lend P25 its
 // own; else one block both share (radio_air_mem.c), as only one air mode runs at a time. *len: its size; NULL: none
-#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR
+#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR || CONFIG_TETRA
 #include "air/air_session.h"
 // A board whose modem codes the DMR voice has no vocoder on the MCU to lend YSF's VW its memory. With RAM to spare
 // (BOARD_YSF_VW_OWN in its board.mk) the full-rate voice sits after the YSF engine in this block, which holds both.

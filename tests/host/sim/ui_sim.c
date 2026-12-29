@@ -1118,6 +1118,11 @@ bool ui_svc_ysf_wx_room(uint8_t i, ysf_wx_room_t *out)
 	return true;
 }
 #endif
+#if CONFIG_TETRA
+// The real one asks the board's baseband for a wide receive path (radio_tetra.c); here the "tetra" keyword stands
+// for a radio that has one
+bool radio_tetra_fits(void) { return board.tetra_state != NULL; }
+#endif
 
 // Zones the zone editor wrote (ui_svc_zone_edit, the real zone_edit.c on these fakes): once one is written, every
 // zone is a copy here, which the editor changes

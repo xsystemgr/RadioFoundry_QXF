@@ -31,6 +31,15 @@ bool radio_nxdn_fits(void);
 #define CODEPLUG_RUNS_NXDN	0
 #endif
 
+// What runs TETRA: the build (CONFIG_TETRA) and a board whose wide receive path can carry it
+// (core/radio/radio_tetra.c; it asks the board's baseband for rx_wide_start)
+#if CONFIG_TETRA
+bool radio_tetra_fits(void);
+#define CODEPLUG_RUNS_TETRA	radio_tetra_fits()
+#else
+#define CODEPLUG_RUNS_TETRA	0
+#endif
+
 // What runs D-STAR: the build (CONFIG_DSTAR) and a board whose air interface carries it (core/radio/radio_dstar.c)
 #if CONFIG_DSTAR
 bool radio_dstar_fits(void);
@@ -54,6 +63,8 @@ bool radio_ysf_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK && CODEPLUG_RUNS_P25)	/* P25 trunked, receive only (radio_p25.c) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
 	X(5, DMR_AES, "AES", CONFIG_DMR_AES) \
+	X(13, TETRA_DMO, "TETRA DMO", CODEPLUG_RUNS_TETRA)	/* TETRA direct mode, receive only (radio_tetra.c); lyra XE1POC's id */ \
+	X(14, TETRA_TMO, "TETRA TMO", CODEPLUG_RUNS_TETRA)	/* a TETRA network's carrier, receive only (radio_tetra.c) */ \
 	X(9, DSTAR, "D-STAR", CODEPLUG_RUNS_DSTAR)	/* D-STAR DV: UR, RPT1, RPT2 in the tag (core/dstar/dstar_codeplug.c, radio_dstar.c); lyra XE1POC's id */ \
 	X(103, YSF, "YSF", CODEPLUG_RUNS_YSF)	/* 0x67: YSF DN (core/radio/radio_ysf.c) */
 
@@ -86,6 +97,11 @@ enum { CODEPLUG_KIND_NONE = 0, CODEPLUG_KINDS(CODEPLUG_KIND_ENUM) };
 #define CODEPLUG_SYSTYPE_ENUM(id, token, name, built)	CODEPLUG_SYSTYPE_##token = id,
 enum { CODEPLUG_SYSTYPE_NONE = 0, CODEPLUG_SYSTEM_TYPES(CODEPLUG_SYSTYPE_ENUM) };
 #undef CODEPLUG_SYSTYPE_ENUM
+
+static inline bool codeplug_kind_tetra(uint8_t kind)
+{
+	return kind == CODEPLUG_KIND_TETRA_DMO || kind == CODEPLUG_KIND_TETRA_TMO;
+}
 
 // Whether this build runs a kind or a system type: false for 0, 0xFF and every id it doesn't know. The short name shown
 // for one: "?" for an id this build doesn't know

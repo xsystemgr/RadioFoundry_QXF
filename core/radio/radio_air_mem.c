@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The memory the NXDN and YSF engines run in (radio_air.h)
 #include "config.h"
-#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR	// the whole file
+#if CONFIG_NXDN || CONFIG_YSF || CONFIG_DSTAR || CONFIG_TETRA	// the whole file
 #include "board.h"
 #include "radio/radio_air.h"
 #if CONFIG_P25 && !defined(HAL_VOCODER_LEND_BYTES)

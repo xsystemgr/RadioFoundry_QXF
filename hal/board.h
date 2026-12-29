@@ -505,4 +505,25 @@ void board_rf_safe(void);
 // Start-up after the scheduler runs (drivers that sleep), from the first task
 void board_init(void);
 
+
+// TETRA networks sit mostly in 380-400 MHz, which no amateur radio's band table has: a radio rated from 400 MHz
+// would hide the band most of them are in and say nothing about why (core/radio/radio_tetra.c)
+#define BOARD_TETRA_LO_HZ	380000000u
+#define BOARD_TETRA_HI_HZ	400000000u
+
+static inline bool board_tetra_ext(void)
+{
+	for (uint8_t i = 0; i < board.band_count; i++) {
+		if (board.bands[i].lo_hz <= BOARD_TETRA_LO_HZ && board.bands[i].hi_hz >= BOARD_TETRA_HI_HZ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static inline bool board_tetra_in_band(uint32_t hz)
+{
+	return board_in_band(hz, false) || (hz >= BOARD_TETRA_LO_HZ && hz <= BOARD_TETRA_HI_HZ && board_tetra_ext());
+}
+
 #endif
