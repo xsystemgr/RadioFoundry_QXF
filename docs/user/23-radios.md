@@ -17,6 +17,7 @@ and what has been checked on it.
 | [TYT MD-UV380](#tyt-md-uv380) | TYT MD-UV390, Retevis RT3S, TYT MD-UV390 Plus 10 W | Built on the UV380 family code, with the MD-UV380's keys, display, power tables and GPS. Run on radios by community testers. |
 | [TYT MD-9600](#tyt-md-9600) | Retevis RT90 | One image serves every board revision. On a V1-V3 radio, FM and DMR on both bands, DMR voice and data, text messages, roaming, scan, dual watch, APRS, the hotspot, each split duplex half and the USB network services work on air, with every power level checked on a wattmeter on both bands. V4A/V5 boards are detected; on older boards the radio asks for the revision once. Open: V4 boards have not run on a radio, one V4A/V5 report has DMR transmit dropping out (#750), and SFR loses inbound voice frames. |
 | [Retevis RT10](#retevis-rt10) |  | Boots from the boot ROM with the host link, stub entry, the watchdog and the crash log. FM receive with CTCSS/DCS decode, FM transmit, DMR transmit and receive with the radio's own codec, P25 (conventional, and trunked transmit) and NXDN at 4800 bit/s on stored channels, and APRS transmit work on the radio. |
+| [Baofeng DM-36](#baofeng-dm-36) | DM36UV, DM36PRO, DM36 PLUS, DM36Ultra, MD36UV, AT36D, GT36D | Bring-up. Built on the shared HR_C7000 + FD6818 sources with this radio's own wiring, keypad map, bands, flash map and volume curve. The target build and the host tests pass; nothing has been checked on a handset here. |
 <!-- end generated -->
 
 [Planned radios](#planned-radios) lists the radios that aren't built yet.
@@ -817,6 +818,39 @@ A 128 x 64 monochrome screen.
 - No APRS: the radio doesn't pass its received audio to the decoder yet.
 - No air band or broadcast receiver, and no vibration motor.
 
+## Baofeng DM-36
+
+A handheld on the same HR_C7000 and FD6818 as the other radios of that family, with a 2.0 inch 240x320 color panel,
+a 1 Gbit data flash, no GPS module and a Bluetooth module ([hardware](../spec/hardware-dm36.md)). It is rated
+136-174 and 400-470 MHz, and the receiver tunes to 480 MHz.
+
+**Bring-up, and nothing on this radio has been checked on a handset.** The board builds and its host tests pass; the
+display insets, the audio levels and the transmitter are all unmeasured here. Treat every figure below as what the
+firmware asks of the radio, not as what a radio has done.
+
+### Installing on the DM-36
+
+There is no release image and the web flasher does not offer it: build it from source (`make BOARD=dm36`) or take the
+image from a CI build of the branch.
+
+| Item | DM-36 |
+|---|---|
+| Cable | the programming cable on the accessory jack |
+| Keys | PTT + SK1 at power-on, as reported; the boot ROM answers on the cable |
+| Backup | **take a full program flash and a full data flash backup first, and keep a way back.** The 48 KiB bootloader at the start of program flash must stay; the application is written from 0xC000 |
+| Codec | DMR speech needs the stock vocoder merged from a program flash read of your own radio |
+| Board name | `dm36` |
+
+The data flash stays read only below 0x700000, and 0xE00000 to 0xEFFFFF is left to the radio.
+
+### What the DM-36 lacks today
+
+- GPS, and the DMR position reports and LRRP replies that need it: the radio has no receiver.
+- The USB data port, so no control station mode and no USB network services.
+- VOX, and the audio probe: the board has no microphone level hook.
+- NAND storage: the data flash is SPI NOR.
+- A vibration motor: the drive is held off at start-up.
+
 ## Planned radios
 
 These radios aren't built in a release yet. An in-progress port is on its own branch. [The radio survey](../spec/radios.md) lists what is known about each and the rebadged
@@ -830,7 +864,6 @@ models it covers.
 | Radioddity GD-88 | In progress ([#132](https://github.com/radiofoundry/radiofoundry/pull/132)). FM, DMR voice and data, P25 and NXDN voice, dual watch on the second receiver, transmit, settings and host link work on the radio. Open: power-level wattmeter check. |
 | AnyTone AT-D578UV (mobile) | In progress ([#291](https://github.com/radiofoundry/radiofoundry/pull/291)). FM, DMR voice, SMS, positions, dual watch, GPS, APRS RX, P25 and NXDN voice and the flash stub work on GD32F303; beta builds exist for all variants. Open: air band AM on KTMicro ([hardware-anytone.md](../spec/hardware-anytone.md)). |
 | TYT MD-2017 / Retevis RT82 | In progress ([#297](https://github.com/radiofoundry/radiofoundry/pull/297)). Builds on the UV380 family with the MD-2017's pins, keys, navigation ring and second AT1846S; second receiver rests. Open: every function on air. |
-| Baofeng DM-36 | Ported in this tree from the DM-32UV board, which it shares (HR_C7000 + FD6818B): its own pins, keypad map, bands, flash map, volume curve and FD6818 set-up. Builds and passes host tests here; **nothing checked on a handset from this tree**. Upstream ([#607](https://github.com/radiofoundry/radiofoundry/pull/607)) reports FM, display, keys and programming working; DMR voice on air and power levels open. |
 | AnyTone AT-D890UV, BTECH DA-7X2 / DA-7X2 PRO, BridgeCom Maverick / Maverick Pro | In progress ([#700](https://github.com/radiofoundry/radiofoundry/pull/700)). DA-7X2 (#639) and Maverick (#871) are the same radio. |
 | AnyTone AT-D168UV / AT-D168UV PRO, Radioddity GD-168 / GD-168 PRO | In progress ([#439](https://github.com/radiofoundry/radiofoundry/pull/439)). GD-168 (#743) is the same radio. |
 | Radioddity DB40-D, Kydera CDR-700UV (mobile) | Planned. Hardware needed. Dual HR_C7000-class SoCs (A and B); follows the GD-88 port. |

@@ -7,7 +7,7 @@ model = "DM-36"
 also = ["DM36UV", "DM36PRO", "DM36 PLUS", "DM36Ultra", "MD36UV", "AT36D", "GT36D"]
 kind = "handheld"
 order = 21
-# the sixth character of the APRS tocall (docs/spec/aprs.md 4.2): one per radio, never reused. 3 is the DM-32UV's
+# the sixth character of the APRS tocall (docs/spec/aprs.md 4.2): one per radio, never reused
 aprs_tocall = "6"
 
 [docs]
@@ -23,7 +23,9 @@ clock = { rtc = "backed", note = "RTC coin cell visible in the board photo; wiri
 
 [status]
 level = "bring-up"
-summary = "Private multimode port. Target build and host tests are independent of the upstream handset checks."
+summary = """\
+Bring-up. Built on the shared HR_C7000 + FD6818 sources with this radio's own wiring, keypad map, bands, flash map \
+and volume curve. The target build and the host tests pass; nothing has been checked on a handset here."""
 release = "testing"
 
 # The codec source is the handset backup. There is no release container.

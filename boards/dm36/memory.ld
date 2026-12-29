@@ -16,4 +16,8 @@ MEMORY
 	RAM    (rwx) : ORIGIN = 0x00010000, LENGTH = __codec_run_lo - 0x00010000	/* up to the codec window */
 }
 
+/* No modem SRAM part of its own: the board keeps variable-size buffers out of undocumented modem SRAM (board.mk), so
+ * the cold state (RFOUNDRY_COLD_RAM) is ordinary bss, as on the other boards without such a part (common.ld) */
+REGION_ALIAS("MODEM_BSS", RAM);
+
 INCLUDE common.ld
