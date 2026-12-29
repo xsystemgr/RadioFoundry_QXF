@@ -66,6 +66,7 @@ void djmd5_rxtap_set_hz(uint32_t hz);
 // and returns whether it is running, state reports what the symbol layer makes of them
 // The receive audio path's bandwidth (radio_djmd5.c): TETRA needs the chip's wide, digital filter word
 void djmd5_rf_wide_audio(bool wide);
+bool djmd5_wide_running(void);
 // The wide raw receive path (baseband_djmd5.c): the discriminator on PC0, pushed to whichever mode asked
 extern const hal_baseband_t djmd5_baseband;
 #endif

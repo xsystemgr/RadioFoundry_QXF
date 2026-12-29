@@ -82,6 +82,12 @@ static bool wide_start(hal_baseband_wide_fn_t fn, void *ctx)
 	return true;
 }
 
+// Whether the wide receiver holds the path: a tune must put its filter word back (radio_djmd5.c)
+bool djmd5_wide_running(void)
+{
+	return running;
+}
+
 static void wide_stop(void)
 {
 	running = false;

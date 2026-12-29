@@ -220,6 +220,7 @@ static void vol_apply(void);
 // transmitter off first (the core does so itself; this keeps the PA lines from outliving a key-up whatever it asks)
 static bool keyed;
 static void tx_off(void);
+static bool wide_keep(void);
 
 static void set_mode(radio_mode_t m)
 {
@@ -272,6 +273,7 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *rx_tone)
 	rx_hz = hz;
 	bool ok = at1846s_set_bandwidth(&rf, bw == RADIO_BW_25K ? AT1846S_BW_25K : AT1846S_BW_12K5) &&
 		  at1846s_set_mode(&rf, mode == RADIO_MODE_DMR ? AT1846S_MODE_DMR : AT1846S_MODE_FM) &&
+		  wide_keep() &&
 		  rf_gpio_apply() &&
 		  at1846s_set_freq(&rf, synth_hz(hz), synth_hz(hz)) &&
 		  at1846s_set_rx_tone(&rf, rx_tone_type, value) &&
@@ -609,13 +611,26 @@ static void burst_disarm(void)
 	burst_apply(PA_GATE_OFF);
 }
 
+// Every tune programs the chip from the driver's tables, and those put the voice filters back. While a wide mode is
+// reading the discriminator that undoes what it needs, so the word goes back on after each one
+static bool wide_keep(void)
+{
 #if CONFIG_TETRA
-// The AT1846S's voice filter bypass (0x58). Receive leaves it on FM's word, which rolls off well below the 9 kHz a
-// TETRA discriminator tap needs; the TETRA receiver asks for the digital word while it runs and puts FM's back when
-// it stops (docs/spec/hardware-djmd5.md 8, docs/spec/tetra-fm.md)
+	if (djmd5_wide_running()) {
+		djmd5_rf_wide_audio(true);
+	}
+#endif
+	return true;
+}
+
+#if CONFIG_TETRA
+// The AT1846S's voice filter bypass (0x58). A discriminator tap wants the flattest path the chip has, and 0x80F5 is
+// everything bypassed - against the driver's DMR word 0xBC85, "filters on", which is what the chip is left holding
+// when the air interface is taken (bench_enter puts the board in RADIO_MODE_DMR). Which of 0x80F5 and the stock
+// firmware's 0x80E5 a tap reads better is untested here (docs/spec/hardware-djmd5.md 8, docs/spec/tetra-fm.md)
 void djmd5_rf_wide_audio(bool wide)
 {
-	(void)at1846s_write_force(&rf, 0, 0x58, wide ? 0x80E5u : 0x8085u);
+	(void)at1846s_write_force(&rf, 0, 0x58, wide ? 0x80F5u : 0x8085u);
 }
 #endif
 
