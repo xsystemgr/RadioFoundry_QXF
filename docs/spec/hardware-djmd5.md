@@ -253,14 +253,21 @@ is about 15.1 KB, or about 13.1 KB with the **speech** ring halved from 256 ms t
 margin of about 1.7 KB. The **sample** ring stays at 128 ms: that is the one that has to survive a redraw during a
 call.
 
-So it fits as **a TETRA image without dual watch, the debug link or the codeplug service** - and APRS and satellite
-stay. Program the radio with an ordinary image first, since the codeplug service is one of the three:
+**What this radio's owner chose (2026-12-29):** everything above, APRS and satellite included, even though those two
+free almost nothing. Their four come to 12,856 B, which is about 250 B short of what the mode needs, so the codeplug
+service goes with them and the image has about 2.1 KB to spare:
 
 ```
-make BOARD=djmd5 CONFIG_TETRA=y CONFIG_DUAL_WATCH=n CONFIG_DEBUGLINK=n CONFIG_CPS_OPENFW=n
+make BOARD=djmd5 CONFIG_TETRA=y CONFIG_DUAL_WATCH=n CONFIG_DEBUGLINK=n CONFIG_APRS=n \
+     CONFIG_SATELLITE_TLE=n CONFIG_CPS_OPENFW=n
 ```
 
-It is a build this radio's owner chooses, not something a default image grows into.
+The alternative was to keep the codeplug service and find the 250 B by cutting the speech ring to 64 ms and the
+mode's task stack from 6 KB to 5 KB. That was not taken: a stack that overflows on a radio is a crash with nothing
+to read afterwards, and 1 KB of headroom on a task that decodes speech is not somewhere to economize.
+
+The radio is programmed with an ordinary image first, the codeplug service being one of the six. It is a build this
+radio's owner chooses, not something a default image grows into.
 
 The mode's task stack living inside that shared block is what makes even this possible: a stack of its own would be
 more static memory again, and this platform builds without FreeRTOS software timers (`configUSE_TIMERS 0`), so there
