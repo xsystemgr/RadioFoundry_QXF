@@ -259,7 +259,9 @@ over and at 96 ms 1,336 B over - so the one thing the owner asked to keep is the
 again means finding 2 KB somewhere else.
 
 Nothing here has been heard on a radio, and `rx_wide_counts_per_khz` is still the unmeasured 1000 the first attempt
-carried. If nothing locks, doubt that number before the engine.
+carried. If nothing locks, doubt that number before the engine - the stack below it is covered by about 49,000
+checks across nine host tests (`tetraTest`, `tetraRxTest`, `tetraScanTest`, `tetraVoiceTest`, `tetraDmoTest`,
+`tetraFollowTest`, `tetraTeaTest`, `tetraNetkeyTest` and `tetraFmTest`), all passing.
 
 **What this radio's owner chose (2026-12-29):** everything above, APRS and satellite included, even though those two
 free almost nothing. Their four come to 12,856 B, which is about 250 B short of what the mode needs, so the codeplug

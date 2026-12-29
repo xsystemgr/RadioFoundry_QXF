@@ -52,9 +52,37 @@ $(CRC16_TESTS): $(CRC16)
 # TETRA's symbol layer (core/tetra, docs/spec/tetra-fm.md): the tap's scale, the quadrants and a synthesized carrier
 tetraFmTest: tetraFmTest.c $(CORE)/tetra/tetra_fm.c $(CORE)/tetra/tetra_fm.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ tetraFmTest.c $(CORE)/tetra/tetra_fm.c -lm
+
+# The rest of the stack (core/tetra), as M17Forge tests it: the bursts and channel coding, the receiver, the scan, the
+# memories, direct mode, following a call, the air ciphers and a network's key
+TETRA_SRC = $(CORE)/tetra/tetra_fm.c $(CORE)/tetra/tetra_iq.c $(CORE)/tetra/tetra_code.c $(CORE)/tetra/tetra_dl.c \
+	$(CORE)/tetra/tetra_burst.c $(CORE)/tetra/tetra_dmo.c $(CORE)/tetra/tetra_tea.c
+TETRA_RX_SRC = $(CORE)/tetra/tetra_rx.c $(CORE)/tetra/tetra_scan.c $(CORE)/tetra/tetra_mem.c \
+	$(CORE)/tetra/tetra_speech.c $(CORE)/tetra/tetra_acelp.c $(CORE)/tetra/tetra_tables.c
+TETRA_TESTS = tetraTest tetraRxTest tetraScanTest tetraVoiceTest tetraDmoTest tetraFollowTest tetraTeaTest
+TESTS   += $(TETRA_TESTS)
+$(TETRA_TESTS): CFLAGS += -I$(ROOT)/hal
+
+tetraTest: tetraTest.c tetraSignal.h $(TETRA_SRC) $(wildcard $(CORE)/tetra/*.h)
+	$(CC) $(CFLAGS) -Wshadow -o $@ tetraTest.c $(TETRA_SRC) -lm
+tetraTeaTest: tetraTeaTest.c $(CORE)/tetra/tetra_tea.c $(CORE)/tetra/tetra_tea.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ tetraTeaTest.c $(CORE)/tetra/tetra_tea.c
+tetraVoiceTest tetraRxTest tetraScanTest tetraDmoTest: tetraSignal.h $(wildcard $(CORE)/tetra/*.h)
+tetraVoiceTest tetraRxTest tetraScanTest tetraDmoTest: %: %.c $(TETRA_SRC) $(CORE)/tetra/tetra_follow.c $(TETRA_RX_SRC)
+	$(CC) $(CFLAGS) -Wshadow -o $@ $< $(TETRA_SRC) $(CORE)/tetra/tetra_follow.c $(TETRA_RX_SRC) -lm
+tetraFollowTest: tetraFollowTest.c $(TETRA_SRC) $(CORE)/tetra/tetra_follow.c $(wildcard $(CORE)/tetra/*.h)
+	$(CC) $(CFLAGS) -Wshadow -o $@ tetraFollowTest.c $(TETRA_SRC) $(CORE)/tetra/tetra_follow.c -lm
+
 run: run-tetra
-run-tetra: tetraFmTest
+run-tetra: tetraFmTest $(TETRA_TESTS)
 	./tetraFmTest
+	./tetraTest
+	./tetraTeaTest
+	./tetraFollowTest
+	./tetraRxTest
+	./tetraScanTest
+	./tetraDmoTest
+	./tetraVoiceTest
 .PHONY: run-tetra
 
 dmrFecTest: dmrFecTest.c $(CORE)/dmr/fec/dmrFec.c $(CORE)/dmr/fec/dmrFec.h
@@ -2222,6 +2250,16 @@ run-cpkv: codeplugKvTest btServiceTest btServiceTestHostLink
 # live rule, writes that rename, make plain or meet a stale tag, unknown kinds, a full area, the mode record families
 TESTS   += codeplugTagTest
 CPTAG   := $(CORE)/codeplug/codeplug.c $(CORE)/codeplug/codeplug_kv.c $(CORE)/storage/storage.c sim/sim_flash.c
+
+# A TETRA network's air interface key in the codeplug (core/tetra/tetra_netkey.c)
+TETRANK := $(CPTAG) $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c $(CORE)/tetra/tetra_netkey.c \
+	$(CORE)/ui/fmt.c $(CORE)/ui/i18n.c
+TESTS   += tetraNetkeyTest
+tetraNetkeyTest: tetraNetkeyTest.c $(TETRANK) $(LANG_H) $(CORE)/tetra/tetra_netkey.h sim/sim_flash.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TETRA=1 -o $@ tetraNetkeyTest.c $(TETRANK)
+
+run-codeplug:: tetraNetkeyTest
+	./tetraNetkeyTest
 
 codeplugTagTest: codeplugTagTest.c $(CPTAG) $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c \
                  $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
