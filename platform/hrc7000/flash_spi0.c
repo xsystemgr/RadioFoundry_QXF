@@ -95,9 +95,15 @@ static bool rd(uint32_t addr, void *buf, uint32_t len)
 	return ok;
 }
 
+static bool writable(uint32_t addr, uint32_t len)
+{
+	return in_range(addr, len) && addr >= cfg->write_floor &&
+		(cfg->protect_end == 0 || addr >= cfg->protect_end || addr + len <= cfg->protect_start);
+}
+
 static bool wr(uint32_t addr, const void *buf, uint32_t len)
 {
-	if (!in_range(addr, len) || addr < cfg->write_floor) {
+	if (!writable(addr, len)) {
 		return false;
 	}
 	take();
@@ -108,7 +114,8 @@ static bool wr(uint32_t addr, const void *buf, uint32_t len)
 
 static bool er(uint32_t addr)
 {
-	if (!in_range(addr, 1) || addr < cfg->write_floor) {
+	uint32_t sector = addr & ~(SPI_NOR_SECTOR_SIZE - 1u);
+	if (!writable(sector, SPI_NOR_SECTOR_SIZE)) {
 		return false;
 	}
 	take();

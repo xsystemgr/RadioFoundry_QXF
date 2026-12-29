@@ -423,7 +423,6 @@ bool fd6818_rx_tone_ok(fd6818_t *dev, fd6818_tone_t type)
 	return type == FD6818_TONE_NONE || fd6818_tone_found(fd6818_read(dev, FD6818_REG_CSS_STATUS), type);
 }
 
-#if CONFIG_AM_RX
 static bool last_in(const regval_t *t, uint16_t n, uint8_t reg, uint16_t *val)
 {
 	for (uint16_t i = n; i > 0; i--) {
@@ -435,6 +434,15 @@ static bool last_in(const regval_t *t, uint16_t n, uint8_t reg, uint16_t *val)
 	return false;
 }
 
+// Unmuting selects FM on the output while retaining the other fields from FM entry.
+static uint16_t fm_af_on(const fd6818_t *dev)
+{
+	uint16_t word = FD6818_AF_FM;
+	last_in(dev->variant->fm, dev->variant->fm_n, FD6818_REG_AF, &word);
+	return (uint16_t)((word & ~FD6818_AF_TYPE) | (FD6818_AF_FM & FD6818_AF_TYPE));
+}
+
+#if CONFIG_AM_RX
 // What FM receive has in reg: the FM table's last write, else post-init's, else init's
 static bool fm_value(const fd6818_variant_t *v, uint8_t reg, uint16_t *val)
 {
@@ -460,9 +468,15 @@ void fd6818_set_am(fd6818_t *dev, bool am)
 			}
 			dev->am_noise_off = fd6818_am_noise_offset(r4f);
 		}
-		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_AM);
-		fd6818_write(dev, FD6818_REG_GAIN, FD6818_GAIN_AM_FULL);
-		fd6818_write(dev, FD6818_REG_AM_4A, FD6818_AM_4A);
+		// A board whose stock air band entry writes these in its own order supplies the table (variant->am)
+		const fd6818_variant_t *v = dev->variant;
+		if (v->am != NULL) {
+			write_table(dev, v->am, v->am_n);
+		} else {
+			fd6818_write(dev, FD6818_REG_AF, FD6818_AF_AM);
+			fd6818_write(dev, FD6818_REG_GAIN, FD6818_GAIN_AM_FULL);
+			fd6818_write(dev, FD6818_REG_AM_4A, FD6818_AM_4A);
+		}
 		// AM keeps the AFC on, as before the FM table turned it off (not measured in AM with it off, issue #701)
 		uint16_t afc;
 		if (last_in(dev->variant->fm, dev->variant->fm_n, FD6818_REG_AFC, &afc) && (afc & FD6818_AFC_OFF) != 0) {
@@ -479,7 +493,8 @@ void fd6818_set_am(fd6818_t *dev, bool am)
 		uint16_t w = dev->r13;
 		(void)fd6818_rx_gain_word(dev->variant, dev->freq_10hz, &w);
 		fd6818_write(dev, FD6818_REG_GAIN, w);
-		fd6818_write(dev, FD6818_REG_AF, FD6818_AF_FM);
+		// A gated FM output enters FM muted, so leaving AM restores what its FM table asked for, not the bare word
+		fd6818_write(dev, FD6818_REG_AF, dev->variant->am != NULL ? fm_af_on(dev) : FD6818_AF_FM);
 		fd6818_write(dev, FD6818_REG_AM_4A, dev->r4a);
 	}
 	dev->am = am;
@@ -581,6 +596,12 @@ uint8_t fd6818_agc_atten_db(const fd6818_agc_t *a)
 	return (uint8_t)-agc_table[a->idx].db;
 }
 #endif	// CONFIG_AM_RX
+
+void fd6818_af_mute(fd6818_t *dev, bool mute)
+{
+	uint16_t on = fd6818_am_on(dev) ? FD6818_AF_AM : fm_af_on(dev);
+	fd6818_write(dev, FD6818_REG_AF, mute ? (uint16_t)(on & ~FD6818_AF_TYPE) : on);
+}
 
 void fd6818_rx_sleep(fd6818_t *dev, bool sleep, fd6818_mode_t mode)
 {

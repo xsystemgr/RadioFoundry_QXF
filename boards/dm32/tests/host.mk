@@ -12,3 +12,11 @@ dm32PowerTest: $(HERE)dm32PowerTest.c $(HERE)../power_levels.h $(ROOT)/drivers/c
 
 run-boards:: dm32PowerTest
 	./dm32PowerTest
+
+# The speaker source table both boards on these sources use (audio_route.h)
+TESTS   += audioRouteTest
+audioRouteTest: $(HERE)audioRouteTest.c $(HERE)../audio_route.h
+	$(CC) $(CFLAGS) -I$(dir $<).. -o $@ $<
+
+run-boards:: audioRouteTest
+	./audioRouteTest
