@@ -8384,6 +8384,10 @@ static void bench_leave(radio_sm_t *sm, uint32_t now_ms);
 // TETRA takes the air interface the way the debug link's bench does, because that is what this radio has: one
 // receiver, lent to whoever is using it. arg 1 take it and start, 0 stop and give it back, 2 retune where the mode
 // now says. Upstream also pulls the UI's tool off the channel first; this tree has no such step
+// Whether TETRA is the one holding the air interface. Without this, leaving could give back a bench the debug link
+// is using, and asking radio_tetra_running() instead leaves it held forever when the mode stops itself first
+static bool tetra_holds;
+
 static void tetra_request(radio_sm_t *sm, int32_t arg, uint32_t now_ms)
 {
 	static const subtone_t none = { TONE_NONE, 0 };
@@ -8398,7 +8402,11 @@ static void tetra_request(radio_sm_t *sm, int32_t arg, uint32_t now_ms)
 		return;
 	}
 	if (arg == 0) {
-		if (radio_tetra_running()) {
+		// Whenever this mode holds it, not only while the engine still runs: the mode stops itself at the end
+		// of a call and on an error, and then nothing would give the receiver back - the radio would sit with
+		// its DMR modem off and no way to say why
+		if (tetra_holds) {
+			tetra_holds = false;
 			bench_leave(sm, now_ms);
 		}
 		return;
@@ -8411,7 +8419,9 @@ static void tetra_request(radio_sm_t *sm, int32_t arg, uint32_t now_ms)
 		if (!sm->air_bench) {
 			return;
 		}
+		tetra_holds = true;
 		if (!radio_tetra_begin()) {
+			tetra_holds = false;
 			bench_leave(sm, now_ms);
 			return;
 		}
