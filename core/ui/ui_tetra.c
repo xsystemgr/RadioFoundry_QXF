@@ -1393,11 +1393,30 @@ enum { I_VOICE, I_NET, I_CC, I_LA, I_CARRIER, I_MAIN, I_LEVEL, I_QUALITY, I_OFFS
 // Direct mode has no cell: the rows it shows
 static const uint8_t direct_rows[] = { I_VOICE, I_RELAY, I_NET, I_CARRIER, I_LEVEL, I_QUALITY, I_OFFSET };
 
+#if CONFIG_TETRA_TUNE
+// Bring-up rows, after everything the network says: what the decode rate is made of
+static uint8_t info_bench_rows(void)
+{
+	const char *name;
+	uint32_t a, c;
+	uint8_t n = 0;
+
+	while (n < 8u && ui_svc_tetra_bench(n, &name, &a, &c))
+		n++;
+	return n;
+}
+#define INFO_BENCH	info_bench_rows()
+#else
+#define INFO_BENCH	0u
+#endif
+
 static uint16_t info_count(void)
 {
 	tetra_view_t v;
 
-	return !ui_svc_tetra_view(&v) ? 0 : v.direct ? sizeof direct_rows : (uint16_t)(I_NB + v.nb_n);
+	if (!ui_svc_tetra_view(&v))
+		return 0;
+	return (uint16_t)((v.direct ? sizeof direct_rows : (uint16_t)(I_NB + v.nb_n)) + INFO_BENCH);
 }
 
 static void info_item(uint16_t i, ui_item_t *it)
@@ -1410,9 +1429,27 @@ static void info_item(uint16_t i, ui_item_t *it)
 	tetra_view_t v;
 	sbuf_t b;
 
-	if (!ui_svc_tetra_view(&v) || i >= (v.direct ? (int)sizeof direct_rows : I_NB + v.nb_n))
+	if (!ui_svc_tetra_view(&v))
 		return;
 	sb_init(&b, it->value, sizeof it->value);
+#if CONFIG_TETRA_TUNE
+	{
+		uint16_t base = (uint16_t)(v.direct ? sizeof direct_rows : I_NB + v.nb_n);
+		const char *name;
+
+		uint32_t a, c;
+
+		if (i >= base && ui_svc_tetra_bench((uint8_t)(i - base), &name, &a, &c)) {
+			str_copy(it->label, sizeof it->label, name);
+			sb_u32(&b, a, 1);
+			sb_chr(&b, ' ');
+			sb_u32(&b, c, 1);
+			return;
+		}
+	}
+#endif
+	if (i >= (v.direct ? (int)sizeof direct_rows : I_NB + v.nb_n))
+		return;
 	if (v.direct)
 		i = direct_rows[i];
 	if (v.direct && i == I_RELAY) {

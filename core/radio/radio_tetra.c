@@ -1114,6 +1114,29 @@ void ui_svc_tetra_search_skip(void)
 }
 
 #if CONFIG_TETRA_TUNE
+// Bring-up: what the decode rate is made of, for a radio whose rate stays low on a cell it hears well. Where the
+// samples went tells the causes apart: the queue full or samples given up means the CPU ran out, gaps mean the tap
+// lost them, and blocks arriving with a poor rate mean the signal was there and did not decode
+bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
+{
+	radio_tetra_stats_t st;
+
+	radio_tetra_stats(&st);
+	switch (i) {
+	case 0: *name = "Blocks drop"; *a = st.blocks; *b = st.dropped; break;
+	case 1: *name = "Gaps rests"; *a = st.gaps; *b = st.rests; break;
+	case 2: *name = "CRC good bad"; *a = st.crc_good; *b = st.crc_bad; break;
+	case 3:		// the share of the time its own task was working, and the tap's phase error
+		*name = "CPU% err deg";
+		*a = st.span_us ? (uint32_t)((uint64_t)st.work_us * 100u / st.span_us) : 0u;
+		*b = st.err_deg;
+		break;
+	default:
+		return false;
+	}
+	return true;
+}
+
 bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value)
 {
 	const hal_baseband_t *bb = board.baseband;

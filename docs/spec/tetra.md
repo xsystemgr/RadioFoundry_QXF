@@ -329,6 +329,13 @@ value; false once `i` passes the last one. The receiver comes down and up around
 of these when it opens the path. The switch is off everywhere but a board bringing its path up, and the numbers a
 board settles on belong in its sources, not in the menu.
 
+The same switch adds, at the end of the TETRA info screen, what the decode rate is made of: the blocks the tap
+delivered and those that found the queue full, the tap's gaps and the samples the receiver gave up for other tasks,
+the CRC counts the rate is worked out from, the share of the time its own task was working, and the tap's phase
+error. These tell the causes apart on a cell the radio hears well but decodes badly: dropped blocks or rests mean
+the CPU ran out, gaps mean the tap lost samples, and blocks arriving with a poor CRC count mean the signal was
+there and the wide path's numbers are what to move.
+
 ## Screens
 
 | Screen | Shows |

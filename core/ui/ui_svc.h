@@ -299,6 +299,9 @@ void ui_svc_tetra_search_auto(bool on);	// network: by itself, at the start and 
 // Bring-up (CONFIG_TETRA_TUNE): report entry i of the board's wide-path numbers with step 0, or move it one
 // place with -1 or 1 and reopen the receiver. name and value are filled in either way; false past the last one
 bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value);
+// Bring-up: row i of what the decode rate is made of, its name and its two numbers; false past the last one
+// (CONFIG_TETRA_TUNE)
+bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b);
 bool ui_svc_tetra_band(uint8_t i);	// tetra_bands[i]: false where this radio doesn't receive
 void ui_svc_tetra_band_set(uint8_t i);
 void ui_svc_tetra_cells(void);		// network: list the band's cells
