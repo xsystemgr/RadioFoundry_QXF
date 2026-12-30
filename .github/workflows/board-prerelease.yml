@@ -16,7 +16,7 @@
 # [toolchain]), so a board on any platform works without an edit.
 # Run it by pushing a tag that names the board and the version:
 #
-#   git tag prerelease-dm36-v26.12.40b1 && git push origin prerelease-dm36-v26.12.40b1
+#   git tag prerelease-<board>-<version> && git push origin prerelease-<board>-<version>
 #
 # That tag, not "v*", is the trigger on purpose: release.yml takes "v*" and would publish a whole release beside this
 # one. The release this creates is tagged with the version alone (v26.12.40b1), which is what the flasher and the site

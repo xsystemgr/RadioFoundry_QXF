@@ -87,7 +87,8 @@
     "sources": [
      "DB25-D PRO 909E.Dx.EARSAB.018 stock files",
      "a program flash read of the radio"
-    ]
+    ],
+    "require_known": false
    },
    "codec_code": 51281920,
    "codec_slot": [
@@ -269,7 +270,8 @@
     "id": null,
     "windows": null,
     "installed": [],
-    "sources": null
+    "sources": null,
+    "require_known": false
    },
    "codec_code": null,
    "codec_slot": null,
@@ -383,7 +385,8 @@
     "installed": [],
     "sources": [
      "a program flash read of the radio"
-    ]
+    ],
+    "require_known": false
    },
    "codec_code": 51281920,
    "codec_slot": [
@@ -512,7 +515,8 @@
     "sources": [
      "DM32.01.01.049.bin",
      "DM32.00.01.046HRVocoder.bin"
-    ]
+    ],
+    "require_known": false
    },
    "codec_code": 51281920,
    "codec_slot": [
@@ -669,7 +673,8 @@
     "installed": [],
     "sources": [
      "a program flash read of the radio"
-    ]
+    ],
+    "require_known": true
    },
    "codec_code": 51281920,
    "codec_slot": [
@@ -843,7 +848,8 @@
     "id": null,
     "windows": null,
     "installed": [],
-    "sources": null
+    "sources": null,
+    "require_known": false
    },
    "codec_code": null,
    "codec_slot": null,
@@ -1034,7 +1040,8 @@
     "id": null,
     "windows": null,
     "installed": [],
-    "sources": null
+    "sources": null,
+    "require_known": false
    },
    "codec_code": null,
    "codec_slot": null,
@@ -1253,7 +1260,8 @@
     "id": null,
     "windows": null,
     "installed": [],
-    "sources": null
+    "sources": null,
+    "require_known": false
    },
    "codec_code": null,
    "codec_slot": null,
@@ -1385,7 +1393,8 @@
     "installed": [],
     "sources": [
      "a program flash read of the radio"
-    ]
+    ],
+    "require_known": false
    },
    "codec_code": 51281920,
    "codec_slot": [

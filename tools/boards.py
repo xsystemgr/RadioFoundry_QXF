@@ -249,8 +249,11 @@ BOARD_SCHEMA = {
                       "idle_cs": _opt(STR_LIST)}),
     }),
     # stock_version: the stock firmware version whose file carries the codec, as the web flasher asks for the file
+    # require_known: the slot is accepted only where a profile matches the tables, their address, the run, the tag, the
+    # entries and the map's relocations, not the code's SHA-256 alone. For a board whose codec code it shares with
+    # another radio's, where that hash names several profiles and only the rest tells them apart
     "codec": _req({"tool": _req(CODEC_TOOLS), "stock": _opt(STR_LIST), "profile": _opt(str), "sources": _opt(STR_LIST),
-                   "installed": _opt(STR_LIST), "stock_version": _opt(str)}),
+                   "installed": _opt(STR_LIST), "stock_version": _opt(str), "require_known": _opt(bool)}),
     "frame": _req({"shape": _req(str), "body": _req(str), "accent": _req(str), "lens": _req(RANGE)}),
     # tests/hil: what the health checks expect (test_health.py), and the features built here but not working yet
     # (tools/bringup.py, which checks the feature ids; what the hardware lacks is config.mk's BOARD_UNSUPPORTED, code
@@ -1475,7 +1478,8 @@ def rfoundry_view(boards):
             # a stock-file placement has no id or windows here: rfoundry reads them from its stock-file tables
             "codec": {"id": codec["profile"] if codec else None,
                       "windows": [list(w) for w in codec["windows"]] if codec else None,
-                      "installed": d["codec"].get("installed", []), "sources": d["codec"].get("sources")},
+                      "installed": d["codec"].get("installed", []), "sources": d["codec"].get("sources"),
+                      "require_known": d["codec"].get("require_known", False)},
             "codec_code": codec["code"] if codec else None,
             "codec_slot": list(b.codec_slot) if b.codec_slot else None,
             "codec_run": list(b.window("__codec_run_lo", "__codec_run_hi") or ()) or None,
@@ -1580,6 +1584,8 @@ def site_view(boards, root=ROOT):
                  "first_stage": {"size": b.first_stage[0], "head": b.first_stage[1].hex()} if b.first_stage else None,
                  "stock_console": stub.get("stock_console"), "update_mode": b.family["update_mode"],
                  "read_rate": stub.get("read_rate"), "codec_version": d["codec"].get("stock_version"),
+                 # [codec] require_known: the code's SHA-256 alone does not name this board's codec profile
+                 "codec_require_known": d["codec"].get("require_known", False),
                  "build_options": json.loads(json.dumps(d.get("build_options", []))),
                  # what no write may touch ([[flash.protect]], site/static/js/flasher/protect.js)
                  "protect": b.protect}

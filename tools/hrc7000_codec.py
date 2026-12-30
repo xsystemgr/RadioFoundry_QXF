@@ -181,6 +181,17 @@ PROFILES = {
         "tables_sha256": "10684c33e3cc8238376e455fd96b1c15a863a864420dbbaa4589803c4eb0b0e1",
         "entries": ENTRIES_049,
     },
+    # DM-36 DM36.NRFB.01.015, verified from a full program flash read. The entries, table pointers and three
+    # self references have the same layout as .020; the code bytes have their own hash and placement map.
+    "6be78673da8da146f9f495fce15b69a2f8b7345081f2822a1daf8d5493809ed8": {
+        "name": "DM-36 program flash (DM36.NRFB.01.015)", "board": "dm36", "kind": "progmem", "tag": 15,
+        "size": 0x100000,
+        "code": (0x030C5CA8, 0x14600, 0x00016CDC),
+        "tables": (0x030714AC, 0x2F78, 0x18000EFC),
+        "code_sha256": "6be78673da8da146f9f495fce15b69a2f8b7345081f2822a1daf8d5493809ed8",
+        "tables_sha256": "10684c33e3cc8238376e455fd96b1c15a863a864420dbbaa4589803c4eb0b0e1",
+        "entries": ENTRIES_049,
+    },
     # DM-36 DM36.NRFB.01.020, known from a program flash read (hardware-dm36.md 2.1): the 049 codec code with the table
     # pointers 0x54 above the 049 build's; the tables are the 049 ones and end at 0x18003E74
     "fcf8d88bf29aab8f6b5404ae47ca75738eaa91483f218c40402054616f8fd834": {
@@ -190,6 +201,19 @@ PROFILES = {
         "tables": (0x03070D9C, 0x2F78, 0x18000EFC),
         "code_sha256": "fcf8d88bf29aab8f6b5404ae47ca75738eaa91483f218c40402054616f8fd834",
         "tables_sha256": "10684c33e3cc8238376e455fd96b1c15a863a864420dbbaa4589803c4eb0b0e1",
+        "entries": ENTRIES_049,
+    },
+    # DM-36 NRFB.01.026: use the existing flasher's checked placement map. Its stock table block extends past
+    # the board's reserved window, so slot creation rewrites every mapped table pointer to the .020 address.
+    "63671d3c1176ecbdffd2af3e0120248f019f6e6d04e01edea27ab140f4136e4e": {
+        "name": "DM-36 program flash (DM36.NRFB.01.026)", "board": "dm36", "kind": "progmem", "tag": 26,
+        "size": 0x100000,
+        "code": (0x030CA79C, 0x14600, 0x00016CDC),
+        "tables": (0x030750AC, 0x2F78, 0x18000F8C),
+        "code_sha256": "63671d3c1176ecbdffd2af3e0120248f019f6e6d04e01edea27ab140f4136e4e",
+        "tables_sha256": "10684c33e3cc8238376e455fd96b1c15a863a864420dbbaa4589803c4eb0b0e1",
+        "slot_tables_ram": 0x18000EFC,
+        "slot_code_sha256": "8007343b8370d5c53cd93d6e2ab6e5513431675d4e2cc7a32c37dbae7bc1fa0c",
         "entries": ENTRIES_049,
     },
     # A whole program flash dump (1 MB from 0x03000000, e.g. stub/stubtool.py --progmem) holds the radio's own data
@@ -421,7 +445,7 @@ def slot_bytes(prof, code, tables, maps=None):
     code_off = HEADER_LEN
     tab_off = code_off + ((len(code) + 3) & ~3)
     run = prof["code"][2]
-    tab_ram = prof["tables"][2]
+    tab_ram = prof.get("slot_tables_ram", prof["tables"][2])
     if not (lay["tables"][0] <= tab_ram and tab_ram + len(tables) <= lay["tables"][1]):
         raise ExtractError("table address outside the reserved modem SRAM window")
     m = codec_map(code, maps)
@@ -436,6 +460,17 @@ def slot_bytes(prof, code, tables, maps=None):
         raise ExtractError("the codec window would change the code's word alignment")
     codecmap.move_code(code, m, lay["run"][0])     # checks every listed word against the code
     rels = codecmap.relocations(m)
+    if tab_ram != prof["tables"][2]:
+        # Only table-address words move here. The firmware later relocates the three self references when
+        # it copies the code to its RAM window; the slot still records the stock code run address.
+        expected = prof.get("slot_code_sha256")
+        if not expected or any(m.get(k) for k in ("islands", "island_ptrs", "island_refs", "branches")):
+            raise ExtractError("table relocation requires a checked result hash and a table-only map")
+        if sha256(tables) != prof["tables_sha256"]:
+            raise ExtractError("table relocation: stock table hash mismatch")
+        code, tables = codecmap.move_window(code, tables, m, run, tab_ram)
+        if sha256(code) != expected or sha256(tables) != prof["tables_sha256"]:
+            raise ExtractError("table relocation: transformed code or table hash mismatch")
     rel_off = tab_off + ((len(tables) + 3) & ~3)
     rel_bytes = struct.pack("<%dI" % len(rels), *rels)
     crc = zlib.crc32(rel_bytes, zlib.crc32(tables, zlib.crc32(code)))
@@ -604,7 +639,8 @@ def self_test():
         c0, cl, cr = prof["code"]
         t0, tl, tr = prof["tables"]
         check(cl <= lay["run"][1] - lay["run"][0], "%s: code fits the codec window" % prof["name"])
-        check(lay["tables"][0] <= tr and tr + tl <= lay["tables"][1], "%s: tables inside the table window" % prof["name"])
+        slot_tr = prof.get("slot_tables_ram", tr)
+        check(lay["tables"][0] <= slot_tr and slot_tr + tl <= lay["tables"][1], "%s: tables inside the table window" % prof["name"])
         if "code_sha256" in prof:	# a build found by its code window needs its map, and the map must agree with the profile
             found = codecmap.by_code_sha(codecmap.load_maps(), prof["code_sha256"])
             check(found and found[0]["code"]["run"] == cr and found[0]["code"]["len"] == cl

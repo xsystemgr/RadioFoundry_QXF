@@ -102,6 +102,10 @@ calibration = { area = 0xC9000, page_id = 2 }
 [codec]
 tool = "hrc7000_codec"
 profile = "dm36-020"
+# This radio's codec code is another radio's, so its SHA-256 names several profiles and only the tables, their
+# address, the run, the tag, the entries and the map's relocations tell them apart: a slot is read back as known
+# only when all of those match (site/static/js/flasher/c7000.js parseSlot)
+require_known = true
 sources = ["a program flash read of the radio"]
 
 [frame]

@@ -16,6 +16,18 @@ The application starts at 0x0300C000. The first 48 KiB of the 1 MiB program flas
 
 The NRFB.01.020 codec profile identifies the code and tables by hash. Tables load at 0x18000EFC and end at 0x18003E74. For DMR voice the owner can merge the codec from their matching program-flash backup. The repository contains the placement map and hashes. [Codec placement](codec-placement.md#hr_c7000-radios)
 
+### 2.2 NRFB.01.015 program-flash backup
+
+The additional NRFB.01.015 profile accepts a full 1 MiB program-flash read with independently checked code and table SHA-256 hashes. In the inspected backup, `BFUV36-V1` occurs at program offset `0x1D64` and `DM36.NRFB.01.015` at `0xACE28`. Its codec code lies at `0xC5CA8` for `0x14600` bytes and its tables at `0x714AC` for `0x2F78` bytes. The map uses the same seven entry offsets and three self references as the .020 map. All 81 table-address literals were checked against the .015 code, including nine not listed by the original .020 map. The stock run addresses are `0x16CDC` and `0x18000EFC`, confirmed from the startup copy loops. After accounting for the table-address shift and the non-codec regions documented for the 049 family, its codec bytes match the verified DM32.01.01.049 code.
+
+The .015 code has a distinct hash and is matched by its own map, `dm36-nrfb-015`. Its slot uses stock tag 15 (`dm36-015`); it does not impersonate .020. Extracting, relocating and validating the slot can be checked offline. Physical startup, calibration and RF interoperability of a .015 handset still need a bench check. The program backup does not establish that handset's data-flash contents or board revision.
+
+### 2.3 NRFB.01.026 table relocation
+
+The NRFB.01.026 tools profile uses the web flasher's existing map and fingerprints. Its code lies at program offset `0xCA79C` for `0x14600` bytes; its table block at `0x750AC` for `0x2F78` bytes. The stock code runs at `0x16CDC`. Stock tables start at `0x18000F8C` and extend past the end of the application's reserved table window.
+
+Slot creation rewrites the map's 82 table-address words to place the unchanged tables at `0x18000EFC`, then verifies the transformed code hash `8007343b8370d5c53cd93d6e2ab6e5513431675d4e2cc7a32c37dbae7bc1fa0c`. The slot retains tag 26 (`dm36-026`). The CPU's three self references still move at load time. Python and generated web metadata preserve both the original and transformed code hashes. Software fixtures cover all three stock profiles; the original .026 backup was unavailable for a new extraction with real bytes in this revision.
+
 ## 3. Wired programming
 
 The programming jack uses UART0 at 115200 baud. Power up on the cable and use the debug link to read the board name and revision. The battery's USB-C socket provides no data link. For the first install, use the supervised boot-ROM stub procedure with verified backups of both flashes. The DM-36 board profile excludes the factory updater. [Board installation instructions](../../boards/dm36/board.toml)

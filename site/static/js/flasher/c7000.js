@@ -17,7 +17,7 @@
 // The codec is DVSI's and Baofeng's. It only ever moves between the user's radio, files and this browser.
 
 import { concat, crc32, sha256, u32le, le32, startsWith } from "./bytes.js";
-import { byCodeSha, checkWords } from "./codecmap.js";
+import { byCodeSha, checkWords, moveTables } from "./codecmap.js";
 import { ECC } from "./stub.js";
 
 // code: as stockfw.js StockError's, for the page's explanation (explain.js) and the error report; "image" is a
@@ -158,24 +158,28 @@ const fitsRun = (lay, len) => len <= lay.run[1] - lay.run[0];
 export const codecMap = (c, got) => (got.codeSha ? byCodeSha(c.codec_maps, got.codeSha)[0] || null : null);
 
 // The slot contents (hrc7000_codec.slot_bytes): header, code, tables (4-byte aligned), the relocation list from the
-// build's codec map (the firmware runs the code at its window's start). The code and tables stay the stock bytes.
+// build's codec map (the firmware runs the code at its window's start).
 export function slotBytes(c, boardId, got) {
-	const { profile: p, code, tables } = got;
+	const { profile: p, tables } = got;
+	let code = got.code;
 	const lay = c.boards[boardId];
 	const codeOff = c.slot_header;
 	const tabOff = codeOff + align4(code.length);
-	if (!(lay.tables[0] <= p.tables_ram && p.tables_ram + tables.length <= lay.tables[1])) throw new CodecError("table address outside the reserved modem SRAM window");
+	const tabRam = p.slot_tables_ram ?? p.tables_ram;
+	if (!(lay.tables[0] <= tabRam && tabRam + tables.length <= lay.tables[1])) throw new CodecError("table address outside the reserved modem SRAM window");
 	const m = codecMap(c, got);
 	if (!m) throw new CodecError("no codec map for this build: its code can't be moved to the board's codec window", "unmapped");
 	if (m.code.run !== p.run || m.code.len !== code.length) throw new CodecError(`the codec map of ${p.name} doesn't match its profile`);
 	if (!fitsRun(lay, code.length)) throw new CodecError("the codec is bigger than the board's codec window");
 	if ((lay.run[0] - p.run) % 4) throw new CodecError("the codec window would change the code's word alignment");
 	checkWords(code, m);
+	// DM-36 .026 stock tables extend past firmware SRAM. Move their mapped pointers into the reserved window.
+	if (tabRam !== p.tables_ram) code = moveTables(new Uint8Array(code), m, { [p.tables_ram]: tabRam });
 	const rels = m.self_refs.map((r) => r.off).sort((a, b) => a - b);
 	const relOff = tabOff + align4(tables.length);
 	const relBytes = concat(...rels.map(le32));
 	const crc = crc32(relBytes, crc32(tables, crc32(code)));
-	const words = [c.slot_magic, c.slot_version, codeOff, code.length, p.run, tabOff, tables.length, p.tables_ram,
+	const words = [c.slot_magic, c.slot_version, codeOff, code.length, p.run, tabOff, tables.length, tabRam,
 		...p.entries, p.tag, crc, relOff, rels.length];
 	const out = new Uint8Array(relOff + relBytes.length).fill(0xFF);
 	out.fill(0, 0, codeOff);
@@ -214,7 +218,17 @@ export async function parseSlot(c, boardId, slot) {
 	const lay = c.boards[boardId];
 	if (lay && !(fitsRun(lay, r.code.length) && lay.tables[0] <= r.tabRam && r.tabRam + r.tables.length <= lay.tables[1])) return null;
 	const codeSha = await sha256(r.code);
-	const known = profilesFor(c, boardId).find((p) => p.code_sha256 === codeSha);
+	const candidates = profilesFor(c, boardId).filter((p) => (p.slot_code_sha256 ?? p.code_sha256) === codeSha);
+	let known = candidates[0];
+	if (lay?.require_known_codec) {
+		const tablesSha = await sha256(r.tables);
+		known = candidates.find((p) => p.tables_sha256 === tablesSha && (p.slot_tables_ram ?? p.tables_ram) === r.tabRam && p.run === r.run && p.tag === r.tag &&
+			p.entries.length === r.entries.length && p.entries.every((entry, i) => entry === r.entries[i]));
+		if (!known) return null;
+		const map = byCodeSha(c.codec_maps, known.code_sha256).find(m => m.board === boardId);
+		const rels = map?.self_refs.map(ref => ref.off).sort((a, b) => a - b);
+		if (!rels || rels.length !== r.rels.length || rels.some((off, i) => off !== r.rels[i])) return null;
+	}
 	return { length: r.end, version: r.version, tag: r.tag, crc: r.crc, codeSha, name: known?.name || null };
 }
 
@@ -244,12 +258,19 @@ export async function analyze(progmem, c, boardId) {
 export async function decide(c, boardId, { slotInFlash = null, movedSlot = null, savedSlot = null, flashCodec = null, fileCodec = null, allowNone = false } = {}) {
 	if (slotInFlash) return { mode: "keep", slot: null, source: "flash", why: "keep" };
 	if (movedSlot) return { mode: "write", slot: movedSlot, source: "moved" };
-	if (flashCodec) return { mode: "write", slot: slotBytes(c, boardId, flashCodec), source: "radio", name: flashCodec.profile.name, tag: flashCodec.profile.tag };
+	if (flashCodec) return { mode: "write", slot: await checkedSlot(c, boardId, flashCodec), source: "radio", name: flashCodec.profile.name, tag: flashCodec.profile.tag };
 	if (savedSlot && (await parseSlot(c, boardId, savedSlot))) return { mode: "write", slot: savedSlot, source: "browser" };
 	if (fileCodec instanceof Uint8Array && (await parseSlot(c, boardId, fileCodec))) return { mode: "write", slot: fileCodec, source: "image" };
-	if (fileCodec?.profile) return { mode: "write", slot: slotBytes(c, boardId, fileCodec), source: "file", name: fileCodec.profile.name };
+	if (fileCodec?.profile) return { mode: "write", slot: await checkedSlot(c, boardId, fileCodec), source: "file", name: fileCodec.profile.name };
 	if (allowNone) return { mode: "none", slot: null, source: null };
 	return null;
+}
+
+async function checkedSlot(c, boardId, codec) {
+	const slot = slotBytes(c, boardId, codec);
+	if (codec.profile.slot_code_sha256 && !(await parseSlot(c, boardId, slot)))
+		throw new CodecError("the relocated codec does not match its profile");
+	return slot;
 }
 
 // What to write: [start offset, bytes] in whole sectors. keep: the image only, the slot's sectors stay as they are.

@@ -333,6 +333,15 @@ def _tool(*parts):
 	return mod
 
 
+# [codec] require_known of a board that declares it (tools/boards.py): its codec code is another radio's, so the code's
+# SHA-256 alone does not name its profile (site/static/js/flasher/c7000.js parseSlot)
+def _board_codec_require_known(bid):
+	for b in registry("site")["boards"]:
+		if b["id"] == bid:
+			return bool((b.get("flash") or {}).get("codec_require_known"))
+	return False
+
+
 def c7000_flash():
 	"""What the web flasher needs for the HR_C7000 radios it flashes through the stub (stub/stubtool.py): the program
 	flash layout and LED pins from stubtool, the codec slot and the codec profiles from tools/hrc7000_codec.py. The stub
@@ -343,6 +352,7 @@ def c7000_flash():
 		# the bootloader's ID string (serial_loader.MODELS): in the first 48 KB of the program flash, it tells the radios apart
 		boards[bid] = {"slot": [lay["slot"][0] - dc.PROGMEM_BASE, lay["slot"][1] - dc.PROGMEM_BASE],
 			       "run": list(lay["run"]), "tables": list(lay["tables"]),
+			       "require_known_codec": _board_codec_require_known(bid),
 			       "bootloader_id": fl.MODELS[bid].tag if bid in fl.MODELS else None,
 			       # the whole program flash (a backup reads it all; writes stay in the application area), whether
 			       # the data memory is SPI NOR flash (else SPI NAND), where a NAND radio's calibration copies sit,
@@ -370,6 +380,7 @@ def c7000_flash():
 				 "tables_len": p["tables"][1], "tables_ram": p["tables"][2], "tables_sha256": p.get("tables_sha256"),
 				 "stock_header": p.get("hdr", dc.STOCK_HEADER),
 				 "tables_head_crc": p.get("tables_head_crc", dc.TABLES_HEAD_CRC),
+				 **{k: p[k] for k in ("slot_tables_ram", "slot_code_sha256") if k in p},
 				 "entries": [p["entries"][k] for k in dc.ENTRIES],
 				 "stock_file": None if p.get("kind") == "progmem" else {"sha256": next(h for h, q in dc.PROFILES.items() if q is p),
 										"size": p["size"], "code": p["code"][0], "tables": p["tables"][0]}})
