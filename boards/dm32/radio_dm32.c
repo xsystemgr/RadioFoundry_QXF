@@ -447,12 +447,12 @@ static const int16_t wide_eq[16] = {
 // None of the three was measured on every radio these sources run on (the inverse and the pulse below were
 // fitted on one): the level the chip puts into the baseband, how far below the carrier the branch sits, and
 // the counts a kHz of deviation arrives in. The owner moves them on the radio and watches what decodes
-static uint16_t tune_48 = FD6818_48_RAW_B;
+static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in DMR
 static uint16_t tune_off_hz = RAW_B_OFF_HZ;
-#define RAW_48_NOW	tune_48
+#define RAW_48_NOW	(tune_48 != 0 ? tune_48 : fd6818_raw_level(&fd))
 #define RAW_OFF_NOW	tune_off_hz
 #else
-#define RAW_48_NOW	FD6818_48_RAW_B
+#define RAW_48_NOW	fd6818_raw_level(&fd)
 #define RAW_OFF_NOW	RAW_B_OFF_HZ
 #endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
@@ -522,6 +522,8 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 {
 	switch (i) {
 	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
+		if (tune_48 == 0)
+			tune_48 = fd6818_raw_level(&fd);	// start where the board's own level is
 		if (step != 0)
 			tune_48 = (uint16_t)((tune_48 & 0xFFF0u) | ((tune_48 + (uint16_t)step) & 0x000Fu));
 		*name = "Raw level 48";

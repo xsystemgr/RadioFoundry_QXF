@@ -201,6 +201,14 @@ uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def)
 	return def;
 }
 
+// The level for set-up B's raw output on this board: its own DMR level, without the bit that tells the two apart.
+// Hard-coding FD6818_48_RAW_B instead drives a board whose table carries a lower level above what its baseband input
+// takes, and the symbols the raw branch feeds decode badly on a cell it hears well
+uint16_t fd6818_raw_level(const fd6818_t *dev)
+{
+	return (uint16_t)(fd6818_dmr_reg(dev, FD6818_REG_VOLUME, FD6818_48_DMR_B) & ~FD6818_48_RAW_BIT);
+}
+
 uint16_t fd6818_read(fd6818_t *dev, uint8_t reg)
 {
 	return rfbus_read(dev->bus, reg);

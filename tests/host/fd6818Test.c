@@ -196,6 +196,11 @@ static void test_helpers(void)
 		d.variant = &fd6818_variant_b_dmr_b2f8;
 		CHECK(fd6818_dmr_reg(&d, 0x48, 0x1234u) == 0xB2F8u);		// the lower level, not the default
 		CHECK(fd6818_dmr_reg(&d, 0x12, 0x1234u) == 0x1234u);		// a register the table never writes
+		// The raw branch's level follows the board: the same word without the bit that tells the two apart
+		d.variant = &fd6818_variant_b_dmr6943;
+		CHECK(fd6818_raw_level(&d) == FD6818_48_RAW_B);			// set-up B's own: B0FF, as before
+		d.variant = &fd6818_variant_b_dmr_b2f8;
+		CHECK(fd6818_raw_level(&d) == 0xB0F8u);				// the lower-level board: B0F8, not B0FF
 	}
 	CHECK(subaudio_ctcss_word(885, true) == 1827);	// 88.5 Hz x 20.64888 (the old port's integer division gave 1651)
 	CHECK(subaudio_ctcss_word(1000, true) == 2065);

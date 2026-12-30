@@ -145,6 +145,9 @@ typedef struct {
 // fd6818_variant_b_dmr6943 in DMR: the zero-IF signal before the discriminator, one mixer branch (hardware-dm32.md 8.10)
 #define FD6818_AF_RAW_B		0x6440u
 #define FD6818_48_RAW_B		0xB0FFu	// 0x48 with it, and in DMR
+// All that tells the raw output from DMR in 0x48: a board's raw level is its own DMR level without this bit, so a
+// board whose table carries a lower level (fd6818_setup_b.c dmr_table_b2f8) gets a raw level lower by as much
+#define FD6818_48_RAW_BIT	0x0200u
 #define FD6818_48_DMR_B		0xB2FFu
 #define FD6818_AF_AM		0x6740u
 #define FD6818_AF_TYPE		0x0F00u	// bits 11:8; 0 = no demodulator on the output (muted)
@@ -204,6 +207,7 @@ void fd6818_attach_variant(fd6818_t *dev, rfbus_t *bus, const fd6818_variant_t *
 void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val);
 uint16_t fd6818_read(fd6818_t *dev, uint8_t reg);
 uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def);
+uint16_t fd6818_raw_level(const fd6818_t *dev);
 
 // --- Sequences ---
 
