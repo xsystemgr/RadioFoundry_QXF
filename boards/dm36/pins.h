@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // Shared assignments: docs/spec/hardware-dm36.md 4. Unresolved nets stay unused.
 #ifndef DM36_PINS_H
 #define DM36_PINS_H
@@ -28,7 +29,7 @@
 #define BOARD_PATH_PIN_BY_MODE   1
 #define BOARD_AFSK_AMP_PER_LEVEL 55u // retain the DM-36 level with its mode-selected microphone path
 #define BOARD_FM_AF_GATED        1
-#define BOARD_DMR_AMP_GATE       1 // speaker amp off between words in DMR receive (radio_dm32.c)
+#define BOARD_DMR_AMP_GATE       1 // use the mixed speaker PCM ahead of playback, including soft speech and beeps
 
 // DMR key-up: the PA comes up from its own drive without a boost, as stock writes one drive (hardware-dm36.md 8.3).
 // At the lowest UHF power setting the SDR measured 0.4 dB overshoot, up 0.86 ms before the first symbol, where the

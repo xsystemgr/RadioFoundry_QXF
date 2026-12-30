@@ -58,6 +58,7 @@ static volatile int8_t mic_ready = -1;		// block index ready for the task
 
 static hrc7000_t *modem;
 static void (*speaker_pcm_cb)(bool on);
+static void (*activity_cb)(bool active);
 static TaskHandle_t task;
 static audio_block_cb_t block_cb;
 static void *block_ctx;
@@ -196,6 +197,26 @@ static void fifo_tick(void)
 	}
 }
 
+void hrc_audio_pcm_watch(void (*activity)(bool active))
+{
+	activity_cb = activity;
+}
+
+// The silent decoder can still peak at 72. Also detect sustained low-level
+// speech (RMS above 24) and brief transients in the final mix. The early
+// return bounds the sum even for an input sample of INT16_MIN.
+static bool speaker_active(const int16_t *pcm)
+{
+	uint32_t energy = 0;
+	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+		int32_t v = pcm[i];
+		if (v > 72 || v < -72)
+			return true;
+		energy += (uint32_t)(v * v);
+	}
+	return energy > 24u * 24u * AUDIO_BLOCK_SAMPLES;
+}
+
 static void audio_task(void *arg)
 {
 	(void)arg;
@@ -225,9 +246,13 @@ static void audio_task(void *arg)
 		for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES && !loud; i++) {
 			loud = q[i] != 0;
 		}
+		// Keep the FIFO's exact nonzero accounting independent of the amplifier.
+		bool active = activity_cb && loud && speaker_active(q);
 		// A gate edge emptied the queue during cb(): this block is stale. Otherwise publish if space is ready now.
 		s = hrc_irq_save();
 		if (gen == spk_gen && next != spk_tail) {
+			if (activity_cb && running && spk_routed && !tx_gated && !fifo_held)
+				activity_cb(active);
 			spk_loud[spk_head] = loud;
 			spk_head = next;
 		}
@@ -251,6 +276,10 @@ void hrc_audio_pcm_hold(bool on)
 	if (fifo_held != on) {
 		fifo_settling = false;	// another FIFO owner may write during even a brief hold
 	}
+	// On release, anything queued by the other owner may play before the
+	// next producer callback. Let it wake a quiet speaker in advance.
+	if (!on && fifo_held && activity_cb && running && spk_routed && !tx_gated && spk_head != spk_tail)
+		activity_cb(true);
 	fifo_held = on;
 	hrc_irq_restore(s);
 }

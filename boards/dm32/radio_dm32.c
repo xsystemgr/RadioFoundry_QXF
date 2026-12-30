@@ -174,6 +174,7 @@ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modula
 #ifdef BOARD_VOLUME_HEADER
 static uint8_t vol_step = RADIO_VOLUME_DEFAULT;
 static bool vol_muted;
+static bool volume_initialized;	// the first call writes even where the step is already the default
 #endif
 
 // A board's own stock audio usages (audio_route.h): BOARD_PATH_PIN_BY_MODE, PTB14 by the mode (FM low, DMR high, never
@@ -199,6 +200,12 @@ static uint8_t amp_users;	// AMP_* bits (the debug link's board.amp_users)
 static void speaker_source(void);
 static void rx_gate(void);
 static void speaker_pcm(bool on);
+#ifndef BOARD_DMR_AMP_GATE
+#define BOARD_DMR_AMP_GATE	0
+#endif
+#if BOARD_DMR_AMP_GATE && CONFIG_DMR
+static void speaker_activity(bool active);
+#endif
 static void ring_play(void);
 static void amp(uint8_t who, bool on);
 static void audio(bool on);
@@ -687,6 +694,9 @@ static void init(void)
 
 	hrc_dmr_board_init(&modem, &dmr_board);
 	hrc_audio_pcm_attach(&modem, speaker_pcm);
+#if BOARD_DMR_AMP_GATE && CONFIG_DMR
+	hrc_audio_pcm_watch(speaker_activity);
+#endif
 	hrc_fm_rx_attach(&modem);
 #if CONFIG_APRS_AFSK
 	hrc_afsk_attach(&modem, &afsk_board);
@@ -738,6 +748,12 @@ static void set_mode(radio_mode_t m)
 		hrc7000_fm_idle(&modem);
 		hrc7000_wr(&modem, C7_RF_MODE, (hrc7000_rd(&modem, C7_RF_MODE) & ~C7_RF_MODE_AF_GAIN) | C7_AF_GAIN_INIT);	// FM as at start-up
 		mode = RADIO_MODE_FM;
+#if BOARD_DMR_AMP_GATE && CONFIG_DMR
+		// A beep can keep the same PCM route across a digital to FM change.
+		uint32_t irq = hrc_irq_save();
+		speaker_activity(true);
+		hrc_irq_restore(irq);
+#endif
 		if (BOARD_FM_AF_GATED) {
 			fm_af_ready = true;
 		}
@@ -807,8 +823,8 @@ static bool rx(uint32_t hz, radio_bw_t bw, const subtone_t *tone)
 
 #if CONFIG_AM_RX
 // Air band AM (docs/spec/airband-and-broadcast.md 3.3, hardware-dm32.md 8.7): FM receive with the FD6818's AM set-up
-// (its narrowest filter, the AF output on the AM demodulator, the gain loop). The speaker plays that output straight,
-// as in FM receive (speaker_source); no sub-audio. The 108-136 MHz signal comes in through the VHF LNA
+// (its narrowest filter, the AF output on the AM demodulator, the gain loop). speaker_source routes the demodulated
+// audio to the speaker; no sub-audio. The 108-136 MHz signal comes in through the VHF LNA
 static bool rx_am(uint32_t hz, radio_bw_t bw)
 {
 	return rx_tune(hz, bw, NULL, true, false);
@@ -1069,6 +1085,9 @@ static void speaker_source(void)
 	dm32_audio_route_t r = dm32_audio_route((dm32_audio_state_t){
 		.fm = mode == RADIO_MODE_FM, .transmitting = transmitting, .pcm = pcm_on, .rx_audio = rx_audio,
 		.aprs_listen = aprs_listen,
+#ifdef BOARD_VOLUME_HEADER
+		.am_codec = fd6818_am_on(&fd),
+#endif
 	}, BOARD_PATH_PIN_BY_MODE, BOARD_FM_AF_GATED);
 	bool gate = BOARD_FM_AF_GATED && fm_af_ready && !transmitting && fd.bus != NULL;
 	if (gate && !r.af_on) {
@@ -1106,20 +1125,17 @@ static void aprs_listen_route(bool on)
 }
 #endif
 
-#ifndef BOARD_DMR_AMP_GATE
-#define BOARD_DMR_AMP_GATE	0
-#endif
-
-// DMR receive between words (BOARD_DMR_AMP_GATE): the amp goes off after AMP_GATE_HOLD quiet decoded frames and on
-// at the first loud one, which is decoded ahead of its playback. Only while receive audio and its PCM alone hold it
-#define AMP_GATE_PEAK	400	// a frame peak above this is speech; the decoder's silence peaks at 10-72
-#define AMP_GATE_HOLD	15u	// quiet 20 ms frames before the amp goes off
-static bool amp_gated;
+// FD6818 AF must remain live for demodulation. Mute only the speaker during
+// sustained quiet on a digital PCM route (hardware-dm36.md 9.2).
+#define AMP_GATE_HOLD	8u	// 20 ms blocks, long enough to play the FIFO and bridge short gaps
 static uint8_t amp_gate_quiet;
 
 static void amp_pin(void)
 {
-	bool gate = BOARD_DMR_AMP_GATE && amp_gated && (amp_users & (uint8_t)~(AMP_RADIO | AMP_PCM)) == 0;
+	bool gate = BOARD_DMR_AMP_GATE && amp_gate_quiet == AMP_GATE_HOLD && amp_users == AMP_PCM;
+#ifdef BOARD_VOLUME_HEADER
+	gate = gate || vol_muted;	// step 0 gates the amplifier, whatever holds the speaker
+#endif
 	hrc_pin_write(PIN_AMP_EN, amp_users != 0 && !gate);
 }
 
@@ -1127,8 +1143,8 @@ static void amp(uint8_t who, bool on)
 {
 	uint32_t s = hrc_irq_save();
 	amp_users = on ? (uint8_t)(amp_users | who) : (uint8_t)(amp_users & ~who);
-	if (BOARD_DMR_AMP_GATE && !(amp_users & AMP_PCM)) {
-		amp_gated = false;	// the call's PCM has ended: the next one starts with the amp on
+	if (BOARD_DMR_AMP_GATE && amp_users != AMP_PCM) {
+		// A new call or another speaker owner starts with the amplifier on.
 		amp_gate_quiet = 0;
 	}
 	amp_pin();
@@ -1140,25 +1156,19 @@ uint8_t dm32_amp_users(void)
 	return amp_users;
 }
 
-#if BOARD_DMR_AMP_GATE
-// The FD6818's AF output, which the modem needs in DMR, reaches the speaker amp after the volume control and hisses
-// at -55 dBFS with no speech; amp off is the -97 dBFS floor (hardware-dm36.md 9.2)
-void hrc_vocoder_rx_frame(const int16_t *pcm)
+#if BOARD_DMR_AMP_GATE && CONFIG_DMR
+// The PCM task calls this with IRQs masked just before publishing the block.
+// The first voice or beep wakes the amplifier ahead of its FIFO playback.
+static void speaker_activity(bool active)
 {
-	int peak = 0;
-	for (unsigned i = 0; i < VOCODER_FRAME_SAMPLES; i++) {
-		int v = pcm[i] < 0 ? -pcm[i] : pcm[i];
-		peak = v > peak ? v : peak;
-	}
-	uint32_t s = hrc_irq_save();
-	if (peak > AMP_GATE_PEAK) {
+	bool muted = amp_gate_quiet == AMP_GATE_HOLD;
+	if (active || mode != RADIO_MODE_DMR || transmitting || amp_users != AMP_PCM) {
 		amp_gate_quiet = 0;
-		amp_gated = false;
-	} else if (amp_gate_quiet < AMP_GATE_HOLD && ++amp_gate_quiet == AMP_GATE_HOLD && (amp_users & AMP_PCM)) {
-		amp_gated = true;
+	} else if (!muted) {
+		amp_gate_quiet++;
 	}
-	amp_pin();
-	hrc_irq_restore(s);
+	if (muted != (amp_gate_quiet == AMP_GATE_HOLD))
+		amp_pin();
 }
 #endif
 
@@ -1185,25 +1195,37 @@ static void vol_apply(void)
 	if (mode != RADIO_MODE_FM) {
 		return;		// DMR: 0x48 is the level into the HR_C7000's demodulator, the mode table's (DMR voice uses the line out)
 	}
-	fd6818_write(&fd, 0x48, board_volume_fm(vol_step, aprs_listen));
+	// AM is demodulated in the RF chip and monitored through the codec. Give its input a fixed reference
+	// while the knob adjusts line out. A PCM listener retains its input calibration.
+	unsigned step = fd6818_am_on(&fd) && !aprs_listen ? RADIO_VOLUME_DEFAULT : vol_step;
+	fd6818_write(&fd, FD6818_REG_VOLUME, board_volume_fm(step, aprs_listen));
 }
 
 static void volume(uint8_t percent)
 {
-	unsigned step = (percent * RADIO_VOLUME_MAX + 50u) / 100u;
-	if (step > RADIO_VOLUME_MAX) {
-		step = RADIO_VOLUME_MAX;
+	uint8_t step = radio_volume_step_of(percent);
+	if (volume_initialized && step == vol_step) {
+		return;		// the knob reads the same step: no register writes
 	}
-	vol_muted = step == 0;
-	vol_step = (uint8_t)step;
-	uint8_t code = hrc7000_dac_code(hrc7000_volume_db(step, RADIO_VOLUME_DEFAULT, RADIO_VOLUME_MAX, 12));
+	volume_initialized = true;
+	vol_step = step;
+	if (step == 0) {
+		vol_muted = true;
+		audio(rx_audio);	// the amplifier, before the gain falls
+	}
+	uint8_t code = hrc7000_dac_code(board_speaker_db(step));
 	if (fd.bus != NULL) {
 		hrc7000_set_dac_gain(&modem, code);
 	} else {
 		modem.dac_gain = code;	// before init(): its codec set-up writes the kept gain
 	}
-	vol_apply();
-	audio(rx_audio);	// step 0 and back: the amplifier
+	if (!fd6818_am_on(&fd) || aprs_listen) {
+		vol_apply();		// AM keeps its fixed input reference; the knob moved the line out
+	}
+	if (vol_muted && step != 0) {
+		vol_muted = false;
+		audio(rx_audio);
+	}
 }
 
 #endif
@@ -1236,7 +1258,7 @@ static void ring_play(void)
 }
 
 // Speaker PCM (a beep, DMR voice): the codec plays the CPU's samples from the prompt FIFO, the speaker listens to the
-// codec, and the amplifier stays on for it whatever the squelch does. The modem's own FM playback is not used
+// codec, and the PCM route owns the amplifier independently of squelch. The modem's own FM playback is not used
 static void speaker_pcm(bool on)
 {
 	uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task

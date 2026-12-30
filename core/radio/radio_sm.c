@@ -11413,6 +11413,14 @@ uint8_t radio_volume_stored(uint8_t step)
 	return (uint8_t)(0x80u | ((step > RADIO_VOLUME_MAX ? RADIO_VOLUME_MAX : step) + 1u));
 }
 
+// Filter ADC jitter within one percent, but pass both sides of mute and the upper endpoint immediately.
+static bool volume_changed(int previous, int value)
+{
+	int delta = value - previous;
+	return previous < 0 || delta >= 2 || delta <= -2 ||
+		(value != previous && (previous == 0 || value == 0 || value == 100));
+}
+
 // Follow a volume knob the MCU reads (soft volume): pass changes of 2 % or more, and the ends exactly. A radio with
 // no knob (volume() = -1) gets the stored step instead, and a knob radio the debug link's override. A radio that can
 // read its knob but can't set the volume only records where the knob is (radio-features.md 4.2)
@@ -11425,8 +11433,7 @@ static void follow_volume(radio_sm_t *sm)
 	if (v >= 0) {
 		// The knob's own position, with the same 2 % filter as the level below, in force or not: the UI shows the
 		// unlock hint when a held knob turns
-		int dk = v - sm->knob_seen;
-		if (sm->knob_seen < 0 || dk >= 2 || dk <= -2 || ((v == 0 || v == 100) && v != sm->knob_seen)) {
+		if (volume_changed(sm->knob_seen, v)) {
 			sm->knob_seen = (int16_t)v;
 			sm->view.volume_knob = (int8_t)v;
 			changed(sm);
@@ -11455,8 +11462,7 @@ static void follow_volume(radio_sm_t *sm)
 		sm->view.volume_override = sm->vol_override;
 		changed(sm);
 	}
-	int d = v - sm->volume_sent;
-	if (sm->volume_sent < 0 || d >= 2 || d <= -2 || ((v == 0 || v == 100) && v != sm->volume_sent)) {
+	if (volume_changed(sm->volume_sent, v)) {
 		sm->volume_sent = (int16_t)v;
 		sm->view.volume = (int8_t)v;
 		changed(sm);

@@ -6604,6 +6604,12 @@ static void test_soft_volume(void)
 	vol_knob = 31;
 	run(100);
 	CHECK(sm.view.volume_knob == 30);
+	vol_knob = 0;
+	run(100);
+	CHECK(vol_last == 0 && sm.view.volume_knob == 0);
+	vol_knob = 1;
+	run(100);
+	CHECK(vol_last == 1 && sm.view.volume_knob == 1);
 	vol_knob = 90;
 	run(100);
 	CHECK(debuglink_radio_feature_op(DL_OP_VOLUME, (const uint8_t[]){ 0 }, 1) == DL_ST_OK);

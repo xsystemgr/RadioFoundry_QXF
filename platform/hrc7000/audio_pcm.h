@@ -16,6 +16,9 @@
 // Once, from the radio init, after the modem is attached. speaker_pcm(on) switches the modem's speaker source between
 // its FM demodulator and the CPU's PCM buffer (the radio owns the AUDIO_CONTROL bits); it runs with interrupts on
 void hrc_audio_pcm_attach(hrc7000_t *modem, void (*speaker_pcm)(bool on));
+// Optionally register at board init. Called with interrupts off for accepted
+// speaker blocks before playback. The callback must be short and nonblocking.
+void hrc_audio_pcm_watch(void (*activity)(bool active));
 // Keep speaker PCM out of the prompt FIFO while another user owns it (APRS AFSK); what is queued plays after
 void hrc_audio_pcm_hold(bool on);
 

@@ -17,12 +17,13 @@ typedef struct {
 	bool transmitting;
 	bool pcm;		// a tone or DMR voice plays through the codec
 	bool rx_audio;		// the squelch is open
+	bool am_codec;		// play demodulated AM through the codec line out
 	bool aprs_listen;	// APRS takes the FD6818's audio through the HR_C7000
 } dm32_audio_state_t;
 
 typedef struct {
 	bool fd6818_spk;	// the speaker plays the FD6818's audio (PTB15 at SPK_SOURCE_FD6818), else the codec
-	bool fm_play;		// FM receive plays through the HR_C7000's FM playback (APRS listening, squelch open)
+	bool fm_play;		// analog receive monitors through the HR_C7000 while squelch is open
 	bool path_pin;		// PTB14's level
 	bool af_on;		// the FD6818's AF output on (only written in FM)
 } dm32_audio_route_t;
@@ -31,10 +32,11 @@ static inline dm32_audio_route_t dm32_audio_route(dm32_audio_state_t s, bool by_
 {
 	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
 	bool fm_open = s.fm && !s.transmitting && !s.pcm && s.rx_audio;
-	bool analog = fm_open && !s.aprs_listen;
+	bool codec = s.aprs_listen || s.am_codec;
+	bool analog = fm_open && !codec;
 	return (dm32_audio_route_t){
 		.fd6818_spk = analog,
-		.fm_play = fm_open && s.aprs_listen,
+		.fm_play = fm_open && codec,
 		.path_pin = by_mode ? !s.fm : !analog,
 		.af_on = !af_gated || !s.fm || (!s.pcm && (s.rx_audio || s.aprs_listen)),
 	};

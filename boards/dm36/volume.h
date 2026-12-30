@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 #ifndef BOARD_VOLUME_H
 #define BOARD_VOLUME_H
+#include "modem/hrc7000/hrc7000.h"
 #include "radio/radio.h"	// RADIO_VOLUME_MAX
 
 // The speaker uses fine gain at DAC 1 for quiet low steps. APRS keeps the DAC curve its decoder was tuned on.
@@ -14,5 +16,15 @@ static uint16_t board_volume_fm(unsigned step, bool aprs)
 	}
 	// Hold the DAC at 1 and advance the measured AF fine gain (bits 9:4) from 3 to 63.
 	return (uint16_t)(0xB001u | ((3u + 4u * index) << 4));
+}
+
+// The first audible step uses the DAC's full attenuation. The center and upper range keep their reference levels.
+static inline int board_speaker_db(unsigned step)
+{
+	if (step == 0)
+		return HRC7000_DAC_MIN_DB;
+	if (step < RADIO_VOLUME_DEFAULT)
+		return HRC7000_DAC_MIN_DB * (int)(RADIO_VOLUME_DEFAULT - step) / (RADIO_VOLUME_DEFAULT - 1);
+	return hrc7000_volume_db(step, RADIO_VOLUME_DEFAULT, RADIO_VOLUME_MAX, 12);
 }
 #endif

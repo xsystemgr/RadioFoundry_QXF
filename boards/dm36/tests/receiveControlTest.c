@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // Run the board's mode switch with a beep completion injected immediately after the RF table writes register 0x47.
 #include <assert.h>
 #include <stdio.h>
@@ -15,8 +16,24 @@ static uint32_t dac;
 #define DAC_DATA_B dac
 #include "../../dm32/radio_dm32.c"
 
-static uint16_t af, adc;
-static bool end_beep, amplifier;
+#include "../bands.h"
+const board_t board = { .bands = bands, .band_count = sizeof(bands) / sizeof(bands[0]) };
+static const fd6818_variant_t variant = { .bw_fm_12k5 = 0x4048 };
+static uint32_t regs[0x600 / 4];
+static uint8_t buf[0xA00];
+static uint16_t af, adc, rf_volume;
+static bool end_beep, amplifier, source_pin;
+static unsigned rf_volume_writes;
+static uint8_t dac_register(void) { return buf[C7_CODEC + C7_CODEC_GCR_DACL]; }
+
+void hal_delay_us(uint32_t us) { (void)us; }	// the bit-banged RF bus, which this test's writes don't time
+void fd6818_set_am(fd6818_t *d, bool am) { d->am = am; }
+void fd6818_set_freq(fd6818_t *d, uint32_t hz) {}
+void fd6818_set_bandwidth(fd6818_t *d, uint16_t bw) {}
+void fd6818_set_state(fd6818_t *d, uint16_t state) {}
+void fd6818_set_rx_tone(fd6818_t *d, fd6818_tone_t type, uint16_t value) {}
+bool fd6818_pll_locked(fd6818_t *d, uint32_t timeout_ms) { return true; }
+bool fd6818_receiving_at(const fd6818_t *d, uint32_t hz) { return true; }
 
 void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t next)
 {
@@ -32,14 +49,22 @@ void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t next)
 void fd6818_af_mute(fd6818_t *dev, bool mute) { af = mute ? 0x6042 : 0x6142; }
 void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
 {
-	assert(reg == 0x48 || (reg == FD_REG_RX_GATE && (val == FD_RX_GATE_OPEN || val == FD_RX_GATE_CLOSED)));
+	if (reg == FD6818_REG_VOLUME) {
+		rf_volume = val;
+		rf_volume_writes++;
+	} else {
+		assert(reg == FD_REG_RX_GATE && (val == FD_RX_GATE_OPEN || val == FD_RX_GATE_CLOSED));
+	}
 }
 void fd6818_rx_sleep(fd6818_t *dev, bool sleep, fd6818_mode_t m) {}
-void hrc7000_fm_idle(hrc7000_t *d) {}
-void hrc7000_dmr_enter(hrc7000_t *d, uint32_t bias, uint8_t gain) {}
-void hrc7000_audio_bits(hrc7000_t *d, uint32_t set, uint32_t clear) {}
 void hrc_audio_pcm_ring(hrc7000_t *d, bool on) {}
-void hrc_pin_write(uint8_t pin, bool level) { if (pin == PIN_AMP_EN) amplifier = level; }
+void hrc_pin_write(uint8_t pin, bool level)
+{
+	if (pin == PIN_AMP_EN)
+		amplifier = level;
+	if (pin == PIN_SPK_SOURCE)
+		source_pin = level;
+}
 void hrc_dac_b_power(bool on) {}
 void hrc_dmr_enter(void) {}
 void hrc_dmr_leave(void) {}
@@ -54,15 +79,8 @@ void hrc_pin_out(uint8_t pin, bool on) {}
 uint32_t hal_millis(void) { return 0; }
 uint16_t hrc_adc_read(uint8_t ch) { assert(ch == KNOB_ADC_CH); return adc; }
 
-// The modem's register window and byte buffer, which hrc7000_attach would map on the radio: set_mode reads and writes
-// C7_RF_MODE through it (the AF gain field), so the test gives it memory of its own
-static volatile uint32_t modem_regs[0xA00u / 4u];
-static volatile uint8_t modem_buf[0xA00u];
-
 static void test_mode_change(void)
 {
-	modem.regs = modem_regs;
-	modem.buf = modem_buf;
 	fd.bus = &fd_bus.bus;
 	rx_audio = true;
 	set_mode(RADIO_MODE_DMR);
@@ -123,56 +141,152 @@ static void test_volume_knob(void)
 	}
 }
 
-static void frames(int16_t level, unsigned n)
+static void quiet_blocks(unsigned n)
 {
-	int16_t pcm[VOCODER_FRAME_SAMPLES] = { 0 };
-	pcm[7] = level;
-	while (n-- > 0) {
-		hrc_vocoder_rx_frame(pcm);
-	}
+	while (n--)
+		speaker_activity(false);
 }
 
-static void test_dmr_amp_gate(void)
+static void test_quiet_receive(void)
 {
-	vol_muted = false;
-	audio(true);
+	set_mode(RADIO_MODE_DMR);
+	audio(false);
+	volume(50);
+	quiet_blocks(20);
+	assert(!amplifier);
 	speaker_pcm(true);
 	assert(amplifier);
-	frames(-900, 3);
-	frames(400, AMP_GATE_HOLD - 1u);
+	unsigned before = rf_volume_writes;
+	quiet_blocks(7);
 	assert(amplifier);
-	frames(72, 1);
-	assert(!amplifier);	// 300 ms of quiet frames
-	frames(0, 50);
+	speaker_activity(true);
+	quiet_blocks(7);
+	assert(amplifier);
+	quiet_blocks(1);
+	assert(!amplifier && af == 0x6943 && rf_volume_writes == before);
+	quiet_blocks(300);
 	assert(!amplifier);
-	frames(-401, 1);
-	assert(amplifier);	// the first speech frame
-	frames(0, AMP_GATE_HOLD);
+	speaker_activity(true);
+	assert(amplifier);
+	quiet_blocks(8);
+	volume(0);
+	speaker_activity(true);
+	assert(!amplifier);
+	volume(50);
+	assert(amplifier);
+	quiet_blocks(8);
 	assert(!amplifier);
 	amp(AMP_SIDE, true);
-	assert(amplifier);	// any other user keeps it on
+	quiet_blocks(8);
+	assert(amplifier);
 	amp(AMP_SIDE, false);
+	quiet_blocks(8);
+	assert(!amplifier);
+	amp(AMP_BCAST, true);
+	assert(amplifier);
+	amp(AMP_BCAST, false);
+	transmitting = true;
+	quiet_blocks(10);
+	assert(amplifier);
+	transmitting = false;
+	quiet_blocks(8);
 	assert(!amplifier);
 	speaker_pcm(false);
 	speaker_pcm(true);
-	assert(amplifier);	// the next call starts on
-	frames(0, AMP_GATE_HOLD);
+	assert(amplifier);
+	quiet_blocks(8);
 	assert(!amplifier);
+	set_mode(RADIO_MODE_FM);
+	quiet_blocks(10);
+	assert(amplifier);
+	audio(true);
 	speaker_pcm(false);
+	assert(amplifier);
 	audio(false);
 	assert(!amplifier);
-	frames(0, AMP_GATE_HOLD);
-	amp(AMP_BCAST, true);
-	assert(amplifier);	// no call: the broadcast receiver is untouched
-	amp(AMP_BCAST, false);
+}
+
+static void test_airband_and_voice_volume(void)
+{
+	set_mode(RADIO_MODE_FM);
+	volume(6);	// step 1
+	assert(rx_am(125000000u, RADIO_BW_12K5));
+	audio(true);
+	assert(amplifier && source_pin != SPK_SOURCE_FD6818 && (modem.audio_ctl & C7_AUDIO_FM_PLAY));
+	assert(rf_volume == board_volume_fm(RADIO_VOLUME_DEFAULT, false));
+	assert(dac_register() == 0x9F);
+	unsigned am_writes = rf_volume_writes;
+	volume(25);	// step 4 during reception
+	assert(am_writes == rf_volume_writes);
+	assert(dac_register() == 0x91 && rf_volume == board_volume_fm(RADIO_VOLUME_DEFAULT, false));
+	assert(rx_am(126000000u, RADIO_BW_12K5) && dac_register() == 0x91);
+	speaker_pcm(true);
+	assert(!(modem.audio_ctl & C7_AUDIO_FM_PLAY));
+	speaker_pcm(false);
+	assert((modem.audio_ctl & C7_AUDIO_FM_PLAY) && dac_register() == 0x91);
+	volume(0);
+	assert(!amplifier);
+	audio(false);
+	audio(true);
+	assert(!amplifier);
+	volume(1);
+	assert(amplifier && dac_register() == 0x9F);
+	assert(rx(145000000u, RADIO_BW_12K5, NULL));
+	assert(source_pin == SPK_SOURCE_FD6818 && !(modem.audio_ctl & C7_AUDIO_FM_PLAY));
+	assert(rf_volume == board_volume_fm(1, false));
+	audio(false);
+
+	// P25 plays through the PCM speaker while the RF front end is in digital mode.
+	set_mode(RADIO_MODE_DMR);
+	unsigned before = rf_volume_writes;
+	speaker_pcm(true);
+	int previous = HRC7000_DAC_MIN_DB - 1;
+	for (unsigned percent = 0; percent <= 100; percent++) {
+		uint8_t step = radio_volume_step_of(percent);
+		volume((uint8_t)percent);
+		assert(vol_step == step && amplifier == (step != 0));
+		assert(source_pin != SPK_SOURCE_FD6818 && rf_volume_writes == before);
+		uint8_t code = dac_register() & 63u;
+		int db = code <= 31 ? -(int)code : 64 - (int)code;
+		if (step && step != radio_volume_step_of(percent - 1)) {
+			assert(db > previous);
+			previous = db;
+		}
+		if (step == 1 || step == RADIO_VOLUME_DEFAULT || step == RADIO_VOLUME_MAX)
+			assert(db == (step == 1 ? -31 : step == RADIO_VOLUME_DEFAULT ? 0 : 12));
+	}
+	speaker_pcm(false);
 }
 
 int main(void)
 {
+	hrc7000_attach(&modem, regs, buf);
+	fd.variant = &variant;
 	test_mode_change();
 	test_aprs_receive_mute();
 	test_volume_knob();
-	test_dmr_amp_gate();
-	puts("receiveControlTest: mode change, APRS receive mute, volume knob and DMR amp gate passed");
+	test_quiet_receive();
+	set_mode(RADIO_MODE_DMR);
+	audio(true);
+	volume(50);
+	speaker_pcm(true);
+	assert(amplifier);
+	volume(0);
+	assert(!amplifier);
+	// A new PCM session and a concurrent beep must respect the knob.
+	speaker_pcm(false);
+	speaker_pcm(true);
+	amp(AMP_SIDE, true);
+	assert(!amplifier);
+	volume(1); // The first audible step on the display.
+	assert(amplifier && dac_register() == 0x9F);
+	volume(50);
+	assert(amplifier && dac_register() == 0x80);
+	amp(AMP_SIDE, false);
+	speaker_pcm(false);
+	audio(false);
+	assert(!amplifier);
+	test_airband_and_voice_volume();
+	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute and quiet digital receive passed");
 	return 0;
 }

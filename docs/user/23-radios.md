@@ -833,6 +833,8 @@ firmware asks of the radio, not as what a radio has done.
 There is no release image and the web flasher does not offer it: build it from source (`make BOARD=dm36`) or take the
 image from a CI build of the branch.
 
+The volume knob sets the line out gain for airband AM and for decoded voice, including P25. Step 1 is the first audible step and step 0 mutes the speaker. In digital receive the amplifier closes after sustained quiet and opens again at the first sound, so the hiss between words is gone; how it handles a quiet voice has not been heard on a handset.
+
 | Item | DM-36 |
 |---|---|
 | Cable | the programming cable on the accessory jack |

@@ -257,13 +257,60 @@ static void test_callback_edges(void)
 		CHECK(!irq_off, "callback edge %u restores interrupt state", edge);
 	}
 }
+static unsigned notifications;
+static bool last_active;
+static void activity(bool active)
+{
+	assert(irq_off && !in_irq);
+	notifications++;
+	last_active = active;
+}
+
+static void test_speaker_activity(void)
+{
+	int16_t pcm[AUDIO_BLOCK_SAMPLES] = { 0 };
+	pcm[7] = -72;
+	CHECK(!speaker_active(pcm), "isolated decoder noise");
+	pcm[7] = 73;
+	CHECK(speaker_active(pcm), "brief onset");
+	pcm[7] = INT16_MIN;
+	CHECK(speaker_active(pcm), "negative full scale");
+	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+		pcm[i] = i % 2 ? -25 : 25;
+	CHECK(speaker_active(pcm), "low-level sustained audio");
+
+	reset();
+	hrc_audio_pcm_watch(activity);
+	value = 0; produce();
+	CHECK(notifications == 1 && !last_active && !hrc_audio_pcm_spk_pending(), "silence");
+	value = 12; produce();
+	CHECK(notifications == 2 && !last_active && hrc_audio_pcm_spk_pending(), "quiet PCM still drains");
+	value = -40; produce();
+	CHECK(notifications == 3 && last_active, "soft speaker mix wakes before playback");
+	value = 0; produce();
+	CHECK(notifications == 3, "full queue ignores discarded block");
+	for (unsigned edge = 1; edge <= 3; edge++) {
+		reset(); action = edge; produce();
+		CHECK(notifications == 3, "canceled block ignored on edge %u", edge);
+	}
+	reset(); hrc_audio_pcm_speaker(false); produce();
+	CHECK(notifications == 3, "unrouted speaker");
+	reset(); gated = true; hrc_audio_pcm_tx_gate(); produce();
+	CHECK(notifications == 3, "TX gate");
+	reset(); hrc_audio_pcm_hold(true); produce();
+	CHECK(notifications == 3, "another FIFO owner");
+	hrc_audio_pcm_hold(false);
+	CHECK(notifications == 4 && last_active, "queued beep wakes on resume");
+	hrc_audio_pcm_watch(NULL);
+}
+
 int main(void)
 {
 	(void)hrc_timer_ack; (void)hrc_timer_periodic; (void)hrc_timer_oneshot; (void)hrc_timer_stop;
 	static uint32_t regs[0x1000 / 4];
 	hrc7000_t m = { .regs = regs };
 	hrc_audio_pcm_attach(&m, NULL);
-	test_timer(); test_decoder(); test_cancel(); test_callback_edges();
+	test_timer(); test_decoder(); test_cancel(); test_callback_edges(); test_speaker_activity();
 	hrc_audio_pcm_stop();
 	CHECK(!timer_on, "stop disarms timer");
 	printf("hrc7000PcmTest: %u checks, %u failures\n", checks, failures);
