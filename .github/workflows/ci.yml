@@ -183,5 +183,9 @@ jobs:
           path: |
             build/ci/size-report.md
             build/ci/*.log
+            # the images themselves: ci.sh keeps each clean configuration's as build/ci/<board>-<config>.bin and
+            # removes only its build tree, so a run on a branch leaves something installable without a release. The
+            # codec is never in one of these: it is merged on the owner's own machine from their own radio
+            build/ci/*.bin
             build/ci/*/rfoundry_*.bin
           if-no-files-found: ignore
