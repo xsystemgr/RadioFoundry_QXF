@@ -186,6 +186,21 @@ void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
 	}
 }
 
+// The word this board's own enter-DMR table writes to a register, or def where it writes none. A path that takes a
+// register away from DMR has to put this back and not the table default: a board whose chip is driven at a lower
+// level carries its own table, and leaving the default behind overdrives its input (fd6818_setup_b.c dmr_table_b2f8)
+uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def)
+{
+	if (dev->variant == NULL || dev->variant->dmr == NULL)
+		return def;
+	for (uint16_t i = 0; i < dev->variant->dmr_n; i++) {
+		if (dev->variant->dmr[i].reg == reg) {
+			return dev->variant->dmr[i].val;
+		}
+	}
+	return def;
+}
+
 uint16_t fd6818_read(fd6818_t *dev, uint8_t reg)
 {
 	return rfbus_read(dev->bus, reg);

@@ -203,6 +203,7 @@ void fd6818_attach(fd6818_t *dev, rfbus_t *bus);	// the default variant
 void fd6818_attach_variant(fd6818_t *dev, rfbus_t *bus, const fd6818_variant_t *variant);
 void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val);
 uint16_t fd6818_read(fd6818_t *dev, uint8_t reg);
+uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def);
 
 // --- Sequences ---
 

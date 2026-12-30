@@ -599,7 +599,10 @@ static void air_raw(bool on)
 
 	raw_rx = on;
 	fd6818_write(&fd, FD6818_REG_AFC, on ? afc | FD6818_AFC_OFF : afc);
-	fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW : FD6818_48_DMR_B);
+	// Back to this board's own DMR level, not the table default: leaving the default on a board whose table
+	// carries a lower one overdrives its AF input, and DMR then receives badly until the mode is entered again
+	fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW :
+			 fd6818_dmr_reg(&fd, FD6818_REG_VOLUME, FD6818_48_DMR_B));
 	fd6818_set_freq(&fd, dmr_rx_hz(rx_hz));
 	fd6818_set_state(&fd, FD6818_STATE_RX);
 }

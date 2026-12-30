@@ -54,12 +54,20 @@ void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t next)
 }
 
 void fd6818_af_mute(fd6818_t *dev, bool mute) { af = mute ? 0x6042 : 0x6142; }
+uint16_t fd6818_read(fd6818_t *dev, uint8_t reg) { (void)dev; (void)reg; return 0; }
+// The driver's own lookup is covered by fd6818Test; here it only has to answer for this board's table, whose DMR
+// level is lower than the set-up's default
+uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def)
+{
+	(void)dev;
+	return reg == FD6818_REG_VOLUME ? 0xB2F8u : def;
+}
 void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
 {
 	if (reg == FD6818_REG_VOLUME) {
 		rf_volume = val;
 		rf_volume_writes++;
-	} else {
+	} else if (reg != FD6818_REG_AFC) {
 		assert(reg == FD_REG_RX_GATE && (val == FD_RX_GATE_OPEN || val == FD_RX_GATE_CLOSED));
 	}
 }
@@ -239,6 +247,19 @@ static void test_wide_tap_keeps_af(void)
 	assert(af == 0x6042);		// the tap let go: the gate owns the register again
 }
 
+// Leaving the raw branch has to put this board's own DMR level back, not the set-up's default: the default overdrives
+// its baseband input, and DMR then receives badly until the mode is entered again (a power cycle, or a mode change)
+static void test_raw_restores_board_dmr_level(void)
+{
+	set_mode(RADIO_MODE_DMR);
+	air_raw(true);
+	assert(rf_volume == RAW_48_NOW);		// the branch's own level while it runs
+	air_raw(false);
+	assert(rf_volume == 0xB2F8u);			// this board's table, not FD6818_48_DMR_B
+	assert(rf_volume != FD6818_48_DMR_B);
+	assert(!raw_rx);
+}
+
 // The wide path's numbers, which the owner moves on the radio while a cell is up (CONFIG_TETRA_TUNE). Each reports
 // itself, steps one place, wraps at the end of its range and comes back to where it started after a full turn.
 static void test_wide_tune(void)
@@ -351,6 +372,7 @@ int main(void)
 	test_airband_and_voice_volume();
 	test_wide_tap_keeps_af();
 	test_wide_tune();
-	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute, quiet digital receive, the wide tap and its numbers passed");
+	test_raw_restores_board_dmr_level();
+	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute, quiet digital receive, the wide tap, its numbers and the raw branch's level passed");
 	return 0;
 }

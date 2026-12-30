@@ -185,6 +185,18 @@ static void test_helpers(void)
 	CHECK(fd6818_band_words(18499999u, &a, &b) && a == 0x3F48);			// the row's own boundary value
 	CHECK(fd6818_band_words(18499998u, &a, &b) && a == 0xAF28);
 	CHECK(!fd6818_band_words(1500000u, &a, &b));					// below 16 MHz: nothing
+	// A board's own DMR word out of its variant's table, for a path that has to put it back (0x48 is the level
+	// into the baseband: set-up B's table says B2FF, the lower-level board's says B2F8)
+	{
+		fd6818_t d = { 0 };
+
+		CHECK(fd6818_dmr_reg(&d, 0x48, 0xB2FFu) == 0xB2FFu);		// no variant: the default
+		d.variant = &fd6818_variant_b_dmr6943;
+		CHECK(fd6818_dmr_reg(&d, 0x48, 0x1234u) == 0xB2FFu);		// set-up B's own table
+		d.variant = &fd6818_variant_b_dmr_b2f8;
+		CHECK(fd6818_dmr_reg(&d, 0x48, 0x1234u) == 0xB2F8u);		// the lower level, not the default
+		CHECK(fd6818_dmr_reg(&d, 0x12, 0x1234u) == 0x1234u);		// a register the table never writes
+	}
 	CHECK(subaudio_ctcss_word(885, true) == 1827);	// 88.5 Hz x 20.64888 (the old port's integer division gave 1651)
 	CHECK(subaudio_ctcss_word(1000, true) == 2065);
 	CHECK(subaudio_ctcss_word(2541, true) == 5247);
