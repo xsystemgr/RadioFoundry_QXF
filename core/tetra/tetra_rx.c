@@ -486,9 +486,14 @@ void tetra_rx_tick(tetra_rx_t *m, uint32_t now_ms, int16_t rssi_dbm)
 		uint32_t g = good - (good >= m->good ? m->good : 0), b = bad - (bad >= m->bad ? m->bad : 0);
 
 		uint8_t q = g + b ? (uint8_t)(g * 100 / (g + b)) : 0xFF, was = m->quality;
+		// A receiver taken off its own carrier hears another cell or nothing at all, and what fails there says
+		// nothing about this one. The window still starts again, so the reading returns to a whole second of
+		// this cell rather than to part of one, and what stands meanwhile is the last that was the cell's
+		bool own = m->follow.state == TETRA_CAMPED || m->follow.state == TETRA_FOLLOWING;
 
 		// Halfway to the new one, so that it doesn't jump each second
-		m->quality = q == 0xFF || was == 0xFF ? q : (uint8_t)((q + was + (q > was)) / 2);
+		if (own)
+			m->quality = q == 0xFF || was == 0xFF ? q : (uint8_t)((q + was + (q > was)) / 2);
 		m->good = good;
 		m->bad = bad;
 		m->win_ms = now_ms;
