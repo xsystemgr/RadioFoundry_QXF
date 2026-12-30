@@ -71,11 +71,6 @@ uint16_t fd6818_dmr_reg(const fd6818_t *dev, uint8_t reg, uint16_t def)
 	(void)dev;
 	return reg == FD6818_REG_VOLUME ? 0xB2F8u : def;
 }
-// Both derived the way the driver does it, which fd6818Test covers: this board's level, raw without the bit
-uint16_t fd6818_raw_level(const fd6818_t *dev)
-{
-	return (uint16_t)(fd6818_dmr_reg(dev, FD6818_REG_VOLUME, FD6818_48_DMR_B) & ~FD6818_48_RAW_BIT);
-}
 void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
 {
 	if (reg == FD6818_REG_VOLUME) {
@@ -267,9 +262,8 @@ static void test_raw_restores_board_dmr_level(void)
 {
 	set_mode(RADIO_MODE_DMR);
 	air_raw(true);
-	assert(rf_volume == 0xB0F8u);			// this board's own raw level, not set-up B's B0FF
+	assert(rf_volume == FD6818_48_RAW_B);		// the branch's own measured level
 	assert(rf_volume == RAW_48_NOW);
-	assert(rf_volume != FD6818_48_RAW_B);
 	air_raw(false);
 	assert(rf_volume == 0xB2F8u);			// this board's table, not FD6818_48_DMR_B
 	assert(rf_volume != FD6818_48_DMR_B);
@@ -319,7 +313,7 @@ static void test_wide_tune(void)
 		while (value != TAP_AGC_RAW_B)
 			assert(wide_tune(2, 1, &name, &value));
 	}
-	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (fd6818_raw_level(&fd) & 0xFFF0u));
+	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (FD6818_48_RAW_B & 0xFFF0u));
 	assert(wide_tune(1, 1, &name, &value) && (uint32_t)raw_b.off_hz == value);
 	assert(wide_tune(1, -1, &name, &value) && (uint32_t)raw_b.off_hz == value);
 

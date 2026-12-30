@@ -455,11 +455,11 @@ static const int16_t wide_eq[16] = {
 static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in DMR
 static uint16_t tune_off_hz = RAW_B_OFF_HZ;
 static uint16_t tune_agc_at = TAP_AGC_RAW_B;	// 0: no loop, the gain stays full
-#define RAW_48_NOW	(tune_48 != 0 ? tune_48 : fd6818_raw_level(&fd))
+#define RAW_48_NOW	(tune_48 != 0 ? tune_48 : FD6818_48_RAW_B)
 #define RAW_OFF_NOW	tune_off_hz
 #define RAW_AGC_NOW	tune_agc_at
 #else
-#define RAW_48_NOW	fd6818_raw_level(&fd)
+#define RAW_48_NOW	FD6818_48_RAW_B
 #define RAW_OFF_NOW	RAW_B_OFF_HZ
 #define RAW_AGC_NOW	TAP_AGC_RAW_B
 #endif
@@ -548,7 +548,7 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 	switch (i) {
 	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
 		if (tune_48 == 0)
-			tune_48 = fd6818_raw_level(&fd);	// start where the board's own level is
+			tune_48 = FD6818_48_RAW_B;	// start where the branch was measured
 		if (step != 0)
 			tune_48 = (uint16_t)((tune_48 & 0xFFF0u) | ((tune_48 + (uint16_t)step) & 0x000Fu));
 		*name = "Raw level 48";
