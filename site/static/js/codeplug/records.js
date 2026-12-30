@@ -9,7 +9,7 @@ import { EE, FL } from "./image.js";
 import {
 	getFreq, putFreq, getBcdId, putBcdId, getTone, putTone, getName, putName, getCoord, coordBytes, u16, put16,
 } from "./fields.js";
-import { decodeArea, getKey, getRecord, sameRecord, recordValid, putKeys, keyValid, KEYS, RECORD_KEYS } from "./kv.js";
+import { decodeArea, getKey, getRecord, sameRecord, recordValid, putKeys, keyValid, getMessages, messageLines, messagesValid, KEYS, RECORD_KEYS } from "./kv.js";
 
 export const LIMITS = {
 	channels: 1024, zones: 68, zoneChannels: 80, contacts: 1024, rxLists: 76, rxListContacts: 32,
@@ -327,6 +327,7 @@ export function decodeGeneral(b) {
 		bootLine2: getName(b, BOOT_TEXT + 16, 16),
 		...Object.fromEntries(KEYS.map((row) => [row.name, getKey(kv, row)])),
 		...Object.fromEntries(RECORD_KEYS.map((row) => [row.name, getRecord(kv, row)])),
+		messages: getMessages(kv),
 	};
 }
 
@@ -353,5 +354,7 @@ export function encodeGeneral(s, b) {
 		const v = s[row.name] ?? null;
 		if (!sameRecord(was[row.name], v) && (v === null || recordValid(row, v))) vals[row.name] = v;
 	}
+	const messages = messageLines(s.messages).join("\n");
+	if (s.messages !== undefined && was.messages !== messages && messagesValid(messages)) vals.messages = messages;
 	if (Object.keys(vals).length) putKeys(b, vals);
 }

@@ -11,11 +11,19 @@
 #include "codeplug/codeplug_kv.h"
 #include "lora/lora_beacon.h"
 #include "position/position.h"
+#include "ui/fmt.h"
 #include "ui/font.h"
 
 #define STANDING_S	900u		// SmartBeaconing: standing still, or with no speed to go by
 #define TURN_S		30u
-#define V0_LEN		(4u + CODEPLUG_NAME_LEN + 1u)	// the stored settings before custom_hz
+
+// The settings as first stored; V0_LEN of them before custom_hz was appended
+typedef struct {
+	uint8_t head[4];		// when, power, flags, each
+	char comment[17];
+	uint32_t custom_hz;
+} stored_v1_t;
+#define V0_LEN		21
 
 static const uint8_t minutes[LORA_BEACON_FIXED] = { 0, 2, 5, 10, 15, 20, 30 };
 static const uint8_t eachs[LORA_BEACON_EACHS] = { 1, 2, 5, 10 };
@@ -43,11 +51,22 @@ uint32_t lora_beacon_hz(const lora_beacon_cfg_t *c)
 void lora_beacon_load(lora_beacon_cfg_t *c)
 {
 	lora_beacon_cfg_t k;
+	stored_v1_t old;
 	int n;
 
-	memset(&k, 0, sizeof k);		// custom_hz stays 0 when an older, shorter blob is read
+	memset(&k, 0, sizeof k);
 	n = codeplug_kv_get(CODEPLUG_KEY_LORA, &k, sizeof k);
-	if ((n != (int)sizeof k && n != (int)V0_LEN) || k.when >= LORA_BEACON_WHENS ||
+	if (n == (int)sizeof old || n == V0_LEN) {
+		memset(&old, 0, sizeof old);		// custom_hz stays 0 when the shorter one is read
+		memcpy(&old, &k, (size_t)n);
+		old.comment[sizeof old.comment - 1u] = '\0';
+		memset(&k, 0, sizeof k);
+		memcpy(&k, old.head, sizeof old.head);
+		k.custom_hz = old.custom_hz;
+		strcpy(k.comment, old.comment);
+		n = (int)sizeof k;
+	}
+	if (n != (int)sizeof k || k.when >= LORA_BEACON_WHENS ||
 	    k.each >= LORA_BEACON_EACHS) {
 		memset(&k, 0, sizeof k);
 		strcpy(k.comment, "M17Forge");
@@ -121,10 +140,30 @@ static size_t put(char *out, size_t max, size_t at, const char *s)
 	return at + n;
 }
 
-static lora_beacon_t text(const lora_beacon_cfg_t *c, const position_fix_t *f, char *out, size_t max, size_t *len)
+// The battery's voltage after what say has, room kept for it: "M17Forge 7.9V"
+static void put_volts(char *say, size_t max, uint16_t mv)
+{
+	char volts[9];			// " 7.9V", and room for any u16 of mV
+	sbuf_t b;
+	size_t n;
+
+	sb_init(&b, volts, sizeof volts);
+	sb_chr(&b, ' ');
+	sb_u32(&b, (mv + 50u) / 1000u, 1);
+	sb_chr(&b, '.');
+	sb_u32(&b, (mv + 50u) / 100u % 10u, 1);
+	sb_chr(&b, 'V');
+	n = strlen(say);
+	if (n > max - strlen(volts))
+		n = max - strlen(volts);
+	strcpy(say + n, n == 0 ? volts + 1 : volts);
+}
+
+static lora_beacon_t text(const lora_beacon_cfg_t *c, const position_fix_t *f, uint16_t battery_mv, char *out, size_t max,
+			  size_t *len)
 {
 	static aprs_view_t v;
-	static char info[64], say[sizeof c->comment];
+	static char info[72], say[sizeof c->comment];
 	aprs_cfg_t a;
 	aprs_report_t r = { .compressed = true, .messaging = true, .comment = say };
 	size_t at;
@@ -134,12 +173,15 @@ static lora_beacon_t text(const lora_beacon_cfg_t *c, const position_fix_t *f, c
 	if (v.call[0] == '\0')
 		return LORA_BEACON_NO_CALL;
 	memset(say, 0, sizeof say);
-	if (count++ % lora_beacon_each(c->each) == 0)
+	if (count++ % lora_beacon_each(c->each) == 0) {
 		for (unsigned i = 0; i < sizeof say - 1u && c->comment[i]; i++) {
 			say[i] = font_fold(c->comment[i]);
 			if (say[i] < 32 || say[i] > 126)
 				say[i] = '?';
 		}
+		if ((c->flags & LORA_BEACON_VOLTS) && battery_mv != 0)
+			put_volts(say, sizeof say - 1u, battery_mv);
+	}
 	r.pos = (aprs_pos_t){ .lat = f->lat, .lon = f->lon, .alt_m = APRS_ALT_NONE, .course = APRS_COURSE_NONE,
 			      .speed_kn = APRS_SPEED_NONE, .sym_table = a.sym_table, .sym_code = a.sym_code };
 	if (f->speed_kmh != 0xFFFFu && f->course != 0xFFFFu) {
@@ -162,7 +204,7 @@ static lora_beacon_t text(const lora_beacon_cfg_t *c, const position_fix_t *f, c
 }
 
 lora_beacon_t lora_beacon_next(const lora_beacon_cfg_t *c, bool asked, uint8_t *p, size_t max, uint8_t *len,
-			       uint32_t now_ms)
+			       uint32_t now_ms, uint16_t battery_mv)
 {
 	aprs_beacon_cfg_t b;
 	aprs_beacon_pos_t at = { .valid = false };
@@ -184,7 +226,7 @@ lora_beacon_t lora_beacon_next(const lora_beacon_cfg_t *c, bool asked, uint8_t *
 	p[0] = '<';
 	p[1] = 0xFF;
 	p[2] = 0x01;
-	lora_beacon_t got = text(c, &f, (char *)p + LORA_BEACON_HEAD, max - LORA_BEACON_HEAD, &n);
+	lora_beacon_t got = text(c, &f, battery_mv, (char *)p + LORA_BEACON_HEAD, max - LORA_BEACON_HEAD, &n);
 	*len = (uint8_t)(LORA_BEACON_HEAD + n);
 	return got;
 }

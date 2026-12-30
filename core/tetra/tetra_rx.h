@@ -36,7 +36,7 @@ typedef struct {
 	uint32_t party;			// who talked last, 0 not known
 	uint32_t ms;			// when, with heard
 	bool heard;			// since the start (else only marked)
-	bool mark;			// the filter lets it through
+	uint8_t mark;			// the filter lets it through: its place among them from 1 on, the most wanted first; 0 not marked
 	bool enc;			// its last call was encrypted
 	bool before;			// in the list from an earlier session
 } tetra_heard_t;
@@ -148,6 +148,9 @@ typedef struct {
 	uint16_t weak_avg;		// weak in the right ones, averaged, x4
 	uint16_t cost_avg;		// cost in them, x4
 	uint16_t cost;			// the last timeslot's
+	const int16_t *ring;		// tetra_rx_ring
+	uint32_t ring_mask;
+	uint16_t ahead;			// symbols the detector has given that dl hasn't taken yet
 	tetra_acelp_t acelp;
 	int16_t pcm[TETRA_PCM_SAMPLES];
 } tetra_rx_t;
@@ -157,6 +160,9 @@ bool tetra_rx_open(tetra_rx_t *m, uint32_t rate_hz, uint16_t counts_per_khz, con
 		   void (*tune)(void *ctx, uint32_t hz), void *ctx);
 // After tetra_rx_open: the samples are one branch of the signal, not the discriminator
 bool tetra_rx_raw(tetra_rx_t *m, const hal_baseband_raw_t *raw);
+// The ring tetra_rx_samples' samples are in (mask: its size less 1; 25 ms of them and what waits must fit): a burst of a
+// raw branch that came wrong is read again from it (tetra_iq_wide). Without it none is
+void tetra_rx_ring(tetra_rx_t *m, const int16_t *ring, uint32_t mask);
 bool tetra_rx_locked(const tetra_rx_t *m);	// a network's symbols; never in direct mode
 uint8_t tetra_rx_err_deg(const tetra_rx_t *m);
 // The branch's own: the mean |sample|, those at the converter's end and all of them; 0 where there is no branch
@@ -176,10 +182,14 @@ void tetra_rx_tick(tetra_rx_t *m, uint32_t now_ms, int16_t rssi_dbm);
 void tetra_rx_watch(tetra_rx_t *m);
 void tetra_rx_view(const tetra_rx_t *m, tetra_view_t *v);
 
-// The groups: marked ones first, then the latest heard. Row i, false past the end
+// The groups: marked ones first in their order, then the latest heard. Row i, false past the end
 bool tetra_rx_group(const tetra_rx_t *m, uint8_t i, tetra_heard_t *g);
 // Marks or unmarks a group, heard or not; false when there is no room for another
 bool tetra_rx_mark(tetra_rx_t *m, uint32_t ssi, bool on);
+// A marked group one place up, before the one above it; false for the first one and for one not marked
+bool tetra_rx_raise(tetra_rx_t *m, uint32_t ssi);
+// Whether there is time to read bad bursts again (at first there is): a busy CPU hears more without it
+void tetra_rx_spare(tetra_rx_t *m, bool spare);
 void tetra_rx_forget(tetra_rx_t *m, uint32_t ssi);	// out of the list, until it is heard again
 void tetra_rx_remember(tetra_rx_t *m, uint32_t ssi, bool enc);	// a group heard in an earlier session
 void tetra_rx_filter(tetra_rx_t *m, bool on);

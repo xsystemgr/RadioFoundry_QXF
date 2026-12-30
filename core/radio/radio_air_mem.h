@@ -18,6 +18,13 @@
 #define RADIO_AIR_TOOL_BYTES	0u
 #endif
 
+// ... and for TETRA's receiver (radio_tetra.c asserts that it fits): too small, it would only not start
+#if CONFIG_TETRA
+#define RADIO_AIR_TETRA_BYTES	27456u
+#else
+#define RADIO_AIR_TETRA_BYTES	0u
+#endif
+
 #if CONFIG_P25
 #include "radio/radio_p25.h"
 // Where P25 runs in a lending vocoder's memory with none of M17, D-STAR and YSF built, P25 keeps no block for the

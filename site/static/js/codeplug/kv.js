@@ -5,6 +5,7 @@
 // A writer keeps the keys it doesn't know byte for byte and never writes over an area of a version it doesn't know.
 
 import { EE } from "./image.js";
+import { getName, putName, nameBytes } from "./fields.js";
 import { crc32 } from "../flasher/bytes.js";
 
 export const KV_ADDR = EE + 0x0E000;
@@ -48,6 +49,35 @@ export const RECORD_KEYS = [
 	{ name: "sigEnd", key: 0x0008, type: "record", air: true, fmAir: true },
 	{ name: "sigIdle", key: 0x0009, type: "record", air: false, fmAir: false },
 ];
+// The user's own quick messages (string keys 0x1E78-0x1E7F, core/ui/ui_menus.c): in the model one text, a message a line
+export const MESSAGES = { key: 0x1E78, count: 8, max: 67 };	// max: an APRS message's text
+export const messageLines = (text) => String(text ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+export const messagesValid = (text) => messageLines(text).length <= MESSAGES.count && messageLines(text).every((s) => nameBytes(s) <= MESSAGES.max);
+
+export function getMessages(entries) {
+	const out = [];
+	for (let i = 0; i < MESSAGES.count; i++) {
+		const v = getValue(entries, MESSAGES.key + i);
+		if (!v?.length) break;	// the radio stops at the first gap too
+		out.push(getName(v, 0, Math.min(v.length, MESSAGES.max)));
+	}
+	return out.join("\n");
+}
+
+// The entries with the messages: keys of the lines, the rest removed
+export function messageEntries(entries, text) {
+	const lines = messageLines(text);
+	for (let i = 0; i < MESSAGES.count; i++) {
+		if (i >= lines.length) {
+			entries = deleteValue(entries, MESSAGES.key + i);
+			continue;
+		}
+		const v = new Uint8Array(nameBytes(lines[i]));
+		putName(v, 0, v.length, lines[i]);
+		entries = setValue(entries, MESSAGES.key + i, v);
+	}
+	return entries;
+}
 const SCALAR_MAX = 8;	// a scalar's widest value
 
 const u16 = (b, o) => b[o] | (b[o + 1] << 8);
@@ -229,10 +259,12 @@ export function putKeys(bytes, vals) {
 	const area = decodeArea(bytes);
 	const todo = KEYS.filter((row) => row.name in vals && getKey(area.entries, row) !== vals[row.name]);
 	const recs = RECORD_KEYS.filter((row) => row.name in vals && !sameRecord(getRecord(area.entries, row), vals[row.name]));
-	if (!todo.length && !recs.length) return true;
+	const msgs = "messages" in vals && getMessages(area.entries) !== vals.messages;
+	if (!todo.length && !recs.length && !msgs) return true;
 	if (area.state === "newer") return false;
 	// an invalid area starts a new one: nothing in it could be read (4)
 	let entries = dedupe(area.entries);
+	if (msgs) entries = messageEntries(entries, vals.messages);
 	for (const row of todo) {
 		const v = vals[row.name];
 		entries = v == null ? deleteValue(entries, row.key) : setValue(entries, row.key, keyValue(row, v));

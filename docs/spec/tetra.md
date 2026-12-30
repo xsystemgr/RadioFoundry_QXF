@@ -13,6 +13,7 @@ positions are not read.
 |---|---|---|
 | `core/tetra/tetra_fm.c` | Symbols from an FM discriminator | 212 B |
 | `core/tetra/tetra_iq.c` | Symbols from one mixer branch, where the discriminator can't give them ([One branch](#one-branch-of-the-signal)) | about 2.4 KB, 1.8 KB of it tables |
+| `core/tetra/tetra_iq_wide.c` | A burst of it that failed, read again with 32 states, when no samples wait and the idle task ran in the last 150 ms | about 1.7 KB of stack while it runs |
 | `core/tetra/tetra_dl.c` | Trunked downlink: bursts, cell, time, clear signaling | 1104 B |
 | `core/tetra/tetra_burst.c` | Direct mode: single bursts from the discriminator | 1148 B |
 | `core/tetra/tetra_burst_iq.c` | Direct mode: single bursts from one branch of the signal | 3.8 KB, instead of `tetra_burst.c`'s |
@@ -93,6 +94,7 @@ gives the zero-IF signal before the discriminator on the same output, one mixer 
 | Tuning | `off_hz` below the carrier, at 32 kHz about 3400 Hz. The branch alone can't tell above the carrier from below, so what is within 12 kHz less that offset of it folds onto itself: 2250 Hz is worse, 1125 Hz doesn't work |
 | The path | `pulse`: one symbol as the chip gives it, fitted on a real carrier, complex (its filter isn't the same on both sides) |
 | Detector | Viterbi with 8 states, the last symbol's phase and half of the one before; the pulse's next symbol from each state's path, its two oldest from the best path. The best path steers the carrier's phase and offset and the symbol instant, on the samples of two symbols ago |
+| Read again | A burst whose access assignment, block or speech has an error is read once more from the ring by a detector with 32 states (the last two symbols' phases and half of the one before), from a mark the first one left every 48 symbols. At 18 dB the first gets one symbol in 50 wrong and this one one in 350. It takes about a timeslot's time, so one burst in 6 at most, up to 4 in a row. On a set-up B radio at -58 dBm 4.8 % of the blocks failed without it and 0.5 % with it |
 | Search | 8 instants and 8 phases, first at the offset known, then at 7 offsets 150 Hz apart; a likely one is tried twice as long before it is taken. A lock lost within 400 symbols was a wrong guess near the offset known: the 7 offsets are tried next, and if none fits, the ones around 0. A start on another carrier forgets the offset |
 | `TETRA_SURE` | Along the best path, two symbols late: how far apart it and the next best path into the same state were, for the steps they differ in |
 | Rest | It takes most of a slow CPU: with a call's speech beside it nothing was left for the screen, and samples were given up. While a call is heard, the timeslots that aren't its own nor the control channel's (timeslot 1 of the main carrier) are left out in five frames of six: the symbols are counted, with the carrier's phase and the instant, and the detector starts over 36 symbols before the next timeslot needed. The carrier may have moved meanwhile: for 32 symbols the phase is pulled 3.6 times harder. Without that a carrier wandering 20 Hz twice a second lost 8 % of a call's timeslots, on a computer; with it, none Only with the last burst found where it was due |
@@ -167,25 +169,33 @@ repeater), about 200 traffic timeslots each, on a computer:
 
 ## Following
 
-- **Groups**: up to 32, none means all. A call being heard isn't cut by another one: with several on the carrier's
+- **Groups**: up to 48, none means all. A call being heard isn't cut by another one: with several on the carrier's
   timeslots, the others wait until it has been gone for 1.2 s. The screen stays with one call the same way.
 - **Private calls**: off at first. On, with no groups set, every clear one. With groups, only when one of its two radios
   has talked in one of them since they were set: the call itself names no group. The last 32 such radios are kept, in
   memory only. One announced before it has a channel (it rings first) is known as private from the announcement.
+- **Group or private** (a D-SETUP without options is 36 bits: a running call is announced so every 2 s; one cut short
+  says nothing, and is a group): the basic service of the D-SETUP says it, or of a D-CONNECT that brings it. With both missed (a
+  late start, a neighbor measured), by the address: one that talked, or that a D-TX-GRANTED allowed to talk (transmission
+  grant 0), is a radio's (`tetra_follow_person`, the last 32), and its call private until a PDU with the same marker and
+  call identifier names the group. The network addresses each turn of a private call to both radios: the call identifier
+  keeps it one call.
 - **Calls on another carrier**: the receiver goes to the carrier of a wanted call and comes back 3 s after its usage
   marker last shows. A call just left isn't followed again for 8 s.
 - **Main carrier**: started on another carrier of the cell, it moves to the main one, where calls are announced.
 - **Neighbors**: those of each D-NWRK-BROADCAST (a cell names up to 7 at a time, some names more over several) are
   kept, the last broadcast's first, up to 12 (`tetra_dl_neighbors`); another cell starts the list again.
 - **Roaming**: it measures the neighbors when many blocks fail (at most every 20 s, 10 s when a third fail), and
-  every 3 minutes otherwise. During a call, its pauses between turns too (10 s after the last), only when the cell is
+  every 3 minutes otherwise, then one at a time as when they are shown, and all in a row only to move to one found
+  better. During a call, its pauses between turns too (10 s after the last), only when the cell is
   being lost: not a block good for 2 s in a row (a few good ones, 13 % for 3 s indoors, come and go within a call).
   While none is good it measures every 3 s, in a call too, with the fast reselection's margin. It moves if the best
   one beats this cell by the network's own hysteresis, or 6 dB when the network sends none.
 - **In a call** (on its carrier or the main one), the neighbors are measured too when:
   - the user asks: the knob on the TETRA screen while a call plays (`tetra_follow_reselect`, debug link
     `tetra.asked`);
-  - the call's speech is bad: a third of its frames lost or in error for about 3 s (`tetra_follow_speech`, from
+  - the call's speech is bad: a third of its frames lost or in error for about 3 s, or an eighth while no neighbor
+    has been measured yet (`tetra_follow_speech`, from
     `tetra_rx`; stolen halves aren't counted). At most every 10 s, doubled by each measurement that found nothing
     better (`tetra.speech_asked`, `tetra.speech_weak`).
 
@@ -198,9 +208,13 @@ repeater), about 200 traffic timeslots each, on a computer:
   last one (its level averaged over about 8 s: indoors it swings 15 dB second by second) starts it again. Indoors a
   weak cell was measured every 10 s, deaf a moment each time.
 - **Shown on the screen** (`tetra_follow_watch`, each time the cells are drawn with the backlight on): the neighbors are
-  measured every 10 s, or 2.5 s for each of them when that is more (4 % of the time), only for their levels
-  (`tetra.looks`). Not with a call heard in the last 10 s, nor with a block failing in a third or more. Two in a row
-  that find the same neighbor better by the margin move there, without waiting for the 3 minutes.
+  measured one at a time, a round in 10 s or 2.5 s between two when that is more (4 % of the time), only for their levels
+  (`tetra.looks`). All in a row they left the receiver deaf for 1.5 s with 11 neighbors, enough to miss how a call
+  starts. Not with a call heard in the last 10 s, nor with a block failing in a third or more. Two rounds
+  that find the same neighbor better by the margin measure them all and move there, without waiting for the 3 minutes.
+- **Priority**: with groups marked, their order is their priority. A call of a group higher in the list cuts in on the one
+  heard, on the same carrier (seen by the usage markers) or announced on the control carrier while a call on it is heard;
+  private calls come after every group. On a call's own carrier nothing of the control one is received.
 - **What a neighbor sends while it is measured is dropped**, and the first 40 ms after a retune: its SYSINFO, taken for
   this cell's, named another main carrier and the receiver went to it, 20 dB weaker (seen on the air).
 - **Cell lost**, no burst or no good block for 6 s: the neighbors in turn, the strongest at the last measurement
@@ -351,7 +365,7 @@ there and the wide path's numbers are what to move.
 | Tools > TETRA | Network, carrier, share of blocks received right in the last second, the group talking and who, else why a call isn't heard (encrypted, private, not marked), the last group heard, the filter |
 | Digits | A frequency to go to, in either mode |
 | VFO, quick menu, Mode | After the last mode: TETRA, opened by Back (as any mode is accepted) on the VFO's frequency. Back is the VFO, in FM |
-| OK: options | Network or direct mode, the search or scan, the memories, hear all or only the marked ones, private calls, encrypted calls shown or hidden, then up to 48 groups: marked ones by number, the rest latest first. OK marks one, digits add one not heard yet. The groups heard are remembered, dim until heard again |
+| OK: options | Network or direct mode, the search or scan, the memories, hear all or only the marked ones, private calls, encrypted calls shown or hidden, then up to 48 groups: marked ones in their order of priority, the rest latest first. OK marks one, digits add one not heard yet. The groups heard are remembered, dim until heard again |
 | PTT | "TETRA: receive only" |
 | Context key: info | Color code, area, carriers, level, offset, air interface encryption, neighbors. Direct mode: the repeater or gateway, the caller's network, carrier, level, offset |
 

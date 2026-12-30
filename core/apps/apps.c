@@ -25,6 +25,7 @@ static const app_ops_t *volatile want;	// the UI's: the app the radio task shoul
 static const app_ops_t *volatile cur;	// the radio task's: the one it runs
 static bool lent;			// the window is ours
 static uint32_t fw_crc;			// of this firmware's image, 0 not computed yet
+static uint32_t app_crc;		// the image the last app asked for was built with
 
 static bool rd(uint32_t addr, void *buf, uint32_t len)
 {
@@ -95,6 +96,12 @@ bool apps_installed(uint16_t id)
 	return find(id, &h, &at);
 }
 
+void apps_crcs(uint32_t *fw, uint32_t *app)
+{
+	*fw = fw_crc;
+	*app = app_crc;
+}
+
 static void give_back(void)
 {
 	if (lent) {
@@ -113,8 +120,12 @@ apps_err_t apps_open(uint16_t id)
 		return APPS_NO_RAM;	// one is still closing
 	if (!find(id, &h, &at))
 		return APPS_NONE;
-	if (h.fw_crc != firmware_crc())
-		return APPS_OTHER_FW;
+	app_crc = h.fw_crc;
+	if (h.fw_crc != firmware_crc()) {
+		fw_crc = 0;		// worked out again: one wrong read would close every tool until power-off
+		if (h.fw_crc != firmware_crc())
+			return APPS_OTHER_FW;
+	}
 	if (board.vocoder == NULL || board.vocoder->window == NULL)
 		return APPS_NO_RAM;
 	uint8_t *ram = board.vocoder->window(&size);

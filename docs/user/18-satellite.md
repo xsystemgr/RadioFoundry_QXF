@@ -44,7 +44,8 @@ also replace the entire TLE inventory with the selected records; an orbital-only
 unchanged. Neither workflow creates, modifies, or removes codeplug zones or channels. Check the [AMSAT live FM satellite list](https://www.amsat.org/live-fm-satellites/)
 for current operating status before transmitting. The built-in frequency snapshot reflects that page's October 31,
 2026 update. SO-50 requires a 2-second 74.4 Hz CTCSS transmission to arm its timer; switch back to its normal
-67.0 Hz uplink tone afterward. Use `read` to inspect installed IDs and epochs:
+67.0 Hz uplink tone afterward. SO-131 (up 145.925 MHz, down 436.888 MHz, no tone) isn't in AMSAT's bulletin; the site
+adds its orbit from SatNOGS. Its operator asks for no analog voice on Wednesdays. Use `read` to inspect installed IDs and epochs:
 
 ```sh
 python tools/satellite_tle.py read

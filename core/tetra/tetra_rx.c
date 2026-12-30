@@ -8,6 +8,7 @@
 #define QUALITY_MS	1000u
 #define UM_NONE		0xFFu		// no usage marker: they have 6 bits
 #define PLAY_GAP_MS	800u		// network: a call heard stays on the screen over a gap (the follower gave it 400 ms)
+#define NOISE_COST	80u		// half a timeslot of noise costs the speech decoder 85 to 120, one of speech about 5
 #define VOICE_GAP_MS	250u		// silent this long, someone else talks or starts again: afresh
 #define STALE_MS	40u		// from a retune to the first samples of the new carrier
 #define SHOWN_MS	2000u		// a network, or signaling encrypted whole, shows this long after it was last heard
@@ -16,8 +17,12 @@
 
 static bool sym_open(tetra_rx_t *m)
 {
-	if (m->raw)
-		return tetra_iq_open(&m->iq, m->rate_hz, m->raw);
+	if (m->raw) {
+		if (!tetra_iq_open(&m->iq, m->rate_hz, m->raw))
+			return false;
+		tetra_iq_ring(&m->iq, m->ring, m->ring_mask);
+		return true;
+	}
 	return tetra_fm_open(&m->fm, m->rate_hz, m->counts_per_khz, m->eq, m->eq_n);
 }
 
@@ -77,6 +82,9 @@ static void on_res(void *ctx, const tetra_res_t *r)
 	tetra_rx_t *m = ctx;
 
 	tetra_follow_res(&m->follow, r);
+	for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)	// a radio taken for a group until it talked, now or in an earlier session
+		if (!m->heard[i].mark && tetra_follow_person(&m->follow, m->heard[i].ssi))
+			memset(&m->heard[i], 0, sizeof m->heard[i]);
 	for (unsigned i = 0; i < TETRA_CALLS_MAX; i++) {	// as the follower read it
 		const tetra_call_t *c = &m->follow.call[i];
 		tetra_heard_t *h;
@@ -129,11 +137,12 @@ static void note(tetra_rx_t *m, char c, const uint8_t *slot, const uint8_t *sure
 // it, and two carried over are heard as a stutter at the end of an over. But a run that begins in speech, not stolen
 // (an over ends with its signaling), fades out instead: its first two frames whole (the decoder's own fading), then half
 // and a quarter of the level, then silence. Silencing them was a hole of 30 to 90 ms in a call at a good level (a
-// timeslot or two lost now and then, the tap's margin), heard as a blink
+// timeslot or two lost now and then, the tap's margin), heard as a blink. One stolen in the middle of speech, as some
+// networks do every second, is carried over at half and at a quarter of the level
 static void speak(tetra_rx_t *m, uint8_t um, const uint8_t slot[54], const uint8_t *sure, bool stolen, uint16_t *surv)
 {
-	uint8_t frame[2][TETRA_FRAME_BYTES];
-	bool bad[2] = { true, true }, alone;
+	uint8_t frame[2][TETRA_FRAME_BYTES], second[54];
+	bool bad[2] = { true, true }, alone, dip;
 
 	if (um != m->voice_um || m->now - m->voice_ms > VOICE_GAP_MS) {
 		tetra_acelp_reset(&m->acelp, m->acelp.tab);
@@ -144,11 +153,19 @@ static void speak(tetra_rx_t *m, uint8_t um, const uint8_t slot[54], const uint8
 	m->voice_ms = m->now;
 	if (slot) {
 		m->cost = tetra_speech_decode(slot, stolen, sure, surv, frame, bad);
+		// Not in a run of them: the network's, without speech. Nor when as many bits are off as in noise: there is no
+		// speech in it to be read (the second half of a stolen timeslot, which this network sends every 17)
+		if (!m->direct && (bad[1] || (bad[0] && !stolen)) && m->bad_run < 3u && m->cost < (stolen ? NOISE_COST : 2u * NOISE_COST) && tetra_dl_slot_again(&m->dl, second)) {
+			slot = second;
+			m->cost = tetra_speech_decode(slot, stolen, sure, surv, frame, bad);
+			m->dl.again_good += !bad[1];
+		}
 		if (!m->direct && m->dl.slot_ks)
 			tetra_speech_decrypt(frame, stolen, m->dl.slot_ks);
 	} else
 		memset(frame, 0, sizeof frame);
 	alone = !stolen && !m->bad_run && m->acelp.good_seen;	// the timeslot before had speech
+	dip = stolen && !m->bad_run && m->acelp.good_seen;
 	if (!m->bad_run)
 		m->in_speech = alone;
 	alone = m->in_speech && !stolen;
@@ -166,7 +183,7 @@ static void speak(tetra_rx_t *m, uint8_t um, const uint8_t slot[54], const uint8
 		{
 			// The level as a shift: whole, half, a quarter; 16 silence
 			unsigned sh = !m->bad_run ? 0 : alone ? (m->bad_run <= 2 ? 0u : m->bad_run <= 4 ? m->bad_run - 2u : 16u)
-							      : (m->bad_run == 1 ? 1u : 16u);
+							      : (m->bad_run == 1 ? 1u : dip && m->bad_run == 2 ? 2u : 16u);
 
 			for (unsigned k = 0; sh && k < TETRA_PCM_SAMPLES; k++)
 				m->pcm[k] = (int16_t)(sh >= 16 ? 0 : m->pcm[k] >> sh);
@@ -240,6 +257,19 @@ bool tetra_rx_voice(tetra_rx_t *m, const tetra_tables_t *t, tetra_pcm_fn on_pcm,
 	return true;
 }
 
+static bool read_again(void *ctx, uint32_t back, unsigned n, uint8_t *out)
+{
+	tetra_rx_t *m = ctx;
+
+	return tetra_iq_wide(&m->iq, m->iq.outs - m->ahead - back, n, out);
+}
+
+static void dl_open(tetra_rx_t *m)
+{
+	tetra_dl_init(&m->dl, on_res, m);
+	m->dl.again = m->raw ? read_again : NULL;
+}
+
 bool tetra_rx_open(tetra_rx_t *m, uint32_t rate_hz, uint16_t counts_per_khz, const int16_t *eq, uint8_t eq_n,
 		   void (*tune)(void *ctx, uint32_t hz), void *ctx)
 {
@@ -251,7 +281,7 @@ bool tetra_rx_open(tetra_rx_t *m, uint32_t rate_hz, uint16_t counts_per_khz, con
 	m->eq_n = eq_n;
 	if (!sym_open(m))
 		return false;
-	tetra_dl_init(&m->dl, on_res, m);
+	dl_open(m);
 	m->dl.key = &m->key;
 	tetra_follow_init(&m->follow, &m->dl, tune, ctx);
 	return true;
@@ -262,7 +292,21 @@ bool tetra_rx_raw(tetra_rx_t *m, const hal_baseband_raw_t *raw)
 	m->raw = raw;
 	if (m->direct)
 		return false;
+	m->dl.again = raw ? read_again : NULL;
 	return sym_open(m);
+}
+
+void tetra_rx_spare(tetra_rx_t *m, bool spare)
+{
+	m->dl.again_not = !spare;
+}
+
+void tetra_rx_ring(tetra_rx_t *m, const int16_t *ring, uint32_t mask)
+{
+	m->ring = ring;
+	m->ring_mask = mask;
+	if (m->raw && !m->direct)
+		tetra_iq_ring(&m->iq, ring, mask);
 }
 
 void tetra_rx_key(tetra_rx_t *m, tetra_tea_t alg, const uint8_t *ck)
@@ -291,7 +335,7 @@ void tetra_rx_start(tetra_rx_t *m, uint32_t hz, uint32_t now_ms)
 	if (m->direct) {
 		m->direct = false;
 		(void)sym_open(m);		// it took them before
-		tetra_dl_init(&m->dl, on_res, m);
+		dl_open(m);
 		m->dl.key = &m->key;
 		if (m->on_pcm)
 			m->dl.on_slot = on_slot;
@@ -356,6 +400,7 @@ void tetra_rx_samples(tetra_rx_t *m, const int16_t *x, uint16_t n)
 
 		s = m->raw ? tetra_iq_rx(&m->iq, x, k, d) : tetra_fm_rx(&m->fm, x, k, d);	// at 24 kHz and up, fewer symbols than samples
 		for (uint16_t i = 0; i < s; i++) {
+			m->ahead = (uint16_t)(s - 1u - i);
 			tetra_dl_rx(&m->dl, d[i]);
 			if (m->dl.rest) {	// the detector is ahead by the symbols it holds and the ones still here
 				unsigned ahead = TETRA_IQ_DEPTH + TETRA_IQ_LEAD + (s - 1u - i);
@@ -549,7 +594,11 @@ static void view_network(const tetra_rx_t *m, tetra_view_t *v)
 		v->nb_hz[v->nb_n] = tetra_dl_hz(d, d->nb[i].carrier, d->nb[i].band, d->nb[i].offset);
 		v->nb_la[v->nb_n] = d->nb[i].la;
 		v->nb_dbm[v->nb_n] = level8(tetra_follow_nb_dbm(f, v->nb_hz[v->nb_n]));
-		if (v->nb_hz[v->nb_n])
+		bool shown = false;			// two far cells on one carrier: heard as one
+
+		for (unsigned k = 0; k < v->nb_n; k++)
+			shown |= v->nb_hz[k] == v->nb_hz[v->nb_n];
+		if (v->nb_hz[v->nb_n] && !shown)
 			v->nb_n++;
 	}
 }
@@ -574,7 +623,7 @@ void tetra_rx_view(const tetra_rx_t *m, tetra_view_t *v)
 	v->quality = m->quality;
 	v->rssi_dbm = !m->direct && m->follow.look ? v->cell_dbm : m->rssi;
 	for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)
-		v->marks = (uint8_t)(v->marks + m->heard[i].mark);
+		v->marks = (uint8_t)(v->marks + (m->heard[i].mark != 0));
 	v->hide_enc = m->hide_enc;
 	if (m->hide_enc && v->enc) {
 		v->hidden = true;
@@ -595,14 +644,16 @@ void tetra_rx_view(const tetra_rx_t *m, tetra_view_t *v)
 	v->last_ms = m->last_ms;
 }
 
-// a goes above b: marked first, then heard, then the latest; the number breaks a tie
+// a goes above b: marked first, in their order, then heard, then the latest; the number breaks a tie
 static bool above(const tetra_heard_t *a, const tetra_heard_t *b)
 {
-	if (a->mark != b->mark)
-		return a->mark;
-	if (!a->mark && a->heard && b->heard && a->ms != b->ms)
+	if (a->mark || b->mark)
+		return a->mark && (!b->mark || a->mark < b->mark);
+	if (a->heard != b->heard)
+		return a->heard;	// not by number: three of them went round, none was first and the list was empty
+	if (a->heard && a->ms != b->ms)
 		return (int32_t)(a->ms - b->ms) > 0;
-	return a->ssi < b->ssi;		// marked ones by number: they stay where they are
+	return a->ssi < b->ssi;
 }
 
 bool tetra_rx_group(const tetra_rx_t *m, uint8_t i, tetra_heard_t *g)
@@ -627,13 +678,43 @@ static void apply(tetra_rx_t *m)
 	uint32_t ssi[TETRA_GROUPS_MAX];
 	uint8_t n = 0;
 
-	if (m->filter)
-		for (unsigned i = 0; i < TETRA_HEARD_MAX && n < TETRA_GROUPS_MAX; i++)
-			if (m->heard[i].mark)
-				ssi[n++] = m->heard[i].ssi;
+	_Static_assert(TETRA_GROUPS_MAX >= TETRA_HEARD_MAX, "every group may be marked");
+	for (unsigned i = 0; m->filter && i < TETRA_HEARD_MAX; i++)
+		if (m->heard[i].mark) {
+			ssi[m->heard[i].mark - 1u] = m->heard[i].ssi;
+			n++;
+		}
 	if (!n)
 		m->filter = false;		// nothing marked: hearing nothing at all helps nobody
 	tetra_follow_groups(&m->follow, ssi, n);
+}
+
+// Its mark off: the ones below move up
+static void unmark(tetra_rx_t *m, tetra_heard_t *h)
+{
+	for (unsigned i = 0; h->mark && i < TETRA_HEARD_MAX; i++)
+		if (m->heard[i].mark > h->mark)
+			m->heard[i].mark--;
+	h->mark = 0;
+}
+
+bool tetra_rx_raise(tetra_rx_t *m, uint32_t ssi)
+{
+	tetra_heard_t *h = NULL, *over = NULL;
+
+	for (unsigned i = 0; ssi && i < TETRA_HEARD_MAX; i++)
+		if (m->heard[i].ssi == ssi)
+			h = &m->heard[i];
+	if (!h || h->mark < 2u)
+		return false;
+	for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)
+		if (m->heard[i].mark == h->mark - 1u)
+			over = &m->heard[i];
+	if (over)
+		over->mark++;
+	h->mark--;
+	apply(m);
+	return true;
 }
 
 bool tetra_rx_mark(tetra_rx_t *m, uint32_t ssi, bool on)
@@ -642,7 +723,15 @@ bool tetra_rx_mark(tetra_rx_t *m, uint32_t ssi, bool on)
 
 	if (!h)
 		return false;
-	h->mark = on;			// without it, it stays in the list
+	if (!on) {
+		unmark(m, h);		// without it, it stays in the list
+	} else if (!h->mark) {		// after the ones there are
+		uint8_t n = 1;
+
+		for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)
+			n = (uint8_t)(n + (m->heard[i].mark != 0));
+		h->mark = n;
+	}
 	apply(m);
 	return true;
 }
@@ -650,8 +739,10 @@ bool tetra_rx_mark(tetra_rx_t *m, uint32_t ssi, bool on)
 void tetra_rx_forget(tetra_rx_t *m, uint32_t ssi)
 {
 	for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)
-		if (ssi && m->heard[i].ssi == ssi)
+		if (ssi && m->heard[i].ssi == ssi) {
+			unmark(m, &m->heard[i]);
 			memset(&m->heard[i], 0, sizeof m->heard[i]);
+		}
 	apply(m);
 }
 

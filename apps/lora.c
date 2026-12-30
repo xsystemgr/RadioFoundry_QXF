@@ -63,7 +63,8 @@ static bool detail;
 #if CONFIG_LORA_TX
 #define ANSWER_MS	9000u
 enum { B_NONE, B_ASKED, B_SENT, B_FAILED, B_NO_CALL, B_NO_POSITION };
-enum { R_SEND, R_MESSAGES, R_WHEN, R_BACKGROUND, R_COMMENT, R_EACH, R_ALTITUDE, R_SYMBOL, R_SSID, R_PATH, R_POWER, R_CHANNEL, ROWS };
+enum { R_SEND, R_MESSAGES, R_WHEN, R_BACKGROUND, R_COMMENT, R_EACH, R_VOLTS, R_ALTITUDE, R_SYMBOL, R_SSID, R_PATH, R_POWER, R_CHANNEL,
+       ROWS };
 static lora_beacon_cfg_t set, saved;
 static bool page;			// the beacon's is shown, on this row
 static uint8_t row;
@@ -77,6 +78,7 @@ static bool asking, asked_beacon;
 static uint32_t ask_ms, looked_ms;
 static volatile uint8_t refused;	// RADIO_LORA_*, why the last beacon failed
 static volatile uint32_t beacon_ms, sent;
+static bool tell;			// PTT asked for one: what becomes of it is said
 #endif
 
 static uint32_t channel_hz(void)
@@ -266,7 +268,7 @@ static void send_service(uint32_t now)
 	if (!send_now && now - looked_ms < 1000u)
 		return;
 	looked_ms = now;
-	why = lora_beacon_next(&set, send_now, pkt, sizeof pkt, &len, now);
+	why = lora_beacon_next(&set, send_now, pkt, sizeof pkt, &len, now, ui_view()->battery_mv);
 	send_now = false;
 	if (why == LORA_BEACON_NOT_DUE)
 		return;
@@ -395,6 +397,7 @@ static void put_row(sbuf_t *b, uint8_t i, const aprs_cfg_t *c, const aprs_view_t
 	case R_BACKGROUND: sb_str(b, on_off(set.flags & LORA_BEACON_BACKGROUND)); break;
 	case R_COMMENT: sb_str(b, set.comment); break;
 	case R_EACH: sb_u32(b, lora_beacon_each(set.each), 1); break;
+	case R_VOLTS: sb_str(b, on_off(set.flags & LORA_BEACON_VOLTS)); break;
 	case R_ALTITUDE: sb_str(b, on_off(!(set.flags & LORA_BEACON_NO_ALTITUDE))); break;
 	case R_SYMBOL:
 		k = symbol_at(c);
@@ -441,7 +444,8 @@ static void draw_page(const font_t *f, int y, int end)
 	static const tr_id_t names[ROWS] = { TRN(APRS_ROW_SEND_NOW, "Send position now"), TRN(TITLE_MESSAGES, "Messages"),
 		TRN(APRS_LABEL_INTERVAL, "Interval"), TRN(LORA_LABEL_BACKGROUND, "In background"),
 		TRN(LORA_LABEL_COMMENT, "Comment"),
-		TRN(LORA_LABEL_COMMENT_EACH, "Comment every"), TRN(LORA_LABEL_ALTITUDE, "Altitude"),
+		TRN(LORA_LABEL_COMMENT_EACH, "Comment every"), TRN(LORA_LABEL_VOLTS, "Battery voltage"),
+		TRN(LORA_LABEL_ALTITUDE, "Altitude"),
 		TRN(APRS_LABEL_SYMBOL, "Symbol"), TRX(APRS_LABEL_SSID, "SSID"), TRN(APRS_LABEL_PATH, "Path"),
 		TRN(LABEL_POWER, "Power"), TRN(APRS_LABEL_FREQUENCY, "Frequency") };
 	static aprs_view_t v;
@@ -565,6 +569,7 @@ static void change(void)
 	case R_BACKGROUND: set.flags ^= LORA_BEACON_BACKGROUND; return;
 	case R_COMMENT: ui_menus_name_text(set.comment, sizeof set.comment - 1u, NULL); return;
 	case R_EACH: set.each = (uint8_t)((set.each + 1u) % LORA_BEACON_EACHS); return;
+	case R_VOLTS: set.flags ^= LORA_BEACON_VOLTS; return;
 	case R_ALTITUDE: set.flags ^= LORA_BEACON_NO_ALTITUDE; return;
 	case R_PATH: set.flags ^= LORA_BEACON_DIRECT; return;
 	case R_POWER: set.power = (uint8_t)((set.power + 1u) % board.power_count); return;
@@ -652,6 +657,36 @@ static void put_message(sbuf_t *b)
 }
 #endif
 
+#if CONFIG_LORA_TX
+// PTT: the position now. Not without one, nor over the last one still under way
+static void ptt_send(void)
+{
+	static aprs_view_t v;
+
+	aprs_get_view(&v);
+	if (send_now || came == B_ASKED)
+		return;
+	if (!v.call[0]) {
+		ui_toast(TR(APRS_BODY_NO_CALLSIGN, "No callsign"));
+	} else if (!v.pos_valid) {
+		ui_toast(TR(APRS_BODY_NO_POSITION, "No position"));
+	} else {
+		ui_toast(TR(SHARE_TOAST_SENDING, "Sending"));
+		came = B_NONE;
+		tell = send_now = true;
+	}
+}
+
+static void ptt_tell(void)
+{
+	if (!tell || send_now || came == B_NONE || came == B_ASKED)
+		return;
+	tell = false;
+	ui_toast(came == B_SENT ? TR(LORA_TOAST_SENT, "Position sent") : came == B_NO_POSITION ?
+		 TR(APRS_BODY_NO_POSITION, "No position") : came == B_NO_CALL ? TR(APRS_BODY_NO_CALLSIGN, "No callsign") : refusal());
+}
+#endif
+
 static void draw(void)
 {
 	const font_t *f = ui_layout.small;
@@ -663,6 +698,7 @@ static void draw(void)
 #if CONFIG_LORA_TX
 	if (!ready)
 		load();
+	ptt_tell();
 #endif
 	gfx_clear(ui_col.bg);
 	y = ui_draw_top(ui_view(), &ui_st, "LoRa APRS", "") + 1;
@@ -751,6 +787,11 @@ static bool key(const input_event_t *ev)
 		  ev->action == ACT_NAV_DOWN ? 1 : ev->action == ACT_NAV_UP ? -1 : 0;
 
 #if CONFIG_LORA_TX
+	if (ev->action == ACT_PTT) {
+		if (ev->gesture == GESTURE_DOWN)
+			ptt_send();
+		return true;
+	}
 	if (page)
 		return key_page(ev, dir);
 	if (ev->gesture == GESTURE_PRESS && ev->action == ACT_CONTEXT) {
@@ -780,4 +821,7 @@ static bool key(const input_event_t *ev)
 
 const app_ops_t app_ops __attribute__((section(".app_ops"), used)) = {
 	.draw = draw, .key = key, .redraw_ms = 500, .service = service, .release = release, .listening = listening,
+#if CONFIG_LORA_TX
+	.ptt = true,
+#endif
 };

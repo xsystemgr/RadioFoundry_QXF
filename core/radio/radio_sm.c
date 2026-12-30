@@ -1022,7 +1022,7 @@ static void outputs(radio_sm_t *sm)
 	// A refused PTT doesn't silence the station: nothing is transmitted that it could disturb
 	bool bcast_play = bcast && (open || (!tx && bcast_listening(sm)));
 #if CONFIG_FM_RADIO
-	bcast_play = bcast_play && !radio_fmr_seeking();	// quiet between stations
+	bcast_play = bcast_play && !radio_fmr_quiet();	// quiet between stations
 #endif
 	if (sm->bcast_on && sm->bcast_audio_out != (int8_t)bcast_play) {
 		sm->bcast_audio_out = (int8_t)bcast_play;
@@ -6954,7 +6954,8 @@ static void lora_background(radio_sm_t *sm, uint32_t now_ms)
 		return;
 	}
 	sm->lora_look_ms = now_ms;
-	if (lora_beacon_next(c, false, sm->lora_p, sizeof sm->lora_p, &sm->lora_len, now_ms) != LORA_BEACON_READY) {
+	if (lora_beacon_next(c, false, sm->lora_p, sizeof sm->lora_p, &sm->lora_len, now_ms,
+			     sm->view.battery_mv) != LORA_BEACON_READY) {
 		return;
 	}
 	sm->lora_quiet = false;
@@ -11173,7 +11174,7 @@ void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms)
 	case RREQ_FMR: fmr_tune(sm, (uint32_t)req->arg, busy, now_ms); break;
 	case RREQ_FMR_SEEK:
 		if (sm->view.fmr && sm->view.bcast && !sm->view.bcast_fault && req->arg != 0) {
-			radio_fmr_seek(sm->view.ch.rx_hz / 1000u, req->arg > 0 ? 1 : -1);
+			radio_fmr_seek(sm->view.ch.rx_hz / 1000u, req->arg);
 		}
 		break;
 #endif

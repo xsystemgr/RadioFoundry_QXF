@@ -284,6 +284,31 @@ static void test_range_rate_matches_range(void)
 	CHECK(worst_cm_s < 1000);
 }
 
+// Alpha-5: a letter for the catalog number's first two digits, from 100000 up (SO-131 is 101101)
+static void test_alpha5_catalog_number(void)
+{
+	satellite_orbit_t orbit;
+	satellite_record_t record = record_for(
+		"1 A1101U 26227CP  26363.41546065  .00009931  00000-0  46238-3 0  9991",
+		"2 A1101  97.4317  71.5402 0000265 196.5023 163.6203 15.20120360 13469", 101101u, 0u);
+	int64_t epoch_s;
+	uint16_t fraction;
+
+	CHECK(satellite_tle_epoch(record.line1, &epoch_s, &fraction));
+	record.epoch = (uint32_t)epoch_s;
+	CHECK(satellite_orbit_init(&orbit, &record));
+	record.catalog_id = 1101u;
+	CHECK(!satellite_orbit_init(&orbit, &record));
+	record.catalog_id = 101101u;
+	static const char bad[] = { 'I', 'O', 'a', ' ', 'B', '1' };
+	for (unsigned i = 0; i < sizeof bad; i++) {
+		record.line1[2] = record.line2[2] = bad[i];
+		set_checksum(record.line1);
+		set_checksum(record.line2);
+		CHECK(!satellite_orbit_init(&orbit, &record));
+	}
+}
+
 static void test_invalid_decimal_field(void)
 {
 	satellite_record_t record = test_record();
@@ -533,6 +558,7 @@ int main(void)
 	test_keplerian_propagation();
 	test_circular_kepler_orbit();
 	test_range_rate_matches_range();
+	test_alpha5_catalog_number();
 	test_invalid_decimal_field();
 	test_orbit_parser_fuzz_loop();
 	test_pass_summary_order();

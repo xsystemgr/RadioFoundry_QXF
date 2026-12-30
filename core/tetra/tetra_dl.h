@@ -37,7 +37,9 @@ typedef struct {
 	bool dec;			// enc, and decrypted with the key: ssi is the true address and the rest was read
 	uint8_t timeslots;		// allocated, bit 3 is timeslot 1
 	uint8_t pdu;			// TETRA_D_xxx
-	uint8_t service;		// D-SETUP: basic service; bit 4 end-to-end encryption
+	uint8_t service;		// with has_service: basic service; bit 4 end-to-end encryption
+	bool has_service;		// D-SETUP, and a D-CONNECT that brings it
+	bool person;			// ssi is one radio: allowed to talk by a D-TX-GRANTED, or its call put through by a D-CONNECT
 	uint8_t tn;			// timeslot it came on, 0 not known
 	bool alloc;
 } tetra_res_t;
@@ -54,9 +56,15 @@ typedef void (*tetra_res_fn)(void *ctx, const tetra_res_t *r);
 // While it runs, slot_ks is the timeslot's key stream when the call is encrypted and the key is there, else NULL
 typedef void (*tetra_slot_fn)(void *ctx, uint8_t usage_marker, const uint8_t slot[54], const uint8_t *sure, bool stolen);
 
+// The n dibits that began back dibits before the last one given to tetra_dl_rx, read again by a slower detector, as
+// tetra_dl_rx takes them. False: it can't
+typedef bool (*tetra_again_fn)(void *ctx, uint32_t back, unsigned n, uint8_t *out);
+
 typedef struct {
 	tetra_res_fn on_res;
 	void *res_ctx;
+	tetra_again_fn again;		// NULL at first, as on_slot; kept by tetra_dl_retune
+	uint32_t agains, again_good;	// bursts read again, and blocks and timeslots right only then
 	tetra_slot_fn on_slot;		// NULL at first: set it after tetra_dl_init, with res_ctx for its context
 	const tetra_key_t *key;		// NULL at first, as on_slot; kept by tetra_dl_retune
 	uint32_t hz;			// the carrier received, for the key: 0 the main one. Cleared by tetra_dl_retune
@@ -98,6 +106,9 @@ typedef struct {
 	uint16_t pend_hn;
 	bool synced, have_pend, second_stolen, frag_on;
 	bool guess;			// the pending burst's training sequence wasn't seen: read where the cadence puts it
+	uint8_t again_credit;		// timeslots gone by since the last ones read again
+	bool again_done;		// the pending burst was
+	bool again_not;			// no time for it now: the owner's, set as the samples come
 	uint8_t at_en, at_ep;		// errors in the two training sequences where the last one was due
 	uint8_t train_err;		// the pending burst's: errors in its training sequence (guessed: where it was due)
 	int8_t slip;			// ... bits off the count where it was found (0 on it, guessed or the first)
@@ -125,6 +136,9 @@ typedef struct {
 } tetra_dl_t;
 
 void tetra_dl_init(tetra_dl_t *m, tetra_res_fn fn, void *ctx);
+// While on_slot runs: its timeslot read again, for one whose speech is wrong. slot and the sure it came with are the new
+// ones; false: as they were
+bool tetra_dl_slot_again(tetra_dl_t *m, uint8_t slot[54]);
 // A new carrier. same_cell: another carrier of this cell, its scrambling code stays
 void tetra_dl_retune(tetra_dl_t *m, bool same_cell);
 // A D-NWRK-BROADCAST's n neighbors: first, in their order, then those named before and not now (the oldest dropped)

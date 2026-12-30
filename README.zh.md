@@ -7,7 +7,7 @@
 
 中文网站与中文固件由 BG2LNY 贡献。
 
-M17Forge 是独立项目，与 M17 Foundation 和 M17 Project 没有隶属关系，也未获其认可；它也不是 RadioFoundry 的官方版本。
+M17Forge 是独立项目，与 M17 Foundation 和 M17 Project 没有隶属关系，也未获其认可；它也不是 RadioFoundry 的官方版本。本固件不提供任何担保，使用风险自负：请阅读[免责声明](docs/i18n/zh/user/01-introduction.md)。
 
 **面向平价 DMR 电台的免费 MIT 许可固件。** 一套共享核心承载 DMR 协议栈、界面、电台配置数据和主机工具；每款电台只增加一层薄薄的板级代码。它补齐了低价原厂固件缺少的 FM 与 DMR 功能，界面从零开始设计。任何人都可以把它用于任何用途，包括商业产品。
 

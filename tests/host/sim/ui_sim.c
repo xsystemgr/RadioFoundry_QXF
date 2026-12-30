@@ -1741,7 +1741,25 @@ void radio_req_fmr(uint32_t hz)
 	view.rssi_dbm = hz == 98000000u ? -54 : -79;
 	changed();
 }
-void radio_req_fmr_seek(int8_t dir) { radio_req_fmr(dir > 0 ? 98000000u : 96200000u); }
+static uint8_t fmr_found;		// a sweep ends at once with 3 stations
+
+void radio_req_fmr_seek(int8_t dir)
+{
+	if (dir == FMR_SWEEP)
+		fmr_found = 3;
+	else
+		radio_req_fmr(dir > 0 ? 98000000u : 96200000u);
+}
+void ui_svc_fmr_follow(bool on) { (void)on; }
+bool ui_svc_fmr_found(uint8_t i, radio_fmr_found_t *f)
+{
+	static const radio_fmr_found_t s[3] = { { 94200, 47, "UNA FM  " }, { 98000, 53, "RADIO \xD1 " }, { 102800, 44, "" } };
+
+	if (i >= fmr_found)
+		return false;
+	*f = s[i];
+	return true;
+}
 #if CONFIG_OOK
 void radio_req_ook(const ook_mem_t *m)
 {
@@ -1823,6 +1841,7 @@ void ui_svc_fmr_view(radio_fmr_view_t *v)
 {
 	memset(v, 0, sizeof *v);
 	v->pty = RDS_PTY_NONE;
+	v->found = fmr_found;
 	if (!view.fmr || view.ch.rx_hz != 98000000u)
 		return;
 	v->stereo = v->rds = true;
@@ -2020,6 +2039,14 @@ void radio_req_ptt(bool down) { ptt(down); }
 // talkgroup's name, a talkgroup we don't listen to
 static char rx_info[DMR_IDDB_TEXT_MAX + 1], rx_tg_name[CODEPLUG_NAME_LEN + 1];
 static bool rx_other;
+// The database as core/ui reads it (P25 and NXDN callers): rx_info for any ID
+bool dmr_iddb_lookup(uint32_t id, char *out, size_t len)
+{
+	if (id == 0 || rx_info[0] == 0)
+		return false;
+	snprintf(out, len, "%s", rx_info);
+	return true;
+}
 
 static void rx_start(uint32_t src, uint32_t dst, bool group, const char *alias)
 {
@@ -2663,7 +2690,7 @@ bool ui_svc_position(ui_position_t *out)
 #include "codeplug/codeplug_kv.h"
 #include "storage/storage.h"
 #define SIM_KV	128u		// 0x1E00-0x1E7F
-static struct { uint16_t key; int len; uint8_t rec[64]; } sim_kv[SIM_KV];
+static struct { uint16_t key; int len; uint8_t rec[80]; } sim_kv[SIM_KV];
 
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
@@ -2728,15 +2755,16 @@ static void sim_tetra_set(const char *what)
 		return;
 	}
 	*v = (tetra_view_t){ .state = TETRA_CAMPED, .voice = true, .cell = true, .sysinfo = true, .air_enc = true, .quality = 99, .cc = 5,
-		.mcc = 999, .mnc = 12, .la = 1021, .hz = 391012500, .main_hz = 391012500, .rssi_dbm = -78, .off_hz = -140,
+		.mcc = 999, .mnc = 12, .la = 1021, .hz = 431012500, .main_hz = 431012500, .rssi_dbm = -78, .off_hz = -140,
 		.last_ssi = 10305, .last_party = 1002117, .last_ms = now_ms - 48000u, .nb_n = 4,
-		.nb_hz = { 390512500, 391262500, 392037500, 393487500 }, .nb_la = { 1022, 1023, 1024, 1025 },
-		.nb_dbm = { -86, -82, -93, -101 }, .meas_ms = now_ms - 3000u, .cell_hz = 391012500, .cell_dbm = -78 };
+		.nb_hz = { 430512500, 431262500, 432037500, 433487500 }, .nb_la = { 1022, 1023, 1024, 1025 },
+		.nb_dbm = { -86, -82, -93, -101 }, .meas_ms = now_ms - 3000u, .cell_hz = 431012500, .cell_dbm = -78 };
 	v->vfo_last = true;	// the setting's default: from the VFO on the last cell
+	v->band = TETRA_BAND_ALL;
 	if (strcmp(what, "call") == 0) {
 		v->state = TETRA_FOLLOWING;
 		v->follow = v->playing = true;
-		v->hz = 391737500;
+		v->hz = 431737500;
 		v->rssi_dbm = -83;
 		v->meas_ms = now_ms - 45000u;
 		v->quality = 93;
@@ -2746,8 +2774,8 @@ static void sim_tetra_set(const char *what)
 		v->nb_dbm[1] = -71;
 		v->nb_dbm[3] = 0;
 		v->nb_n = 6;
-		v->nb_hz[4] = 392262500;
-		v->nb_hz[5] = 394106250;
+		v->nb_hz[4] = 432262500;
+		v->nb_hz[5] = 434106250;
 		v->nb_dbm[4] = -88;
 		v->nb_dbm[5] = -97;
 	} else if (strcmp(what, "alone") == 0) {	// a cell that names no neighbor
@@ -2770,7 +2798,7 @@ static void sim_tetra_set(const char *what)
 			v->party = 1002003;
 		}
 	} else if (strncmp(what, "direct", 6) == 0) {
-		*v = (tetra_view_t){ .state = TETRA_CAMPED, .voice = true, .direct = true, .quality = 100, .hz = 433500000,
+		*v = (tetra_view_t){ .state = TETRA_CAMPED, .voice = true, .direct = true, .quality = 100, .band = TETRA_BAND_ALL, .hz = 433500000,
 			.rssi_dbm = -84, .off_hz = 310, .last_ssi = 10305, .last_party = 1002117, .last_ms = now_ms - 48000u };
 		if (strcmp(what, "directcall") == 0 || strcmp(what, "directheld") == 0) {
 			v->cell = true;
@@ -2795,7 +2823,7 @@ static void sim_tetra_set(const char *what)
 		v->nb_n = 0;
 		v->scan = TETRA_SCAN_LEVELS;
 		v->scan_percent = 37;
-		v->hz = 391850000;
+		v->hz = 431850000;
 	} else if (strcmp(what, "unmarked") == 0) {
 		v->ssi = 12001;
 	} else if (strcmp(what, "trying") == 0 || strcmp(what, "lost") == 0) {
@@ -2839,6 +2867,7 @@ bool ui_svc_tetra_view(tetra_view_t *v)
 
 bool ui_svc_tetra_group(uint8_t i, tetra_heard_t *g) { return tetra_rx_group(&sim_tetra, i, g); }
 bool ui_svc_tetra_mark(uint32_t ssi, bool on) { return tetra_rx_mark(&sim_tetra, ssi, on); }
+bool ui_svc_tetra_raise(uint32_t ssi) { return tetra_rx_raise(&sim_tetra, ssi); }
 void ui_svc_tetra_forget(uint32_t ssi) { tetra_rx_forget(&sim_tetra, ssi); }
 void ui_svc_tetra_filter(bool on) { tetra_rx_filter(&sim_tetra, on); }
 bool ui_svc_tetra_key(uint16_t mcc, uint16_t mnc, uint8_t alg, const uint8_t *key)
@@ -2862,7 +2891,7 @@ bool ui_svc_tetra_search(const uint32_t *hz, uint8_t n)
 {
 	if (sim_tetra_view.direct) {
 		sim_tetra_view.scan = TETRA_SCAN_ROUND;
-		sim_tetra_view.hz = n ? hz[0] : tetra_bands[sim_tetra_view.band < TETRA_BANDS ? sim_tetra_view.band : 0].lo_hz;
+		sim_tetra_view.hz = n ? hz[0] : sim_tetra_view.band < TETRA_BANDS ? tetra_bands[sim_tetra_view.band].lo_hz : 430000000u;
 	} else {
 		bool by_itself = sim_tetra_view.search;
 		sim_tetra_set("search");
@@ -2879,8 +2908,8 @@ void ui_svc_tetra_band_set(uint8_t i) { sim_tetra_view.band = i; }
 void ui_svc_tetra_cells(void) { sim_tetra_view.scan = TETRA_SCAN_DONE; }
 bool ui_svc_tetra_cell(uint8_t i, tetra_scan_cell_t *c)
 {
-	static const tetra_scan_cell_t found[] = { { .hz = 391012500, .mcc = 999, .mnc = 12, .la = 1021, .dbm = -78, .cc = 5 },
-						   { .hz = 393487500, .mcc = 999, .mnc = 40, .la = 7, .dbm = -97, .cc = 1 } };
+	static const tetra_scan_cell_t found[] = { { .hz = 431012500, .mcc = 999, .mnc = 12, .la = 1021, .dbm = -78, .cc = 5 },
+						   { .hz = 433487500, .mcc = 999, .mnc = 40, .la = 7, .dbm = -97, .cc = 1 } };
 
 	if (sim_tetra_view.scan != TETRA_SCAN_DONE || i >= sizeof found / sizeof *found)
 		return false;
@@ -3260,6 +3289,7 @@ void ui_svc_next_aes_key(channel_t *c)
 void sim_reset(const sim_geom_t *g, sim_map_t map)
 {
 	ui_svc_setting_set(UI_SET_HOME_HISTORY, 0);
+	ui_svc_setting_set(UI_SET_HOME_CLOCK, 1);
 	emergency_on = false;
 	sim_foreign = sim_held = false;
 	rx_info[0] = rx_tg_name[0] = 0;
@@ -3799,6 +3829,25 @@ static bool check(const char *kv, char *err, size_t len)
 	return ok;
 }
 
+// "mode": the next mode on the channel editor's Mode row, "vmode" on the VFO's tile, one step however many modes the
+// build has: with more than two the key opens the spinner, then up and OK. Counted as one press
+static bool next_mode(bool tile, char *err, size_t len)
+{
+	bool open = false;
+	int n = presses + 1;
+
+	if (!press(tile ? "4" : "ok", false, err, len))
+		return false;
+	for (int i = 0; i + 1 < live_n; i++)
+		open |= strcmp(live[i].s, "Mode") == 0 && live[i + 1].s[0] == '<';
+	if (tile ? ui_st.quick_edit : open) {
+		if (!press("up", false, err, len) || !press("ok", false, err, len))
+			return false;
+	}
+	presses = n;
+	return true;
+}
+
 static bool run_token(char *t, char *err, size_t len)
 {
 	char *arg = strchr(t, ':');
@@ -3806,6 +3855,8 @@ static bool run_token(char *t, char *err, size_t len)
 		*arg++ = 0;
 	if (strcmp(t, "long") == 0)
 		return press(arg, true, err, len);
+	if (strcmp(t, "mode") == 0 || strcmp(t, "vmode") == 0)
+		return next_mode(t[0] == 'v', err, len);
 	if (strcmp(t, "ptt") == 0) {
 		uint32_t ms = arg != NULL ? (uint32_t)atoi(arg) : 1000u;
 		if (!on_map(ACT_PTT, false)) {
@@ -3935,6 +3986,13 @@ static bool run_token(char *t, char *err, size_t len)
 		advance(200);
 		return true;
 	}
+	if (strcmp(t, "largeclock") == 0 && arg != NULL) {	// Large clock on or off, the same way
+		int v = strcmp(arg, "on") == 0;
+		ui_svc_setting_set(UI_SET_HOME_CLOCK, v);
+		ui_apply_setting(UI_SET_HOME_CLOCK, v);
+		advance(200);
+		return true;
+	}
 	if ((strcmp(t, "iddb") == 0 || strcmp(t, "tgname") == 0) && arg != NULL) {
 		char *to = t[0] == 'i' ? rx_info : rx_tg_name;
 		snprintf(to, t[0] == 'i' ? sizeof rx_info : sizeof rx_tg_name, "%s", arg);
@@ -3942,6 +4000,17 @@ static bool run_token(char *t, char *err, size_t len)
 			if (*p == '_')
 				*p = ' ';
 		return true;
+	}
+	if (strcmp(t, "ownmsg") == 0 && arg != NULL) {	// one more of the user's own quick messages, "_" for a space
+		uint16_t key = CODEPLUG_KEY_MESSAGES;
+		char text[80], c;
+		snprintf(text, sizeof text, "%s", arg);
+		for (char *p = text; *p; p++)
+			if (*p == '_')
+				*p = ' ';
+		while (key < CODEPLUG_KEY_MESSAGES + 8u && codeplug_kv_get(key, &c, 1) > 0)
+			key++;
+		return codeplug_kv_set(key, text, (uint16_t)strlen(text));
 	}
 	if (strcmp(t, "other") == 0 && arg != NULL) {
 		rx_other = strcmp(arg, "on") == 0;

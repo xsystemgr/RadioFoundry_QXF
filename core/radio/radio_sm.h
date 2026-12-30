@@ -223,7 +223,7 @@ typedef enum {
 	RREQ_DETOUR,		// a detour: arg RADIO_DETOUR_MARK (arg2: backstop ms) or _RETURN
 #endif
 	RREQ_FMR,		// the FM radio (CONFIG_FM_RADIO, radio_req_fmr): arg the station in Hz, 0 = end
-	RREQ_FMR_SEEK,		// ... arg 1 / -1: search up / down
+	RREQ_FMR_SEEK,		// ... arg 1 / -1: search up / down, FMR_SWEEP: list the band
 	RREQ_LORA,		// radio_task.c: arg the id | the power level << 8, sm.lora_* the packet (CONFIG_LORA_TX)
 	RREQ_APP_RX,		// an app's receiver (CONFIG_APPS, radio_req_app_rx): arg its frequency in Hz, 0 = end
 	RREQ_PANO,		// the RF panorama (CONFIG_PANORAMA, radio_pano.h): arg 1 take the receiver and sweep, 0 give it back

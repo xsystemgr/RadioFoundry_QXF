@@ -60,6 +60,20 @@ The [Radio reference](23-radios.md) lists them for each radio.
   software.
 - Programming with the Codeplug Editor in the browser or with qdmr, and a DMR ID database built from RadioID.net.
 
+## Disclaimer
+
+- **No warranty.** M17Forge is provided as is. You install and use it at your own risk. To the extent the law allows, its
+  authors are not liable for damage to a radio, lost data or any other loss.
+- **Your license and your country's law.** You are responsible for following them when you transmit, receive or encrypt.
+  Amateur licenses often forbid encryption.
+- **Listening.** Some countries restrict receiving, recording or passing on communications not meant for you, even when
+  they are not encrypted. Check before you use the receive tools.
+- **Not for safety.** This is not certified equipment. Do not rely on it for emergencies, navigation or safety of life,
+  and that includes the ship, aircraft and distress beacon tools.
+- **Independent.** M17Forge has no connection with the makers of the radios. Trademarks belong to their owners.
+
+This notice sums up what to keep in mind. It adds no condition to the licenses and does not replace them.
+
 ## The AMBE codec
 
 DMR voice needs DVSI's proprietary AMBE+2 vocoder. RadioFoundry never ships it. Each radio runs the codec from its own

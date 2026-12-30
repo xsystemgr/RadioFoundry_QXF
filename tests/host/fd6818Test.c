@@ -473,6 +473,35 @@ static int agc_settle(int full_gain_reading)	// the reading a steady station set
 	return r;
 }
 
+// Another target and hold (set-up B's raw output for TETRA): nothing under it is touched, a strong cell ends near it at any
+// level, and the gain is back soon after
+static void test_agc_at(void)
+{
+	fd6818_agc_t a;
+	fd6818_agc_reset(&a);
+	for (int i = 0; i < 100; i++) {
+		CHECK(!fd6818_agc_step_at(&a, 203, 202, 4));
+	}
+	for (int full = 204; full <= 290; full++) {
+		int r = full, polls = 0;
+		fd6818_agc_reset(&a);
+		for (int i = 0; i < 40; i++) {
+			if (fd6818_agc_step_at(&a, (uint16_t)r, 202, 4)) {
+				polls = i;
+			}
+			r = full - 2 * fd6818_agc_atten_db(&a);
+		}
+		CHECK(r <= 203 && r >= 188);
+		CHECK(polls <= 8);
+	}
+	int n = 0;
+	while (fd6818_agc_atten_db(&a) != 0 && n < 100) {
+		(void)fd6818_agc_step_at(&a, 150, 202, 4);
+		n++;
+	}
+	CHECK(n <= 30);
+}
+
 static void test_am_agc(void)
 {
 	fd6818_agc_t a;
@@ -903,6 +932,7 @@ int main(void)
 	test_rx_sleep();
 	test_am();
 	test_am_agc();
+	test_agc_at();
 	test_am_noise();
 	if (failures) {
 		printf("fd6818Test: %d failures\n", failures);

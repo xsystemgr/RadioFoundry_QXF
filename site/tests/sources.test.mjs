@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseUsers, fromApi, regionsOf, select, addRegion, homeCountry, format, RadioIdApi, regionUrl, COUNTRIES } from "../static/js/codeplug/sources/radioid.js";
+import { parseUsers, merge, fromApi, regionsOf, select, addRegion, homeCountry, format, RadioIdApi, regionUrl, COUNTRIES } from "../static/js/codeplug/sources/radioid.js";
 import { writeIddb, eraseIddb, fitIddb, addContacts, iddbEnd, iddbSize } from "../static/js/codeplug/sources/output.js";
 import * as iddb from "../static/js/codeplug/iddb.js";
 import { empty, newContact } from "../static/js/codeplug/model.js";
@@ -219,4 +219,11 @@ test("my country: the own ID's, its country code's, else the browser's", () => {
 	assert.equal(homeCountry(u, 0, ["es", "es-ES"]), "Spain");
 	assert.equal(homeCountry(null, 2130003, ["zh-Hans-CN"]), COUNTRIES.find((c) => c.cc === "CN").name);
 	assert.equal(homeCountry(u, 9991234, ["es"]), "");
+});
+
+test("merge: the DMR and the NXDN list as one, by ID", () => {
+	const nxdn = parseUsers("RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY\n1234,QN1AAA,Ann,,,,Spain\n");
+	const all = merge(parseUsers(CSV), [...nxdn, user({ call: "OTHER" })]);
+	assert.deepEqual(all.map((u) => u.id), [1234, 9990102, 9990262, 9991234, 9991277]);
+	assert.equal(all[3].call, "Q0TST");
 });

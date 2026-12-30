@@ -30,6 +30,7 @@
 #define MEMS		20u
 #define MEM_KEY(i)	((uint16_t)(CODEPLUG_KEY_FM_RADIO + (i)))
 #define LAST_SLOT	0x1Fu
+#define FOLLOW_SLOT	0x1Eu		// one byte: 1, the station isn't followed to its other frequencies
 #define NAME_MAX	12u		// the RDS name is 8, a name typed may be longer
 #define MEM_REC		(2u + NAME_MAX)
 
@@ -135,11 +136,10 @@ static bool mem_store(uint8_t slot, uint32_t k, const char *name)
 }
 
 // The station into the memory it is in already (the name heard since), else the first free one
-static void mem_save(void)
+static void mem_save(uint32_t k, const char *name)
 {
 	static char done[40];
-	radio_fmr_view_t f;
-	uint8_t i = mem_of(khz);
+	uint8_t i = mem_of(k);
 	sbuf_t b;
 
 	if (i)
@@ -151,17 +151,24 @@ static void mem_save(void)
 		ui_toast(TR(FMR_TOAST_FULL, "Memories full"));
 		return;
 	}
-	ui_svc_fmr_view(&f);
-	if (!f.name[0] && mem[i])
+	if (!name[0] && mem[i])
 		(void)recall(i, named);		// no name now: the one it has stays
 	else
-		str_copy(named, sizeof named, f.name);
-	if (!mem_store(i, khz, named))
+		str_copy(named, sizeof named, name);
+	if (!mem_store(i, k, named))
 		return;
 	sb_init(&b, done, sizeof done);
 	sb_str(&b, TR(FMR_TOAST_SAVED, "Saved in memory "));
 	sb_u32(&b, i + 1u, 1);
 	ui_toast(done);
+}
+
+static bool follow;
+
+static void follow_set(bool on)
+{
+	follow = on;
+	ui_svc_fmr_follow(on);
 }
 
 static uint32_t start_khz;		// opened from the VFO: the search starts here
@@ -176,8 +183,11 @@ void ui_fmr_search(uint32_t k, int dir)
 
 static void fmr_enter(void)
 {
+	uint8_t off = 0;
+
 	typed[0] = 0;
 	txed = false;
+	follow_set(codeplug_kv_get(MEM_KEY(FOLLOW_SLOT), &off, 1) != 1 || off != 1u);
 	for (uint8_t i = 0; i < MEMS; i++)
 		mem[i] = (uint16_t)(recall(i, NULL) / 10u);
 	khz = recall(LAST_SLOT, NULL);
@@ -379,7 +389,10 @@ static bool fmr_key(const input_event_t *ev)
 	}
 	if (!typed[0] && ((ev->action == ACT_SELECT && ev->gesture == GESTURE_LONG) ||
 			  (ev->action == ACT_CONTEXT && ev->gesture == GESTURE_PRESS))) {
-		mem_save();
+		radio_fmr_view_t f;
+
+		ui_svc_fmr_view(&f);
+		mem_save(khz, f.name);
 		return true;
 	}
 	if (ev->gesture != GESTURE_PRESS)
@@ -411,7 +424,10 @@ const ui_scr_def_t ui_fmr_screen = {
 	.name = "fmradio", .flags = SF_FIELD, .key = fmr_key, .draw = fmr_draw, .enter = fmr_enter, .leave = fmr_leave,
 };
 
-// --- The memories, as TETRA's: OK plays one, or saves the station in an empty one; # edits ---
+// --- The memories, as TETRA's: OK plays one, or saves the station in an empty one; # edits. Over them the band's
+// stations, and whether one is followed to its other frequencies ---
+
+enum { H_FOUND, H_FOLLOW, HEAD };
 
 static void mem_named(void)
 {
@@ -428,13 +444,24 @@ static void name_ask(uint8_t slot, uint32_t k)
 	ui_menus_name_text(named, NAME_MAX, mem_named);
 }
 
-static uint16_t mems_count(void) { return MEMS; }
+static void mems_enter(void) { ui_frame()->focus = HEAD; }
+static uint16_t mems_count(void) { return HEAD + MEMS; }
 
 static void mems_item(uint16_t i, ui_item_t *it)
 {
 	char name[NAME_MAX + 1u] = "";
 	sbuf_t b;
 
+	if (i == H_FOUND) {
+		str_copy(it->label, sizeof it->label, TR(FMR_ROW_BAND, "Stations here"));
+		return;
+	}
+	if (i == H_FOLLOW) {
+		str_copy(it->label, sizeof it->label, TR(FMR_ROW_FOLLOW, "Follow station"));
+		str_copy(it->value, sizeof it->value, follow ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off"));
+		return;
+	}
+	i = (uint16_t)(i - HEAD);
 	if (i >= MEMS)
 		return;
 	it->num = i < 10u ? (char)('0' + (i + 1u) % 10u) : 0;
@@ -451,14 +478,31 @@ static void mems_item(uint16_t i, ui_item_t *it)
 
 static void mems_context(uint16_t i)
 {
-	if (i < MEMS && mem[i])
-		ui_push(SCR_FMR_MEM, i);
+	if (i >= HEAD && i < HEAD + MEMS && mem[i - HEAD])
+		ui_push(SCR_FMR_MEM, (uint16_t)(i - HEAD));
 }
 
 static void mems_select(uint16_t i, bool hold)
 {
 	radio_fmr_view_t f;
 
+	if (i == H_FOUND) {
+		ui_push(SCR_FMR_FOUND, 0);
+		return;
+	}
+	if (i == H_FOLLOW) {
+		if (codeplug_foreign() || storage_job_busy()) {
+			ui_toast(TR(FMR_TOAST_NOT_SAVED, "Not saved"));
+			return;
+		}
+		follow_set(!follow);
+		job_key = MEM_KEY(FOLLOW_SLOT);
+		job_rec[0] = 1;
+		job_len = follow ? 0 : 1;
+		(void)storage_job_post(store_job, NULL);
+		return;
+	}
+	i = (uint16_t)(i - HEAD);
 	if (i >= MEMS)
 		return;
 	if (!mem[i]) {
@@ -466,7 +510,7 @@ static void mems_select(uint16_t i, bool hold)
 		str_copy(named, sizeof named, f.name);
 		name_ask((uint8_t)i, khz);
 	} else if (hold) {
-		mems_context(i);
+		mems_context((uint16_t)(i + HEAD));
 	} else {
 		go(mem[i] * 10u);
 		ui_pop();
@@ -476,7 +520,114 @@ static void mems_select(uint16_t i, bool hold)
 const ui_scr_def_t ui_fmr_mems_screen = {
 	.name = "fmradio-mems", .flags = SF_LIST | SF_FIELD | SF_NUMBERED, .prefix = TRN(FMR_TITLE_MEMS, "FM memories"),
 	.hint = TRN(FMR_HINT_MEMS, "OK play or save  # edit"),
-	.count = mems_count, .item = mems_item, .select = mems_select, .context = mems_context,
+	.count = mems_count, .item = mems_item, .select = mems_select, .context = mems_context, .enter = mems_enter,
+};
+
+// --- The band's stations: a sweep lists them with their names; OK plays one, # saves it ---
+
+static uint32_t found_from;	// played before the sweep
+static bool found_on;		// a sweep of this screen's runs, as far as it knows
+
+static void found_sweep(bool on)
+{
+	found_on = on;
+	if (on)
+		radio_req_fmr_seek(FMR_SWEEP);
+	else
+		go(found_from);
+}
+
+static void found_enter(void)
+{
+	radio_fmr_view_t f;
+
+	ui_svc_fmr_view(&f);
+	found_from = khz;
+	found_on = false;
+	if (!f.found && ui_view()->fmr)
+		found_sweep(true);
+}
+
+static void found_leave(void)
+{
+	radio_fmr_view_t f;
+
+	ui_svc_fmr_view(&f);
+	if (found_on && f.sweeping)
+		found_sweep(false);
+}
+
+static uint16_t found_count(void)
+{
+	radio_fmr_view_t f;
+
+	ui_svc_fmr_view(&f);
+	return (uint16_t)(1u + f.found);
+}
+
+static void found_item(uint16_t i, ui_item_t *it)
+{
+	radio_fmr_view_t f;
+	radio_fmr_found_t s;
+	sbuf_t b;
+
+	sb_init(&b, it->value, sizeof it->value);
+	if (i == 0) {
+		ui_svc_fmr_view(&f);
+		str_copy(it->label, sizeof it->label, f.sweeping ? TR(FMR_BODY_SEEKING, "Searching...") :
+			TR(FMR_ROW_AGAIN, "Search again"));
+		if (f.sweeping)
+			sb_mhz(&b, ui_view()->ch.rx_hz / 1000u);
+		return;
+	}
+	if (!ui_svc_fmr_found((uint8_t)(i - 1u), &s))
+		return;
+	uint8_t m = mem_of(s.khz);
+	char known[NAME_MAX + 1u] = "";
+	if (m && !s.name[0])
+		(void)recall((uint8_t)(m - 1u), known);	// none heard: the memory's
+	str_copy(it->label, sizeof it->label, s.name[0] ? s.name : known[0] ? known : "FM");
+	if (m) {
+		sb_str(&b, "M");
+		sb_u32(&b, m, 1);
+		sb_str(&b, "  ");
+	}
+	sb_mhz(&b, s.khz);
+}
+
+static void found_context(uint16_t i)
+{
+	radio_fmr_found_t s;
+
+	if (i > 0 && ui_svc_fmr_found((uint8_t)(i - 1u), &s))
+		mem_save(s.khz, s.name);
+}
+
+static void found_select(uint16_t i, bool hold)
+{
+	radio_fmr_view_t f;
+	radio_fmr_found_t s;
+
+	if (i == 0) {
+		ui_svc_fmr_view(&f);
+		if (!f.sweeping)
+			found_from = khz;
+		found_sweep(!f.sweeping);
+	} else if (hold) {
+		found_context(i);
+	} else if (ui_svc_fmr_found((uint8_t)(i - 1u), &s)) {
+		found_on = false;
+		go(s.khz);
+		ui_pop();
+		ui_pop();
+	}
+}
+
+const ui_scr_def_t ui_fmr_found_screen = {
+	.name = "fmradio-found", .flags = SF_LIST | SF_FIELD, .prefix = TRN(FMR_ROW_BAND, "Stations here"),
+	.hint = TRN(FMR_HINT_FOUND, "OK play  # save"),
+	.count = found_count, .item = found_item, .select = found_select, .context = found_context,
+	.enter = found_enter, .leave = found_leave,
 };
 
 enum { M_NAME, M_REPLACE, M_DELETE, M_ROWS };

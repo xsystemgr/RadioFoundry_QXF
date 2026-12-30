@@ -166,6 +166,10 @@ also supports CelesTrak's public GP endpoint, `https://celestrak.org/NORAD/eleme
 redirects. Catalog browsing is separate from installation: the user selects catalog IDs, and a response or group is
 never installed wholesale. For ID-based provider requests, the returned ID set must exactly match the selection.
 
+A catalog number over 99999 is written in TLE as "Alpha-5": a letter (no I or O) for the first two digits, `A1101` for
+101101. The radio and the tools read both forms. The radio's index keeps the number in 17 bits, so 131071 is the
+highest one. The site's daily copy of the bulletin adds SO-131 (101101) from SatNOGS while AMSAT's lacks it.
+
 The site Tools page links to a standalone Satellite TLE page. It lists IDs in the curated FM frequency catalog and
 allows up to 10 profiles. Non-FM TLE objects are omitted. The AMSAT
 button loads the fixed daily bulletin through a same-origin site endpoint; Browse remains available for another local

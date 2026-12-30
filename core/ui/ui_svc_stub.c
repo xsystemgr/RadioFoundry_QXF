@@ -37,6 +37,7 @@ WEAK void ui_svc_tetra_run(bool on) { (void)on; }
 WEAK bool ui_svc_tetra_view(tetra_view_t *v) { (void)v; return false; }
 WEAK bool ui_svc_tetra_group(uint8_t i, tetra_heard_t *g) { (void)i; (void)g; return false; }
 WEAK bool ui_svc_tetra_mark(uint32_t ssi, bool on) { (void)ssi; (void)on; return false; }
+WEAK bool ui_svc_tetra_raise(uint32_t ssi) { (void)ssi; return false; }
 WEAK bool ui_svc_tetra_resume(void) { return false; }
 WEAK void ui_svc_tetra_forget(uint32_t ssi) { (void)ssi; }
 WEAK void ui_svc_tetra_filter(bool on) { (void)on; }
@@ -61,6 +62,8 @@ WEAK bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint
 WEAK bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 { (void)i; (void)name; (void)a; (void)b; return false; }
 #if CONFIG_FM_RADIO
+WEAK bool ui_svc_fmr_found(uint8_t i, radio_fmr_found_t *f) { (void)i; (void)f; return false; }
+WEAK void ui_svc_fmr_follow(bool on) { (void)on; }
 WEAK void ui_svc_fmr_view(radio_fmr_view_t *v) { memset(v, 0, sizeof *v); v->pty = RDS_PTY_NONE; }
 #endif
 #if CONFIG_SSTV

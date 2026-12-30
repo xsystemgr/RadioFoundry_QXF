@@ -703,7 +703,7 @@ void radio_req_zone(uint16_t index);
 void radio_req_vfo(bool on);
 void radio_req_vfo_step(int8_t dir);
 // Tools > FM radio (CONFIG_FM_RADIO): play the station at hz (in the broadcast band), 0 = back to the channel or VFO;
-// search the next station up (dir 1) or down (-1)
+// search the next station up (dir 1) or down (-1), or list all the band's (FMR_SWEEP, radio_fmr.h)
 void radio_req_fmr(uint32_t hz);
 void radio_req_fmr_seek(int8_t dir);
 void radio_req_vfo_set(uint32_t hz);		// RX frequency; TX keeps a split's offset where it can transmit, else = RX

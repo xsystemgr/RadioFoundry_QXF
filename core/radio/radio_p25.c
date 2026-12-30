@@ -170,6 +170,9 @@ static union {
 #if RADIO_AIR_TOOL_BYTES
 	uint8_t tool[RADIO_AIR_TOOL_BYTES];	// radio_air_mem.h
 #endif
+#if RADIO_AIR_TETRA_BYTES
+	uint8_t tetra[RADIO_AIR_TETRA_BYTES];
+#endif
 } dv_mem_u __attribute__((aligned(8)))
 #ifdef RFOUNDRY_ABOVE_HEAP_SECTION
 	// M17's Codec2 stack is in it: above the task stacks (platform.mk)

@@ -69,7 +69,7 @@
 		</div>
 	</div>
 	{{{ footer }}}
-	<p class="wrap small muted">{{t footer.independent}}</p>
+	<p class="wrap small muted">{{t footer.independent}} {{t footer.no_warranty}} <a href="{{ home }}flash/index.html#disclaimer">{{t footer.disclaimer}}</a></p>
 	<div class="wrap footer-row">
 		<p>{{t footer.license}} · <a href="{{ repo }}">{{t footer.source}}</a> · <a href="{{ community }}" target="_blank" rel="noopener">{{t footer.community}}</a> · <a href="{{ home }}docs/index.html">{{t nav.docs}}</a></p>
 		<p class="build-stamp">{{{ firmware_release }}} · <a href="{{ repo }}/commit/{{ git_full }}">{{ git_stamp }}</a> · <time datetime="{{ built_iso }}">{{ built_at }}</time></p>

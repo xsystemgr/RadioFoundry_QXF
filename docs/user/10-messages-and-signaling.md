@@ -51,6 +51,8 @@ The radio keeps DMR and APRS messages in memory. They are lost when the radio tu
 2. Press **3** (Message).
 3. Pick a preset ("OK", "On my way", "Call me" or "Can't talk now"), or choose **Write...** to type your own text.
    Press **OK** to send. Presets are sent in the radio's language (Settings > Display > Language).
+   Your own texts come first in the list: write up to 8, of 67 characters each, under **Quick Messages** on the
+   Radio tab of the [Codeplug Editor](04-programming.md). They serve for DMR and APRS messages, LoRa APRS too.
 
 <img src="../ux/screens/160x120i5/compose.png" width="200" alt="The message composer">
 

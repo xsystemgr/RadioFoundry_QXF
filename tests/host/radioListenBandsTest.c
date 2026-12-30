@@ -44,11 +44,15 @@ static struct {
 	uint32_t st_khz[3];	// stations for the search, heard 100 kHz to each side too, 10 weaker
 	uint8_t st_rssi[3];
 	uint8_t empty;		// what an empty frequency reads, 0 to 2 more by the frequency
+	uint8_t deaf;		// the receiver itself hears no station weaker than this
+	unsigned since;		// readings since the tune: the level climbs as an RDA5807M's was seen to
 	bool shy;		// the receiver never says a station itself
 	bool pilot, sync;	// a shy station's stereo pilot, its RDS
 	bool flicker;		// noise: a pilot and a station every third reading
 	unsigned reads;
 	bool us50;
+	uint32_t af_khz;	// a station that sends the same name and list, and its PI code
+	uint16_t af_pi;
 	int rds;		// groups read: one name over and over
 } bc;
 
@@ -68,6 +72,7 @@ static bool b_tune(uint32_t khz)
 {
 	bc.tune_calls++;
 	bc.khz = khz;
+	bc.since = 0;
 	return bc.on;
 }
 static bool b_seek(bool up) { (void)up; return false; }
@@ -82,7 +87,7 @@ static bool b_status(bcast_status_t *st)
 	st->rssi = bc.sig_khz != 0 && bc.sig_khz == bc.khz ? bc.rssi : bc.empty ? (uint8_t)(bc.empty + bc.khz / 100u % 3u) : 5;
 	for (int i = 0; i < 3; i++) {
 		uint32_t off = bc.khz > bc.st_khz[i] ? bc.khz - bc.st_khz[i] : bc.st_khz[i] - bc.khz;
-		if (bc.st_khz[i] != 0 && off <= 100) {
+		if (bc.st_khz[i] != 0 && off <= 100 && bc.st_rssi[i] >= bc.deaf + off / 10u) {
 			st->station = !bc.shy;
 			st->stereo = !bc.shy || bc.pilot;
 			st->rds = bc.sync;
@@ -92,6 +97,9 @@ static bool b_status(bcast_status_t *st)
 			}
 		}
 	}
+	static const uint8_t climb[] = { 11, 32, 45, 54, 62, 69, 75, 80, 83, 86, 89, 92, 94, 96, 98 };	// %, 25 ms each
+	if (bc.since < sizeof climb)
+		st->rssi = (uint8_t)(st->rssi * climb[bc.since++] / 100u);
 	if (bc.flicker && ++bc.reads % 3u == 0) {
 		st->station = st->stereo = true;
 	}
@@ -100,13 +108,15 @@ static bool b_status(bcast_status_t *st)
 static bool b_rds(uint16_t b[4], uint8_t *ea, uint8_t *eb)
 {
 	static const char name[] = "ONE FM  ";
-	if (bc.khz != 98000) {
+	if (bc.khz != 98000 && bc.khz != bc.af_khz) {
 		return false;
 	}
 	unsigned seg = (unsigned)bc.rds++ & 3u;
-	b[0] = 0xE123;
+	b[0] = bc.khz == 98000 ? 0xE123 : bc.af_pi;
 	b[1] = (uint16_t)(10u << 5 | seg);
-	b[2] = 0xE0CD;
+	b[2] = bc.af_khz ? (uint16_t)(0xE200u | 105u) : 0xE0CD;		// 98.0; then the other one
+	if (bc.af_khz && seg & 1u)
+		b[2] = (uint16_t)((bc.af_khz - 87500u) / 100u << 8 | 205u);
 	b[3] = (uint16_t)((uint8_t)name[seg * 2] << 8 | (uint8_t)name[seg * 2 + 1]);
 	*ea = *eb = 0;
 	return true;
@@ -568,7 +578,7 @@ static void test_bcast_channel(void)
 	CHECK(bc.audio && !hw.audio);
 	bc.sig_khz = 101100;
 	bc.rssi = 65;
-	run(100);
+	run(500);
 	CHECK(sm.view.state == RS_RX && bc.audio && !hw.audio);
 	CHECK((sm.view.leds & RADIO_LED_GREEN) == 0);	// a station playing isn't a call: no RX LED
 	CHECK(sm.view.noise == 32 && sm.view.rssi_dbm == 65 + RADIO_BCAST_DBUV_DBM);
@@ -730,6 +740,7 @@ static void test_fmr(void)
 	bc.st_khz[0] = 98000; bc.st_rssi[0] = 55;
 	bc.st_khz[1] = 101300; bc.st_rssi[1] = 48;
 	bc.st_khz[2] = 104000; bc.st_rssi[2] = 20;	// too weak to stop on
+	bc.deaf = 24;
 	bc.rds = 0;
 	req(RREQ_VFO_SET, 146520000);
 	run(50);
@@ -770,10 +781,19 @@ static void test_fmr(void)
 	CHECK(!f.seeking && bc.khz == 101300);
 	// Weak stations in a noisy place: 28 over an empty band of 22 to 24, and one the receiver doesn't call a station
 	bc.empty = 22;
+	bc.deaf = 0;
 	req(RREQ_FMR_SEEK, 1);				// the weak one, in the noise by its level: its pilot stays
 	run(60000);
 	CHECK(bc.khz == 104000);
 	bc.st_khz[2] = 0;
+	// What stopped at nothing on the air (2026-12-29): a strong station's level, read before it had climbed
+	bc.st_khz[0] = 96200; bc.st_rssi[0] = 72;
+	bc.empty = 42;
+	req(RREQ_FMR, 90000000);
+	req(RREQ_FMR_SEEK, 1);
+	run(20000);
+	CHECK(bc.khz == 96200);
+	bc.empty = 22;
 	bc.st_khz[0] = 98000; bc.st_rssi[0] = 28;
 	req(RREQ_FMR_SEEK, 1);
 	run(60000);
@@ -800,11 +820,6 @@ static void test_fmr(void)
 	run(90000);
 	CHECK(bc.khz == 95000);
 	bc.flicker = false;
-	bc.st_khz[0] = 95000; bc.st_rssi[0] = 34;
-	req(RREQ_FMR, 98000000);
-	req(RREQ_FMR_SEEK, 1);
-	run(60000);
-	CHECK(bc.khz == 95000);
 	bc.st_khz[0] = 0;				// the noise alone never stops it
 	req(RREQ_FMR, 101300000);
 	req(RREQ_FMR_SEEK, 1);
@@ -818,6 +833,57 @@ static void test_fmr(void)
 	run(60000);
 	ui_svc_fmr_view(&f);
 	CHECK(!f.seeking && bc.khz == 90250);
+	// The sweep: every station with its name, silent, and back
+	bc.st_khz[0] = 98000; bc.st_rssi[0] = 55;
+	bc.st_khz[1] = 101300; bc.st_rssi[1] = 48;
+	bc.st_khz[2] = 108000; bc.st_rssi[2] = 40;
+	bc.sync = true;
+	radio_fmr_found_t fs;
+	req(RREQ_FMR_SEEK, FMR_SWEEP);
+	run(500);
+	ui_svc_fmr_view(&f);
+	CHECK(f.sweeping && f.seeking && !bc.audio && f.found == 0);
+	run(60000);
+	ui_svc_fmr_view(&f);
+	CHECK(!f.sweeping && !f.seeking && bc.audio && bc.khz == 90250 && f.found == 3);
+	CHECK(ui_svc_fmr_found(0, &fs) && fs.khz == 98000 && !strcmp(fs.name, "ONE FM  "));
+	CHECK(ui_svc_fmr_found(1, &fs) && fs.khz == 101300 && !fs.name[0]);
+	CHECK(ui_svc_fmr_found(2, &fs) && fs.khz == 108000 && !ui_svc_fmr_found(3, &fs));
+	req(RREQ_FMR_SEEK, FMR_SWEEP);			// a frequency asked for ends it, what it found stays
+	run(14000);
+	req(RREQ_FMR, 90250000);
+	run(1000);
+	ui_svc_fmr_view(&f);
+	CHECK(!f.sweeping && bc.khz == 90250 && f.found == 1);
+	// A station that fades is followed to its other frequency, once that proves to be the same one
+	bc.st_khz[1] = 104500; bc.st_rssi[1] = 50;
+	bc.st_khz[2] = 0;
+	bc.af_khz = 104500;
+	for (int go = 0; go < 4; go++) {
+		bc.af_pi = go == 1 ? 0xE999 : 0xE123;	// another station there
+		ui_svc_fmr_follow(go != 0);
+		bc.st_rssi[0] = 55;
+		bc.shy = false;
+		bc.deaf = 24;
+		req(RREQ_FMR, 98000000);
+		run(10000);
+		ui_svc_fmr_view(&f);
+		CHECK(bc.khz == 98000 && f.af == 2 && !strcmp(f.name, "ONE FM  "));
+		int tunes = bc.tune_calls;
+		bc.st_rssi[0] = 20;			// go 3: gone on both
+		bc.st_rssi[1] = go == 3 ? 20 : 50;
+		run(20000);
+		ui_svc_fmr_view(&f);
+		CHECK(bc.audio && !strcmp(f.name, "ONE FM  "));	// the name stays
+		CHECK(bc.khz == (go == 2 ? 104500u : 98000u) && sm.view.ch.rx_hz == bc.khz * 1000u);
+		CHECK((bc.tune_calls == tunes) == (go == 0) && bc.tune_calls <= tunes + 5);
+	}
+	bc.af_khz = 0;
+	bc.deaf = 0;
+	bc.sync = false;
+	memset(bc.st_khz, 0, sizeof bc.st_khz);
+	req(RREQ_FMR, 90250000);
+	run(50);
 	req(RREQ_FMR, 145500000);			// not a station
 	run(50);
 	CHECK(bc.khz == 90250 && sm.view.fmr);

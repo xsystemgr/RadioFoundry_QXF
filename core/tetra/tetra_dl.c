@@ -22,6 +22,9 @@
 #define COAST_BITS	16u			// how far off the count a burst still is on it
 #define BSCH_EVERY	64u			// with the time known, one sync burst in this many is read again
 
+#define AGAIN_COST	6u			// a burst read again takes about a timeslot's time: one in this many
+#define AGAIN_MAX	(4u * AGAIN_COST)	// ... and up to four in a row
+
 enum { BURST_NONE, BURST_FULL, BURST_HALVES, BURST_SYNC };
 
 static unsigned hist(const tetra_dl_t *m, uint32_t i) { return tetra_get(m->hist, i & (TETRA_HIST_BITS - 1u)); }
@@ -29,6 +32,14 @@ static unsigned hist(const tetra_dl_t *m, uint32_t i) { return tetra_get(m->hist
 static uint8_t hist_sure(const tetra_dl_t *m, uint32_t i)
 {
 	return (m->hist_sure[(i & (TETRA_HIST_BITS - 1u)) >> 1] >> (i & 1u ? 4 : 0)) & 15u;
+}
+
+static void hist_put(tetra_dl_t *m, uint32_t i, unsigned bit, unsigned sure)
+{
+	uint8_t *h = &m->hist_sure[(i & (TETRA_HIST_BITS - 1u)) >> 1];
+
+	tetra_put(m->hist, i & (TETRA_HIST_BITS - 1u), bit);
+	*h = (uint8_t)(i & 1u ? (*h & 15u) | sure << 4 : (*h & 0xF0u) | sure);
 }
 
 // Reed-Muller (30,14) (8.2.3.2): each information bit's parity, first parity bit lowest
@@ -228,10 +239,11 @@ static void sdu(tetra_dl_t *m, tetra_res_t *r, const uint8_t *b, unsigned q, uns
 	r->pdu = (uint8_t)tetra_val(b, q + 3, 5);
 	q += 8;
 	if (r->pdu == TETRA_D_SETUP) {
-		if (q + 40 > end)
+		if (q + 36 > end)		// all of it with nothing optional: as a call is announced again to latecomers
 			return;
 		r->call_id = (uint16_t)tetra_val(b, q, 14);
 		r->service = (uint8_t)tetra_val(b, q + 20, 8);
+		r->has_service = true;
 		q += 35;
 		if (!tetra_get(b, q++))
 			return;
@@ -242,12 +254,26 @@ static void sdu(tetra_dl_t *m, tetra_res_t *r, const uint8_t *b, unsigned q, uns
 		if (q + 20 > end)
 			return;
 		r->call_id = (uint16_t)tetra_val(b, q, 14);
+		r->person = tetra_val(b, q + 14, 2) == 0;	// granted; 3: to another one, sent to the rest of the call
 		q += 19;
 		if (!tetra_get(b, q++))
 			return;
 		q += q < end && tetra_get(b, q) ? 7 : 1;
 		r->party = party(b, q, end);
-	} else if (r->pdu == TETRA_D_CONNECT || r->pdu == TETRA_D_TX_CEASED || r->pdu == TETRA_D_RELEASE) {
+	} else if (r->pdu == TETRA_D_CONNECT) {
+		if (q + 25 > end)
+			return;
+		r->call_id = (uint16_t)tetra_val(b, q, 14);
+		r->person = true;
+		q += 24;
+		if (!tetra_get(b, q++))
+			return;
+		q += q < end && tetra_get(b, q) ? 5 : 1;	// call priority
+		if (q + 9 <= end && tetra_get(b, q)) {
+			r->service = (uint8_t)tetra_val(b, q + 1, 8);
+			r->has_service = true;
+		}
+	} else if (r->pdu == TETRA_D_TX_CEASED || r->pdu == TETRA_D_RELEASE) {
 		if (q + 14 <= end)
 			r->call_id = (uint16_t)tetra_val(b, q, 14);
 	}
@@ -524,6 +550,23 @@ static void sysinfo(tetra_dl_t *m, unsigned p)
 	m->sysinfo = true;
 }
 
+// The pending burst's bits from the slower detector, once
+static bool again(tetra_dl_t *m)
+{
+	uint8_t d[BURST_BITS / 2];
+
+	if (m->again == NULL || m->again_not || m->again_done || m->guess || m->again_credit < AGAIN_COST || ((m->pending | m->w) & 1u))
+		return false;
+	m->again_done = true;
+	if (!m->again(m->res_ctx, (m->w - m->pending) / 2u, sizeof d, d))
+		return false;
+	m->again_credit = (uint8_t)(m->again_credit - AGAIN_COST);
+	m->agains++;
+	for (unsigned i = 0; i < BURST_BITS; i++)
+		hist_put(m, m->pending + i, d[i / 2u] >> (~i & 1u) & 1u, TETRA_SURE(d[i / 2u], !(i & 1u)));
+	return true;
+}
+
 // A signaling block: SCH/F (n 432) or SCH/HD, BNCH, STCH (216) at bits a and b of the history
 static void block(tetra_dl_t *m, uint32_t a, uint32_t b, unsigned n, unsigned ks_base)
 {
@@ -532,16 +575,22 @@ static void block(tetra_dl_t *m, uint32_t a, uint32_t b, unsigned n, unsigned ks
 
 	m->second_stolen = false;
 	m->ks_base = (uint16_t)ks_base;
-	for (unsigned i = 0; i < n; i++) {
-		uint32_t at = i < 216 ? a + i : b + i - 216;
+	for (bool more = false;; more = true) {
+		for (unsigned i = 0; i < n; i++) {
+			uint32_t at = i < 216 ? a + i : b + i - 216;
 
-		tetra_put(c, i, hist(m, at) ^ tetra_get(m->seq, i));
-		m->sure[i] = hist_sure(m, at);
-	}
-	if (!tetra_decode(c, m->sure, n, m->surv, m->bits)) {
-		if (!m->guess)
-			m->crc_bad++;		// a guessed burst's is no measure of the reception
-		return;
+			tetra_put(c, i, hist(m, at) ^ tetra_get(m->seq, i));
+			m->sure[i] = hist_sure(m, at);
+		}
+		if (tetra_decode(c, m->sure, n, m->surv, m->bits)) {
+			m->again_good += more;
+			break;
+		}
+		if (!again(m)) {
+			if (!m->guess)
+				m->crc_bad++;	// a guessed burst's is no measure of the reception
+			return;
+		}
 	}
 	m->crc_good++;
 	while (p + 16 <= nbits) {
@@ -586,21 +635,37 @@ static void bsch(tetra_dl_t *m, uint32_t start)
 	m->valid = true;
 }
 
-static void traffic(tetra_dl_t *m, uint32_t s, uint8_t um, bool stolen)
+// The pending burst's timeslot, descrambled, and how sure its bits are
+static void slot_bits(tetra_dl_t *m, uint8_t slot[54])
 {
-	uint8_t slot[54];
+	uint32_t s = m->pending;
 
-	m->traffic++;
-	if (!m->on_slot || (m->only_um && m->only_um != um))
-		return;
 	for (unsigned i = 0; i < 432; i++) {
 		uint32_t at = i < 216 ? s + 14 + i : s + 282 + i - 216;
 
 		tetra_put(slot, i, hist(m, at));
 		m->sure[i] = hist_sure(m, at);
 	}
-	for (unsigned i = 0; i < sizeof slot; i++)
+	for (unsigned i = 0; i < 54u; i++)
 		slot[i] ^= m->seq[i];
+}
+
+bool tetra_dl_slot_again(tetra_dl_t *m, uint8_t slot[54])
+{
+	if (!again(m))
+		return false;
+	slot_bits(m, slot);
+	return true;
+}
+
+static void traffic(tetra_dl_t *m, uint8_t um, bool stolen)
+{
+	uint8_t slot[54];
+
+	m->traffic++;
+	if (!m->on_slot || (m->only_um && m->only_um != um))
+		return;
+	slot_bits(m, slot);
 	m->talk_um = um;
 	m->talk_tn = m->pend_tn;
 	m->fills = 0;
@@ -622,7 +687,7 @@ static void fill(tetra_dl_t *m, uint8_t tn, uint8_t fn)
 
 static void burst_read(tetra_dl_t *m)
 {
-	uint32_t s = m->pending, w = 0;
+	uint32_t s = m->pending, w;
 	uint8_t sure[30];
 	unsigned aach, f1;
 	bool control;
@@ -634,13 +699,16 @@ static void burst_read(tetra_dl_t *m)
 	}
 	if (!m->valid)
 		return;
-	for (unsigned i = 0; i < 30; i++) {	// the broadcast block, around the training sequence
-		uint32_t at = i < 14 ? s + 230 + i : s + 252 + i;
+	do {
+		w = 0;
+		for (unsigned i = 0; i < 30; i++) {	// the broadcast block, around the training sequence
+			uint32_t at = i < 14 ? s + 230 + i : s + 252 + i;
 
-		w |= (uint32_t)(hist(m, at) ^ tetra_get(m->seq, i)) << i;
-		sure[i] = hist_sure(m, at);
-	}
-	aach = access(m, w, sure);
+			w |= (uint32_t)(hist(m, at) ^ tetra_get(m->seq, i)) << i;
+			sure[i] = hist_sure(m, at);
+		}
+		aach = access(m, w, sure);
+	} while (!m->aach_ok && again(m));	// what the rest of the burst is depends on it
 	f1 = (aach >> 6) & 0x3Fu;
 	if (m->talk_um && m->talk_um == m->only_um && m->pend_tn == m->talk_tn && m->pend_fn != 18) {
 		// The call's own timeslot. With errors, the assignment may have been taken for another call's: it is still this
@@ -667,9 +735,9 @@ static void burst_read(tetra_dl_t *m)
 		if (m->second_stolen)
 			block(m, s + 282, 0, 216, 216);
 		else
-			traffic(m, s, (uint8_t)f1, true);
+			traffic(m, (uint8_t)f1, true);
 	} else {
-		traffic(m, s, (uint8_t)f1, false);
+		traffic(m, (uint8_t)f1, false);
 	}
 }
 
@@ -679,6 +747,9 @@ static void burst(tetra_dl_t *m)
 	uint32_t before = m->traffic;
 
 	m->ks_state = 0;
+	m->again_done = false;
+	if (m->again_credit < AGAIN_MAX)
+		m->again_credit++;
 	burst_read(m);
 	if (m->traffic == before)
 		fill(m, tn, fn);
@@ -741,10 +812,7 @@ static void rx_bit(tetra_dl_t *m, unsigned bit, unsigned sure)
 	bool at_y, at_n, open;
 	uint8_t type = BURST_NONE;
 
-	uint8_t *h = &m->hist_sure[(m->w & (TETRA_HIST_BITS - 1u)) >> 1];
-
-	tetra_put(m->hist, m->w & (TETRA_HIST_BITS - 1u), bit);
-	*h = (uint8_t)(m->w & 1u ? (*h & 15u) | sure << 4 : (*h & 0xF0u) | sure);
+	hist_put(m, m->w, bit, sure);
 	m->w++;
 	m->since++;
 	m->sr = (m->sr << 1) | bit;
@@ -852,12 +920,14 @@ void tetra_dl_retune(tetra_dl_t *m, bool same_cell)
 	m->hz = 0;
 	if (!same_cell) {
 		tetra_slot_fn on_slot = m->on_slot;
+		tetra_again_fn again_fn = m->again;
 		const tetra_key_t *key = m->key;
 		uint8_t sure = m->key_sure, bad = m->key_bad;	// what is known of the key: a look at the neighbors
 		bool wrong = m->key_wrong;			// comes back here too, and a wrong one gets no new chance
 
 		tetra_dl_init(m, m->on_res, m->res_ctx);
 		m->on_slot = on_slot;
+		m->again = again_fn;
 		m->key = key;
 		m->key_sure = sure;
 		m->key_bad = bad;

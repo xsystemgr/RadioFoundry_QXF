@@ -1571,11 +1571,11 @@ HR_C6000 FM TX deviation coefficients used instead of the table rows:
 
 | Item | Value |
 |---|---|
-| Part | Winbond W25Q128 class, 16 MB; JEDEC 0x9F returns manufacturer 0xEF (Winbond; others may appear) and device 0x4018 |
+| Part | Winbond W25Q128 class, 16 MB; JEDEC 0x9F returns manufacturer 0xEF (Winbond) and device 0x4018. One radio (issue 26) returns 0x85 0x20 0x18, a Puya PY25Q128HA |
 | Bus | SPI1 master, mode 0 (CPOL 0, CPHA first edge), MSB first, 8 bit, APB2/16 = 4.5 MHz; CS = PD7 (GPIO) |
 | Commands used | 0x03 read, 0x02 page program (256 B), 0x20 4 KB sector erase, 0x06 write enable, 0x05/0x35/0x15 status 1/2/3, 0x9F JEDEC ID, 0x48 read security register (3 address bytes + 1 dummy) |
 | Busy wait | poll status 1 bit 0 with 1 ms sleeps |
-| Init check | treat "device ID != 0x4018" as a flash failure (safe mode) |
+| Init check | a capacity code other than 0x18 (16 MB) is a flash failure (safe mode) |
 
 ### 13.2 Map
 

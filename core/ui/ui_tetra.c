@@ -634,7 +634,12 @@ static void groups_item(uint16_t i, ui_item_t *it)
 	if (!ui_svc_tetra_group((uint8_t)(i - G_FIRST), &g))
 		return;
 	sb_init(&b, it->label, sizeof it->label);
-	sb_str(&b, g.mark ? "[x] " : "[ ] ");
+	sb_chr(&b, '[');			// a marked one's place: the first ones cut in on the others
+	if (g.mark)
+		sb_u32(&b, g.mark, 1);
+	else
+		sb_chr(&b, ' ');
+	sb_str(&b, "] ");
 	sb_u32(&b, g.ssi, 1);
 	sb_init(&b, it->value, sizeof it->value);
 	if (!g.heard)
@@ -663,7 +668,6 @@ static void groups_select(uint16_t i, bool hold)
 	tetra_view_t v;
 	tetra_heard_t g;
 
-	(void)hold;
 	if (!ui_svc_tetra_view(&v))
 		return;
 	if (i == G_MODE) {
@@ -692,7 +696,10 @@ static void groups_select(uint16_t i, bool hold)
 		else
 			ui_svc_tetra_filter(!v.filter);
 	} else if (ui_svc_tetra_group((uint8_t)(i - G_FIRST), &g)) {
-		ui_svc_tetra_mark(g.ssi, !g.mark);
+		if (hold && g.mark)
+			(void)ui_svc_tetra_raise(g.ssi);	// one place up
+		else
+			ui_svc_tetra_mark(g.ssi, !g.mark);
 		focus_group(g.ssi);
 	}
 	ui_dirty();

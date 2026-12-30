@@ -82,7 +82,7 @@ TFTP ([USB network](15-usb-network.md#programming-over-the-network)).
 
 | Tab | Holds |
 |---|---|
-| Radio | DMR ID, radio name (callsign), boot text, group and private call hang times, ARS server, IP gateway |
+| Radio | DMR ID, radio name (callsign), boot text, group and private call hang times, ARS server, IP gateway, [quick messages](10-messages-and-signaling.md#sending-a-message) |
 | Channels | Every channel. The pencil button opens the full form: FM, DMR, scan and power, location, single frequency repeater |
 | Zones | Zones and their channels |
 | Contacts | Talkgroups and private-call contacts |
@@ -332,6 +332,8 @@ The **DMR ID Database** tab builds the database, or private-call contacts, from 
 It takes the users from either:
 
 - **RadioID User File**: download `user.csv` from RadioID.net and open it. Any region, any size.
+- **NXDN names**: also open RadioID's `nxdn.csv`. Both lists go into one database, which the radio uses for DMR, NXDN and P25
+  callers that aren't contacts.
 - **Fetch from RadioID.net**: fetch the users of a few states or a small country directly. RadioID.net returns 200
   users per request, so this suits up to a few thousand users. Your own RadioID API key is optional. The page keeps it
   in this browser and sends it only to RadioID.net. Until RadioID.net allows requests from the site, they pass through

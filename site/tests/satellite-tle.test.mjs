@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { buildTleBundle, DEFAULT_SELECTED_IDS, filterFmSatellites, MAX_SELECTED_PROFILES,
-	parseTleCatalog, SATELLITES } from "../static/js/satellite-tle.js";
+	parseTleCatalog, SATELLITES, tleCatalogId } from "../static/js/satellite-tle.js";
 
 const SAMPLE = `ISS (ZARYA)\n1 25544U 98067A   26317.20662175  .00008559  00000+0  16132-3 0  9990\n2 25544  51.6325 282.6584 0007349  20.2588 339.8690 15.49346920594859\nSO-50\n1 27607U 02058C   26316.49281663  .00001582  00000+0  20311-3 0  9999\n2 27607  64.5539  30.0380 0068124 235.0518 124.4178 14.83333417286454\nAO-91\n1 43017U 17073E   26317.60524444  .00008151  00000+0  33970-3 0  9990\n2 43017  97.4443 181.7665 0144887 171.0350 189.3523 15.14807395487992\n`;
 
@@ -22,6 +22,19 @@ test("only known FM satellites are included in the selectable catalog", () => {
 	const records = [...SATELLITES.map(({ id, name }) => ({ catalog_id: id, name })),
 		{ catalog_id: 99001, name: "Non-FM test object" }];
 	assert.deepEqual(filterFmSatellites(records).map(({ catalog_id }) => catalog_id), SATELLITES.map(({ id }) => id));
+});
+
+test("a catalog number past 99999 is read (Alpha-5)", () => {
+	const text = "SO-131\n1 A1101U 26227CP  26363.41546065  .00009931  00000-0  46238-3 0  9991\n" +
+		"2 A1101  97.4317  71.5402 0000265 196.5023 163.6203 15.20120360 13469\n";
+	const catalog = parseTleCatalog(text);
+	assert.equal(catalog[0].catalog_id, 101101);
+	const so131 = SATELLITES.find((s) => s.name === "SO-131");
+	const bundle = buildTleBundle(catalog, [101101], { now: new Date("2026-12-30T00:00:00Z"),
+		profiles: [{ catalog_id: 101101, rx_hz: so131.rxHz, tx_hz: so131.txHz, tx_tone_tenths: 0 }] });
+	assert.equal(bundle.records[0].catalog_id, 101101);
+	assert.deepEqual(["25544", "00005", "J0000", "Z9999"].map(tleCatalogId), [25544, 5, 180000, 339999]);
+	for (const bad of ["I0000", "O0000", "a1101", " 1101", "A110"]) assert.equal(tleCatalogId(bad), null);
 });
 
 test("AMSAT proxy requests and serves uncached bulletins", async () => {

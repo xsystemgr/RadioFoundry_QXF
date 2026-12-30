@@ -277,6 +277,7 @@ bool ui_svc_tetra_resume(void);		// at start-up, once: TETRA was open at power o
 bool ui_svc_tetra_view(tetra_view_t *v);
 bool ui_svc_tetra_group(uint8_t i, tetra_heard_t *g);
 bool ui_svc_tetra_mark(uint32_t ssi, bool on);
+bool ui_svc_tetra_raise(uint32_t ssi);		// a marked group one place up: the first ones cut in on the others
 void ui_svc_tetra_forget(uint32_t ssi);	// out of the list
 void ui_svc_tetra_filter(bool on);
 // The network's key into the codeplug, in place of the one it had, and into the receiver: alg 1-3 (TEA), key 10 bytes; alg
@@ -547,6 +548,7 @@ typedef enum {
 	// Received digital voice brought to one level (core/dsp/rx_agc.h; settings_t sound_flags): 0 off, 1-4 quiet to very loud
 	UI_SET_RX_LEVEL,
 	UI_SET_HOME_HISTORY,	// Home lists the last callers (Settings > Display; CONFIG_HOME_HISTORY)
+	UI_SET_HOME_CLOCK,	// the card look's Home shows the time large while no call is listed (Settings > Display; CONFIG_CLOCK)
 	UI_SET_SCAN_DWELL_MS,	// a scan's time on an empty channel, ms (Settings > Talk; radio_settings_t.scan_dwell_ms)
 	UI_SET_COUNT
 } ui_setting_t;

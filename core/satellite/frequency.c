@@ -22,6 +22,7 @@ static const satellite_frequency_profile_t profile_catalog[] = {
 	{ 63238u, "TEVEL2-7", 436400000u, 145970000u, 0u },
 	{ 63239u, "TEVEL2-8", 436400000u, 145970000u, 0u },
 	{ 67291u, "RS95S", 436950000u, 145920000u, 670u },
+	{ 101101u, "SO-131", 436888000u, 145925000u, 0u },
 };
 
 uint8_t satellite_frequency_profile_catalog_count(void)

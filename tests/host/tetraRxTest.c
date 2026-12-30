@@ -37,7 +37,7 @@ static void run(uint32_t ms, unsigned good, unsigned bad, uint32_t um)
 static void call(uint32_t ssi, uint8_t um, bool enc, uint32_t party)
 {
 	// D-SETUP, point to multipoint speech, clear or end-to-end encrypted (as tetraFollowTest)
-	tetra_res_t r = { .ssi = ssi, .usage_marker = um, .addr_type = 6, .pdu = TETRA_D_SETUP, .service = enc ? 0x14 : 0x04,
+	tetra_res_t r = { .ssi = ssi, .usage_marker = um, .addr_type = 6, .pdu = TETRA_D_SETUP, .has_service = true, .service = enc ? 0x14 : 0x04,
 			  .party = party, .timeslots = 4 };
 
 	m.dl.on_res(m.dl.res_ctx, &r);
@@ -77,7 +77,7 @@ static void testCall(void)
 // With no filter a group is never "not marked": quiet for a moment, or data
 static void testAll(void)
 {
-	tetra_res_t r = { .ssi = 12002, .usage_marker = 13, .addr_type = 6, .pdu = TETRA_D_SETUP, .service = 0x24, .timeslots = 4 };
+	tetra_res_t r = { .ssi = 12002, .usage_marker = 13, .addr_type = 6, .pdu = TETRA_D_SETUP, .has_service = true, .service = 0x24, .timeslots = 4 };
 
 	start();
 	run(1000, 1, 0, 0);
@@ -106,6 +106,36 @@ static void testBefore(void)
 	tetra_rx_mark(&m, 12001, true);
 	tetra_rx_mark(&m, 12001, false);
 	CHECK(tetra_rx_group(&m, 1, &g) && g.ssi == 12001, "unmarked, still there");
+	// The marked ones' order
+	tetra_rx_mark(&m, 500, true);
+	tetra_rx_mark(&m, 400, true);
+	CHECK(tetra_rx_group(&m, 2, &g) && g.ssi == 400 && g.mark == 3, "in the order they were marked");
+	CHECK(tetra_rx_raise(&m, 400) && tetra_rx_raise(&m, 400) && !tetra_rx_raise(&m, 400), "up to the first place");
+	CHECK(!tetra_rx_raise(&m, 12001) && !tetra_rx_raise(&m, 999), "only a marked one");
+	CHECK(tetra_rx_group(&m, 0, &g) && g.ssi == 400 && tetra_rx_group(&m, 1, &g) && g.ssi == 10201 && tetra_rx_group(&m, 2, &g) && g.ssi == 500 &&
+	      g.mark == 3, "the others below");
+	tetra_rx_filter(&m, true);
+	CHECK(m.follow.groups_n == 3 && m.follow.groups[0] == 400 && m.follow.groups[1] == 10201 && m.follow.groups[2] == 500, "as the follower has them");
+	tetra_rx_filter(&m, false);
+	tetra_rx_mark(&m, 400, false);
+	tetra_rx_forget(&m, 400);
+	CHECK(tetra_rx_group(&m, 0, &g) && g.ssi == 10201 && g.mark == 1 && tetra_rx_group(&m, 1, &g) && g.ssi == 500 && g.mark == 2, "no gap left");
+	tetra_rx_forget(&m, 500);
+	// Heard now and in earlier sessions, whatever their numbers
+	for (unsigned i = 0; i < 3; i++) {
+		static const struct { uint32_t ssi, ms; bool heard; } was[3] = { { 5, 900, true }, { 3, 0, false }, { 1, 800, true } };
+
+		tetra_rx_remember(&m, was[i].ssi, false);
+		for (unsigned k = 0; k < TETRA_HEARD_MAX; k++)
+			if (m.heard[k].ssi == was[i].ssi) {
+				m.heard[k].heard = was[i].heard;
+				m.heard[k].ms = was[i].ms;
+			}
+	}
+	CHECK(tetra_rx_group(&m, 1, &g) && g.ssi == 5 && tetra_rx_group(&m, 2, &g) && g.ssi == 1 && tetra_rx_group(&m, 3, &g) && g.ssi == 3,
+	      "the latest heard, then those of earlier sessions");
+	for (uint32_t s = 1; s < 6; s += 2)
+		tetra_rx_forget(&m, s);
 	run(1000, 1, 0, 0);
 	for (uint8_t i = 0; i < TETRA_HEARD_MAX; i++) {
 		call(13000u + i, 12, false, 0);
@@ -208,7 +238,7 @@ static void testRoam(void)
 
 static void testHideEnc(void)
 {
-	tetra_res_t r = { .ssi = 7001, .usage_marker = 21, .addr_type = 6, .pdu = TETRA_D_SETUP, .service = 0x14, .party = 7002 };
+	tetra_res_t r = { .ssi = 7001, .usage_marker = 21, .addr_type = 6, .pdu = TETRA_D_SETUP, .has_service = true, .service = 0x14, .party = 7002 };
 
 	start();
 	run(1000, 1, 0, 0);
@@ -230,7 +260,7 @@ static void testHideEnc(void)
 
 static void testPrivate(void)
 {
-	tetra_res_t r = { .ssi = 5001, .usage_marker = 20, .addr_type = 6, .pdu = TETRA_D_SETUP, .party = 5002 };
+	tetra_res_t r = { .ssi = 5001, .usage_marker = 20, .addr_type = 6, .pdu = TETRA_D_SETUP, .has_service = true, .party = 5002 };
 
 	start();
 	run(1000, 1, 0, 0);

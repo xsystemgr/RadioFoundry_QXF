@@ -56,7 +56,7 @@ typedef enum {
 	SCR_PIN,			// the power-on PIN: set, change, off (Settings > Key lock, CONFIG_POWER_PIN)
 	SCR_DSTAR,			// D-STAR reflectors: link, unlink, ask, echo (Quick tile 3 in D-STAR, CONFIG_DSTAR_COMMANDS)
 	SCR_PANO,			// Tools > Panorama: the receiver swept around the channel (CONFIG_PANORAMA)
-	SCR_FMR, SCR_FMR_MEMS, SCR_FMR_MEM,	// Tools > FM radio and its memories (CONFIG_FM_RADIO)
+	SCR_FMR, SCR_FMR_MEMS, SCR_FMR_FOUND, SCR_FMR_MEM,	// Tools > FM radio, its memories, the band's stations (CONFIG_FM_RADIO)
 	SCR_PAGER, SCR_PAGER_SET,	// Tools > Pager and its settings (CONFIG_POCSAG)
 	SCR_APP,			// a tool in the data flash (arg: its id; CONFIG_APPS)
 	SCR_DMRMON,			// Tools > DMR monitor (CONFIG_DMR_MONITOR)

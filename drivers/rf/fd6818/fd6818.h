@@ -284,6 +284,8 @@ static inline bool fd6818_am_on(const fd6818_t *dev)
 #define FD6818_AGC_TARGET	142u
 #define FD6818_AGC_HOLD		30u
 void fd6818_agc_reset(fd6818_agc_t *a);
+// The same for a reading held at target, with hold readings before the gain goes up again
+bool fd6818_agc_step_at(fd6818_agc_t *a, uint16_t r67, uint16_t target, uint8_t hold);
 bool fd6818_agc_step(fd6818_agc_t *a, uint16_t r67);	// true: the 0x13 word changed
 uint16_t fd6818_agc_word(const fd6818_agc_t *a);	// 0x13
 uint8_t fd6818_agc_atten_db(const fd6818_agc_t *a);	// gain taken off, dB (0 = full gain)

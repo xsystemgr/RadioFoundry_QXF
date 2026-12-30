@@ -52,11 +52,12 @@ task runs the receiver (`service`), the UI task the screen (`draw`, `key`). One 
 - **There is no DMR voice while an app is open**: the codec's code is what was in the window. It comes back when the
   app closes.
 - An app closes with its screen, and when the window is wanted back (a firmware upload).
-- PTT works as before, on the user's channel, not on the frequency the app listens to.
+- PTT works as before, on the user's channel, not on the frequency the app listens to. An app with `ptt` in its
+  `app_ops_t` takes PTT as a key of its own while its screen is on top (LoRa APRS: the position now).
 
 | Shown | Why |
 |---|---|
-| The tools are of another version... | The CRC-32 differs: the firmware changed and the tools did not |
+| The tools are of another version... | The CRC-32 differs: the firmware changed and the tools did not. Under it, the CRC-32 of this firmware and the one the tool was built with |
 | Busy: try again | The window is not free: another app is closing |
 | Install the tools again | Nothing in the area, or the code's CRC-32 is wrong |
 

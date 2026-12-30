@@ -15,6 +15,8 @@
 #include "ui/cjk_font.h"
 #include "ui/ui_nav.h"
 
+bool radio_bcast_band(uint32_t hz) { (void)hz; return false; }	// no radio core here (radio_bands.h)
+
 // ui_app.c isn't linked here: nobody was heard
 uint8_t ui_recent_count(void) { return 0; }
 const char *ui_recent_own(uint32_t *over_ms) { *over_ms = 0; return ""; }

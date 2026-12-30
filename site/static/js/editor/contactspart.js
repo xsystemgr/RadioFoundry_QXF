@@ -45,12 +45,21 @@ function store(k, v) {
 	}
 }
 
+// One of the lists taken (null: dropped), and the users of both
+function setList(kind, users, name) {
+	B.lists[kind] = users ? { users, name } : null;
+	const { dmr, nxdn } = B.lists;
+	B.users = dmr && nxdn ? radioid.merge(dmr.users, nxdn.users) : (dmr ?? nxdn)?.users ?? null;
+	B.source = [dmr, nxdn].filter(Boolean).map((l) => l.name).join(" + ");
+}
+
 // One builder for the page's life, so loaded users and half-made choices survive switching tabs
 const B = {
 	prefs: { ...DEFAULTS, ...load(PREFS, {}) },
 	key: load(KEY, ""),
-	users: null,		// [user] loaded from a file or fetched
+	users: null,		// [user], the lists below as one
 	source: "",		// what they came from, for the status line
+	lists: {},		// dmr (a file or fetched) and nxdn (a file): {users, name}
 	api: null,
 	el: null,
 	parts: null,
@@ -97,25 +106,31 @@ function build(api) {
 	P.modes = h("div", { class: "choice-grid" },
 		modeBtn("file", t("editor.rid.mode_file"), t("editor.rid.mode_file_help")),
 		modeBtn("api", t("editor.rid.mode_api"), t("editor.rid.mode_api_help")));
-	const picker = h("input", { type: "file", accept: ".csv,.txt", hidden: true, onchange: async () => {
-		const f = picker.files?.[0];
-		picker.value = "";
-		if (!f) return;
-		P.loadStatus.textContent = t("editor.rid.reading");
-		const users = radioid.parseUsers(await f.text());
-		if (!users.length) {
-			P.loadStatus.textContent = "";
-			return api.say(t("editor.rid.no_users", { name: f.name }), "bad");
-		}
-		B.users = users;
-		B.source = f.name;
-		update();
-	} });
+	const picker = (kind) => {
+		const p = h("input", { type: "file", accept: ".csv,.txt", hidden: true, onchange: async () => {
+			const f = p.files?.[0];
+			p.value = "";
+			if (!f) return;
+			P.loadStatus.textContent = t("editor.rid.reading");
+			const users = radioid.parseUsers(await f.text());
+			if (!users.length) {
+				P.loadStatus.textContent = "";
+				return api.say(t("editor.rid.no_users", { name: f.name }), "bad");
+			}
+			// the two buttons mixed up: RadioID's NXDN list has no ID over 65535, its DMR list hardly any under
+			setList(kind === "nxdn" || users.at(-1).id <= 0xFFFF ? "nxdn" : "dmr", users, f.name);
+			update();
+		} });
+		return p;
+	};
+	const dmrFile = picker("dmr"), nxdnFile = picker("nxdn");
 	P.loadStatus = h("span", { class: "small muted" });
 	P.fileBox = h("div", { class: "rid-row" },
-		button(t("editor.rid.choose_file"), () => picker.click()), picker,
-		h("a", { href: radioid.DOWNLOAD, target: "_blank", rel: "noopener" }, t("editor.rid.download")),
-		P.loadStatus);
+		button(t("editor.rid.choose_file"), () => dmrFile.click()), dmrFile,
+		h("a", { href: radioid.DOWNLOAD, target: "_blank", rel: "noopener" }, t("editor.rid.download")));
+	P.nxdnBox = h("div", {}, h("p", { class: "small muted" }, t("editor.rid.nxdn_help")),
+		h("div", { class: "rid-row" }, button(t("editor.rid.choose_nxdn"), () => nxdnFile.click(), { quiet: true }), nxdnFile,
+			h("a", { href: radioid.DOWNLOAD_NXDN, target: "_blank", rel: "noopener" }, t("editor.rid.download_nxdn"))));
 	const keyInput = h("input", { type: "password", autocomplete: "off", spellcheck: "false", value: B.key, placeholder: t("editor.rid.key_placeholder"),
 		oninput: (e) => {
 			B.key = e.target.value.trim();
@@ -192,7 +207,7 @@ function build(api) {
 		P.current,
 		h("h2", { class: "rid-title" }, t("editor.rid.title")),
 		h("p", { class: "small muted" }, t("editor.rid.lead"), " ", h("a", { href: radioid.SITE, target: "_blank", rel: "noopener" }, "RadioID.net"), "."),
-		step(1, t("editor.rid.step_users"), P.modes, P.fileBox, P.apiBox),
+		step(1, t("editor.rid.step_users"), P.modes, P.fileBox, P.apiBox, P.nxdnBox, P.loadStatus),
 		step(2, t("editor.rid.step_regions"),
 			P.scopes,
 			P.pick = h("div", {}, h("div", { class: "rid-row" }, field(t("editor.rid.country"), P.country), P.addRegion), P.states),
@@ -437,8 +452,7 @@ async function fetchUsers() {
 			users.push(...got);
 		}
 		const seen = new Set();
-		B.users = users.filter((u) => !seen.has(u.id) && seen.add(u.id)).sort((a, b) => a.id - b.id);
-		B.source = t("editor.rid.from_api");
+		setList("dmr", users.filter((u) => !seen.has(u.id) && seen.add(u.id)).sort((a, b) => a.id - b.id), t("editor.rid.from_api"));
 		d.close();
 		P.fetchStatus.textContent = t(client.via === "proxy" ? "editor.rid.via_proxy" : "editor.rid.via_direct");
 		update();

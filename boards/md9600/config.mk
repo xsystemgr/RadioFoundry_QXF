@@ -73,6 +73,7 @@ CONFIG_SSTV ?= $(if $(VARIANT),$(CONFIG_APRS_RX),n)
 CONFIG_APRS_IGATE ?= $(if $(VARIANT)$(filter en,$(or $(UI_LANG),$(BOARD_UI_LANG))),$(CONFIG_APRS_RX),n)
 # M17Forge: no flash left in the images of the other languages
 CONFIG_DMR_MONITOR ?= n
+CONFIG_BATTERY_SAVE ?= n	# a mobile runs from the car: its setting was never shown
 CONFIG_HOME_HISTORY ?= n	# Home has one line for calls on this panel: the setting changed nothing
 CONFIG_PANORAMA ?= $(if $(VARIANT)$(filter en,$(or $(UI_LANG),$(BOARD_UI_LANG))),y,n)
 # The maximal configuration leaves the other languages and their fonts (about 110 KB) out of its flash check.

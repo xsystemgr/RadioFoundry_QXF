@@ -451,7 +451,7 @@ static bool key(const input_event_t *ev)
 	}
 	if (!press)
 		return false;
-	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {	// 392155 is 392.155
+	if (ev->action >= ACT_DIGIT_0 && ev->action <= ACT_DIGIT_9) {	// 432155 is 432.155
 		if (ntyped == 0)
 			typed = 0;
 		typed = typed * 10u + (uint32_t)(ev->action - ACT_DIGIT_0);

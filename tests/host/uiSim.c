@@ -46,7 +46,7 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "home_temporary", "down quick 1 up ok 2 up back" },
 	{ "home_vfo", "ok 4 up ok" },
 	{ "home_vfo_entry", "ok 4 up ok 4 4 6" },
-	{ "home_vfo_dmr", "ok 4 up ok quick 4 back" },
+	{ "home_vfo_dmr", "ok 4 up ok quick vmode back" },
 	{ "home_large_text", "ok 7 2 down down down down down ok long:back" },
 	{ "home_monitor", "down mondown" },
 	{ "home_plain", "strip:off" },	// Settings > Display > Filled status bar off
@@ -76,11 +76,11 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "quick_vfo_fm", "ok 4 up ok quick" },
 	{ "home_copy_to_vfo", "down quick 4" },
 	{ "quick_vfo_split", "ok 4 up ok quick 5 1 4 6 1" },
-	{ "home_vfo_split_dmr", "ok 4 up ok quick 4 6 up ok back wait:5000" },	// the TX frequency in the top row
+	{ "home_vfo_split_dmr", "ok 4 up ok quick vmode 6 up ok back wait:5000" },	// the TX frequency in the top row
 	{ "home_vfo_tx", "ok 4 up ok quick 5 up ok back pttdown" },	// FM: the TX frequency large, in red
-	{ "home_vfo_dmr_tx", "ok 4 up ok quick 4 6 up ok back pttdown" },	// the call screen's TX line
-	{ "quick_vfo_dmr", "ok 4 up ok quick 4" },
-	{ "quick_vfo_cc_editor", "ok 4 up ok quick 4 3 7" },
+	{ "home_vfo_dmr_tx", "ok 4 up ok quick vmode 6 up ok back pttdown" },	// the call screen's TX line
+	{ "quick_vfo_dmr", "ok 4 up ok quick vmode" },
+	{ "quick_vfo_cc_editor", "ok 4 up ok quick vmode 3 7" },
 	{ "find_name", "5 6 3" },
 	{ "find_number", "3 1 0 0" },
 	{ "find_channel", "1 2" },
@@ -189,7 +189,7 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "tetra_direct_info", "tetra:directcall ok 6 up ok ctx" },
 	{ "tetra_frequency", "tetra:direct ok 6 up ok 4 3 3 5" },
 	{ "tetra_search", "tetra:search ok 6 up ok" },
-	{ "tetra_search_menu", "tetra:idle ok 6 up ok ok down ok 4" },
+	{ "tetra_search_menu", "tetra:idle ok 6 up ok ok down ok down down down" },
 	{ "tetra_scan_menu", "tetra:direct ok 6 up ok ok down ok" },
 	{ "tetra_scan", "tetra:direct ok 6 up ok ok down ok 2" },
 	{ "tetra_memories", "tetra:direct ok 6 up ok ok down down ok ok ok" },
@@ -225,7 +225,7 @@ static const struct { const char *name, *script; } gallery[] = {
 	{ "crash_prompt", "crash:ask wait:2500" },
 	{ "crash_send_to", "crash:on ok 7 up ok down down down down ok 2" },
 	{ "talk_target_picker", "call:9991234,91,g tt" },
-	{ "talk_target_picker_vfo", "ok 4 up ok quick 4 tt" },
+	{ "talk_target_picker_vfo", "ok 4 up ok quick vmode tt" },
 	{ "scan_actions", "ok 6 1 ctx" },
 #if CONFIG_DUAL_WATCH
 	// Dual watch (docs/ux/dual-watch.md): A = channel 3, B = channel 5 of the zone unless the script picks another

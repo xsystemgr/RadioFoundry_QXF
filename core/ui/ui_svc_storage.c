@@ -375,6 +375,8 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 #endif
 	case UI_SET_HOME_HISTORY:
 		return (SETTINGS_FIELD(net_flags) & SETTINGS_NET_HOME_HISTORY) != 0;
+	case UI_SET_HOME_CLOCK:
+		return (SETTINGS_FIELD(net_flags) & SETTINGS_NET_NO_HOME_CLOCK) == 0;
 	case UI_SET_RX_LEVEL: {
 		uint8_t c = (SETTINGS_FIELD(sound_flags) & SETTINGS_RX_LEVEL_MASK) >> SETTINGS_RX_LEVEL_SHIFT;
 		return c < RX_AGC_TARGETS ? c : 0;
@@ -703,6 +705,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st = settings_begin();
 		st->net_flags = (uint8_t)(value != 0 ? st->net_flags | SETTINGS_NET_HOME_HISTORY :
 					  st->net_flags & ~SETTINGS_NET_HOME_HISTORY);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_HOME_CLOCK:
+		st = settings_begin();
+		st->net_flags = (uint8_t)(value != 0 ? st->net_flags & ~SETTINGS_NET_NO_HOME_CLOCK :
+					  st->net_flags | SETTINGS_NET_NO_HOME_CLOCK);
 		settings_end(hal_millis());
 		return true;
 	case UI_SET_RX_LEVEL:		// ui_svc_apply hands it to the voice paths

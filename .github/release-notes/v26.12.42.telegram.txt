@@ -1,0 +1,6 @@
+DM-32UV con set-up B: LoRa APRS ya llega a los iGate. Comprobado en el aire
+DM-32UV con set-up B: TETRA pierde muchos menos bloques, del 4,8 % al 0,1 % en la misma radio
+TETRA: prioridad entre grupos según el orden de la lista (mantener OK sube un grupo) y ya no se pierde el inicio de las llamadas al medir las células
+TETRA: llamadas de grupo que salían como privadas (y no se oían con las privadas apagadas)
+LoRa APRS: comentario de hasta 40 caracteres y voltaje de la batería
+8 mensajes rápidos propios, modo con la perilla, nombres de NXDN y satélite SO-131

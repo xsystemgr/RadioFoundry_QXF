@@ -17,6 +17,7 @@
 #include "fmt.h"
 #include "text_edit.h"
 #include "codeplug/codeplug.h"
+#include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_modes.h"
 #include "codeplug/codeplug_tag.h"
 #if CONFIG_P25
@@ -80,7 +81,7 @@ extern const ui_scr_def_t ui_pager_screen, ui_pager_set_screen;	// ui_pager.c
 extern const ui_scr_def_t ui_pin_screen;	// ui_pin.c
 extern const ui_scr_def_t ui_dstar_screen;	// ui_dstar.c
 #if CONFIG_FM_RADIO
-extern const ui_scr_def_t ui_fmr_screen, ui_fmr_mems_screen, ui_fmr_mem_screen;	// ui_fmradio.c
+extern const ui_scr_def_t ui_fmr_screen, ui_fmr_mems_screen, ui_fmr_found_screen, ui_fmr_mem_screen;	// ui_fmradio.c
 #endif
 #if CONFIG_APPS
 #include "apps/app_image.h"
@@ -448,6 +449,17 @@ static const ui_scr_def_t actions_screen = {
 static const tr_id_t canned[] = { TRN(MSG_BODY_CANNED_OK, "OK"), TRN(MSG_BODY_CANNED_ON_MY_WAY, "On my way"),
 	TRN(MSG_BODY_CANNED_CALL_ME, "Call me"), TRN(MSG_BODY_CANNED_CANT_TALK, "Can't talk now") };
 #define CANNED_N	(sizeof canned / sizeof canned[0])
+// The user's own, from the codeplug (CODEPLUG_KEY_MESSAGES), go before those: compose_enter counts them, and each is
+// read when it is drawn or sent
+#define OWN_MSGS	8u
+#define OWN_MSG_MAX	APRS_MSG_TEXT_MAX	// what an APRS message takes, DMR's take more
+static uint8_t own_n;
+static void own_msg(uint16_t i, char out[OWN_MSG_MAX + 1])
+{
+	int n = codeplug_kv_get((uint16_t)(CODEPLUG_KEY_MESSAGES + i), out, OWN_MSG_MAX);
+
+	out[n < 0 ? 0 : n < (int)OWN_MSG_MAX ? n : (int)OWN_MSG_MAX] = 0;
+}
 // The inbox body and composer cannot be on screen at the same time.
 static char message_buffer[UI_MSG_TEXT_MAX + 48];
 static char aprs_to[AX25_CALL_LEN + 4];
@@ -468,7 +480,7 @@ void ui_aprs_compose(const char *call)
 	ui_push(SCR_COMPOSE, 1);
 }
 
-static uint16_t compose_count(void) { return CANNED_N + 1u + (compose_aprs() ? 3u : 0u); }
+static uint16_t compose_count(void) { return (uint16_t)(own_n + CANNED_N + 1u + (compose_aprs() ? 3u : 0u)); }
 
 static void compose_item(uint16_t i, ui_item_t *it)
 {
@@ -480,15 +492,19 @@ static void compose_item(uint16_t i, ui_item_t *it)
 		}
 		i--;
 	}
-	if (i < CANNED_N) {
+	uint16_t c = (uint16_t)(i - own_n);	// i is one of theirs while it is under own_n
+	if (i < own_n + CANNED_N) {
+		char own[OWN_MSG_MAX + 1];
 		sbuf_t b;
+		if (i < own_n)
+			own_msg(i, own);
 		sb_init(&b, it->label, sizeof it->label);
 		sb_chr(&b, '"');
-		sb_str(&b, tr(canned[i]));
+		sb_str(&b, i < own_n ? own : tr(canned[c]));
 		sb_chr(&b, '"');
-	} else if (i == CANNED_N) {
+	} else if (c == CANNED_N) {
 		str_copy(it->label, sizeof it->label, TR(MSG_ROW_WRITE, "Write..."));
-	} else if (i == CANNED_N + 1u) {
+	} else if (c == CANNED_N + 1u) {
 		str_copy(it->label, sizeof it->label, TR(MSG_LABEL_REQUEST_ACK, "Request acknowledgment"));
 		str_copy(it->value, sizeof it->value, tr((aprs_message_flags & APRS_MSG_ACK) ? TRN(VALUE_ON, "On") :
 			TRN(VALUE_OFF, "Off")));
@@ -549,6 +565,13 @@ static void compose_select(uint16_t i, bool hold)
 		}
 		i--;
 	}
+	if (i < own_n) {
+		char own[OWN_MSG_MAX + 1];
+		own_msg(i, own);
+		send_text(own, compose_aprs(), -1);
+		return;
+	}
+	i = (uint16_t)(i - own_n);
 	if (i < CANNED_N) {
 		bool aprs = compose_aprs();
 		send_text(tr(canned[i]), aprs, -1);
@@ -578,6 +601,9 @@ static void compose_enter(void)
 	str_copy(aprs_to, sizeof aprs_to, compose_aprs() ? aprs_compose_to : "");
 	aprs_compose_to[0] = 0;
 	aprs_message_flags = APRS_MSG_ACK;
+	char c;
+	for (own_n = 0; own_n < OWN_MSGS && codeplug_kv_get((uint16_t)(CODEPLUG_KEY_MESSAGES + own_n), &c, 1) > 0; own_n++) {
+	}
 }
 
 static const ui_scr_def_t compose_screen = {
@@ -2265,9 +2291,15 @@ static void ui_text_open_message(bool aprs)
 __attribute__((unused)) static void ui_text_open(char *target, uint8_t max) { text_open(target, max, SCR_TEXT); }	// no caller with every editor off
 #endif
 #if CONFIG_OOK || CONFIG_TETRA || CONFIG_FM_RADIO || CONFIG_LORA_TX
+static void text_enter(void);
 void ui_menus_name_text(char *target, uint8_t max, void (*done)(void))
 {
 	text_open(target, max, SCR_TEXT);
+	if (max > CODEPLUG_NAME_LEN && max < sizeof message_buffer) {	// more than a name takes: the composer's buffer
+		text_buf = message_buffer;
+		text_max = max;
+		text_enter();
+	}
 	text_done = done;
 }
 #endif
@@ -3379,6 +3411,20 @@ static void chinfo_item(uint16_t i, ui_item_t *it)
 		sb_chr(&b, '_');
 		return;
 	}
+	if (editing && r == CE_MODE) {
+		// As the row reads in that mode: the kind a new channel of it gets, or the stored one's
+		channel_t c = *ch;
+		c.alt_rx = ced_val == CED_ALT;
+		c.kind = CODEPLUG_KIND_NONE;
+		sb_str(&b, ced_val == CED_FM ? radio_am_tx_refused(c.rx_hz) ? "AM" : radio_fm_name(&c) :
+			ced_val == CED_ALT ? radio_alt_name(c.rx_hz) : ced_val == CED_DPMR ? "dPMR" :
+			ced_val == CED_KIND ? codeplug_kind_name(ced_orig.kind) :
+			ced_val == CED_TETRA_TMO ? codeplug_kind_name(CODEPLUG_KIND_TETRA_TMO) :
+			ced_val == CED_TETRA_DMO ? codeplug_kind_name(CODEPLUG_KIND_TETRA_DMO) :
+			ui_mode_name(ced_val == CED_DMR ? RADIO_MODE_DMR : ced_val == CED_P25 ? RADIO_MODE_P25 :
+				ced_val == CED_NXDN ? RADIO_MODE_NXDN : ced_val == CED_YSF ? RADIO_MODE_YSF : RADIO_MODE_POCSAG));
+		return;
+	}
 #endif
 	switch (r) {
 	case CE_NAME:
@@ -3676,9 +3722,24 @@ static bool ced_typed_tone(subtone_t *t)
 	return true;
 }
 
+// The mode after s (dir 1) or before it (-1) this channel can take (ced_step_ok), s itself when there is no other
+static uint8_t ced_step_next(uint8_t s, int dir)
+{
+	bool listen = radio_listen_band(ced_ch.rx_hz);
+	uint8_t to = s;
+
+	do
+		to = (uint8_t)((to + dir + CED_STEPS) % CED_STEPS);
+	while (to != s && !ced_step_ok(to, listen));
+	return to;
+}
+
 static void ced_spin(int dir)
 {
 	switch (ced_edit) {
+	case CE_MODE:
+		ced_val = ced_step_next((uint8_t)ced_val, dir);
+		break;
 	case CE_POWER: {
 		int32_t n = board.power_count + 1;	// the levels, then the radio's
 		ced_val = (ced_val + dir + n) % n;
@@ -3897,6 +3958,10 @@ static void ced_commit(void)
 		}
 		*(ced_edit == CE_RX_TONE ? &c->rx_tone : &c->tx_tone) = ced_tone;
 		break;
+	case CE_MODE:
+		if (ced_val != ced_step_of(c))
+			ced_step_set(c, (uint8_t)ced_val);
+		break;
 	default:
 		break;
 	}
@@ -3977,18 +4042,20 @@ static void chinfo_select(uint16_t i, bool hold)
 	switch (r) {
 	case CE_NAME: ui_text_open(c->name, CODEPLUG_NAME_LEN); break;
 	case CE_MODE: {
-		// The next step this channel can take (ced_step_ok). A stored channel of a kind left for another mode loses
-		// its tag when it is saved (channel-modes.md 2.4), after Save asks. In a listen band FM is all there is:
-		// AM in the air band, FM on the broadcast receiver
-		bool listen = radio_listen_band(c->rx_hz);
-		uint8_t s = ced_step_of(c);
-		do
-			s = (uint8_t)((s + 1) % CED_STEPS);
-		while (!ced_step_ok(s, listen));
-		if (listen && s == ced_step_of(c))	// a plain channel: OK can't change it there
-			ui_toast(radio_am_tx_refused(c->rx_hz) ? TR(WHY_AIR_BAND_RX_ONLY, "Air band: receive only") :
-				TR(WHY_BROADCAST_RX_ONLY, "Broadcast: receive only"));
-		ced_step_set(c, s);
+		// The modes this channel can take (ced_step_ok): the other one of two, else the spinner. A stored channel of a
+		// kind left for another mode loses its tag when it is saved (channel-modes.md 2.4), after Save asks. In a
+		// listen band FM is all there is: AM in the air band, FM on the broadcast receiver
+		uint8_t s = ced_step_of(c), next = ced_step_next(s, 1), after = ced_step_next(next, 1);
+		if (next == s) {	// OK can't change it there
+			if (radio_listen_band(c->rx_hz))
+				ui_toast(radio_am_tx_refused(c->rx_hz) ? TR(WHY_AIR_BAND_RX_ONLY, "Air band: receive only") :
+					TR(WHY_BROADCAST_RX_ONLY, "Broadcast: receive only"));
+		} else if (after == s || after == next) {
+			ced_step_set(c, next);
+		} else {
+			ced_edit = r;
+			ced_val = s;
+		}
 		break;
 	}
 	case CE_RX:
@@ -7225,6 +7292,9 @@ static const set_item_t s_display[] = {
 #if CONFIG_HOME_HISTORY
 	TOGGLE(TRN(SET_LABEL_CALL_HISTORY, "Call history"), "callers last heard recent net Home", UI_SET_HOME_HISTORY),
 #endif
+#if CONFIG_CLOCK && UI_CARDS
+	TOGGLE(TRN(SET_LABEL_LARGE_CLOCK, "Large clock"), "time date Home hide", UI_SET_HOME_CLOCK),
+#endif
 	// Last, so the rows above keep their places; its search words are "language" in other languages, for a user who
 	// can't read the English
 	ACTION(TRN(SET_LABEL_LANGUAGE, "Language"), "idioma langue sprache lingua taal jezyk", SA_LANGUAGE),
@@ -8998,7 +9068,7 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
 #endif
 #if CONFIG_FM_RADIO
 	[SCR_FMR] = &ui_fmr_screen, [SCR_FMR_MEMS] = &ui_fmr_mems_screen,
-	[SCR_FMR_MEM] = &ui_fmr_mem_screen,
+	[SCR_FMR_FOUND] = &ui_fmr_found_screen, [SCR_FMR_MEM] = &ui_fmr_mem_screen,
 #endif
 #if CONFIG_APPS
 	[SCR_APP] = &ui_app_screen,

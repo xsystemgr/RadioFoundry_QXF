@@ -26,6 +26,7 @@
 #endif
 #if CONFIG_LORA_TX
 #include "lora/lora_tx.h"
+#include "app/watchdog.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #endif
@@ -484,13 +485,20 @@ static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 };
 static DM32_COPY_CONST hal_baseband_raw_t raw_b = { .off_hz = RAW_B_OFF_HZ, .pulse = raw_pulse_b };
 
+// Past the discriminator the level matters: over a 0x67 of about 137 the chip's output compresses (hardware-dm32.md
+// 8.7). The AM gain loop holds it at 126. Set-up B's raw output for TETRA is linear at 196 still, and its peaks reach
+// full scale about 11 dB from there (8.10): held at 202, as what is cut for a strong moment is missing in the next
+// weak one. For the same reason the gain comes back sooner than in AM, in status() readings
+#define TAP_AGC		126u
+#define TAP_AGC_RAW_B	202u
+#define TAP_HOLD_RAW_B	4u
+#if CONFIG_AM_RX
+static volatile uint16_t tap_agc_at;	// 0: the gain stays as it is
+static fd6818_agc_t tap_agc;
+#endif
+
 #if CONFIG_APPS
 static volatile uint8_t tap_want;	// hal_wide_tap_t: what the wide tap takes, with either set-up
-// Past the discriminator the level matters: over a 0x67 of about 137 the chip's output compresses (hardware-dm32.md
-// 8.7). The AM gain loop holds it at 126, by reading that much under its own target
-#define TAP_AGC_BIAS	(FD6818_AGC_TARGET - 126u)
-static volatile bool tap_agc_on;
-static fd6818_agc_t tap_agc;
 static bool wide_tap(uint8_t tap)
 {
 	tap_want = tap;
@@ -600,6 +608,29 @@ static uint32_t dmr_rx_hz(uint32_t hz)
 }
 
 #if CONFIG_TETRA
+// The gain of a tap whose level matters: from full, the loop in status() takes it down to a 0x67 of at most at. 0: the
+// gain from before
+static void tap_gain(uint16_t at)
+{
+#if CONFIG_AM_RX
+	static uint16_t before;
+	uint16_t w;
+
+	if (at == 0 && tap_agc_at == 0)
+		return;
+	fd6818_agc_reset(&tap_agc);
+	if (at != 0 && tap_agc_at == 0)
+		before = fd6818_read(&fd, FD6818_REG_GAIN);
+	w = before;		// set-up B has no word by frequency: nothing else writes this one again until power-on
+	if (at == 0)
+		(void)fd6818_rx_gain_word(fd.variant, fd.freq_10hz, &w);
+	fd6818_write(&fd, FD6818_REG_GAIN, at != 0 ? fd6818_agc_word(&tap_agc) : w);
+	tap_agc_at = at;
+#else
+	(void)at;
+#endif
+}
+
 // Set-up B's raw output, and its DMR words back after it (fd6818_setup_b.c dmr_table_6943)
 static void air_raw(bool on)
 {
@@ -613,24 +644,7 @@ static void air_raw(bool on)
 			 fd6818_dmr_reg(&fd, FD6818_REG_VOLUME, FD6818_48_DMR_B));
 	fd6818_set_freq(&fd, dmr_rx_hz(rx_hz));
 	fd6818_set_state(&fd, FD6818_STATE_RX);
-}
-#endif
-
-#if CONFIG_TETRA && CONFIG_APPS && CONFIG_AM_RX
-// The gain of a tap whose level matters: from full, the loop in status() takes it down
-static void tap_gain(bool on)
-{
-	static uint16_t before;
-	uint16_t w;
-
-	fd6818_agc_reset(&tap_agc);
-	if (on)
-		before = fd6818_read(&fd, FD6818_REG_GAIN);
-	w = before;		// set-up B has no word by frequency: nothing else writes this one again until power-on
-	if (!on)
-		(void)fd6818_rx_gain_word(fd.variant, fd.freq_10hz, &w);
-	fd6818_write(&fd, FD6818_REG_GAIN, on ? fd6818_agc_word(&tap_agc) : w);
-	tap_agc_on = on;
+	tap_gain(on ? TAP_AGC_RAW_B : 0);
 }
 #endif
 
@@ -644,7 +658,7 @@ static void air_wide(bool on)
 			r4a = fd6818_read(&fd, FD6818_REG_AM_4A);
 		fd6818_set_bandwidth(&fd, on ? fd.variant->bw_fm_12k5 : fd.variant->bw_dmr);
 		fd6818_write(&fd, FD6818_REG_AF, on ? FD6818_AF_AM : rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM);
-		tap_gain(on);
+		tap_gain(on ? TAP_AGC : 0);
 		fd6818_write(&fd, FD6818_REG_AM_4A, on ? FD6818_AM_4A : r4a);
 		return;
 	}
@@ -658,7 +672,7 @@ static void air_wide(bool on)
 		fd6818_write(&fd, FD6818_REG_AF, on ? FD6818_AF_RAW_B : rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM);
 		fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW : vol);
 		fd6818_write(&fd, FD6818_REG_AFC, on ? (uint16_t)(afc | FD6818_AFC_OFF) : afc);
-		tap_gain(on);
+		tap_gain(on ? TAP_AGC : 0);
 		return;
 	}
 #endif
@@ -860,6 +874,10 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 		fd6818_set_freq(&fd, dmr_rx_hz(hz));
 		fd6818_set_bandwidth(&fd, dmr_bw());
 		fd6818_set_state(&fd, FD6818_STATE_RX);
+#if CONFIG_TETRA && CONFIG_AIR
+		if (raw_rx)
+			tap_gain(TAP_AGC_RAW_B);	// another carrier's level: from full again, or a search misses weak cells
+#endif
 	} else {
 		fd6818_set_freq(&fd, synth_hz(hz));
 #if CONFIG_AM_RX
@@ -1136,10 +1154,10 @@ static void status(radio_status_t *st)
 #if CONFIG_AM_RX
 	(void)fd6818_am_status(&fd, r65, r67, &st->rssi_dbm, &st->noise);	// AM: its own level and squelch value
 #endif
-#if CONFIG_TETRA && CONFIG_APPS && CONFIG_AM_RX
-	if (tap_agc_on) {
+#if CONFIG_TETRA && CONFIG_AIR && CONFIG_AM_RX
+	if (tap_agc_at != 0) {
 		st->rssi_dbm = (int16_t)(st->rssi_dbm + fd6818_agc_atten_db(&tap_agc));
-		if (fd6818_agc_step(&tap_agc, (uint16_t)((r67 & 0x1FFu) + TAP_AGC_BIAS)))
+		if (fd6818_agc_step_at(&tap_agc, r67, tap_agc_at, raw_rx ? TAP_HOLD_RAW_B : FD6818_AGC_HOLD))
 			fd6818_write(&fd, FD6818_REG_GAIN, fd6818_agc_word(&tap_agc));
 	}
 #endif
@@ -1513,15 +1531,20 @@ static bool tx_ook(const uint8_t *bits, uint16_t nbits, uint16_t te_us, uint8_t 
 #define LORA_FD_DCS_CODE	0x0FFFu
 #define LORA_FD_DCS_ON		0x887Fu		// b15 on, b11 24 bits, the gain
 #define LORA_MHZ_PER_UNIT	25184u		// sweeping, 0.1 % above the steady 25159
+// Set-up B's chip does the same with the sign the other way round (1 up, 3 down) and less for a unit (measured with an
+// SDR at 433.775 MHz, the same steady and sweeping, linear to 100 kHz)
+#define LORA_MHZ_PER_UNIT_B	24407u
 #define LORA_STEP_US		190u
 #define LORA_PTT_US		60000u
+#define LORA_EDGE_US		8u	// waited with the interrupts off
+
+static uint32_t lora_unit(void) { return rf_b ? LORA_MHZ_PER_UNIT_B : LORA_MHZ_PER_UNIT; }
 
 static uint16_t lora_dev_word(int32_t hz)
 {
-	uint32_t u = (uint32_t)(hz < 0 ? -hz : hz) * 256u / 25u;	// 1/256 unit, 25.159 Hz corrected below
+	uint32_t u = (uint32_t)((uint64_t)(uint32_t)(hz < 0 ? -hz : hz) * 256000u / lora_unit());	// 1/256 unit
 	uint8_t e = 8;
 
-	u -= u / 158u;
 	while (e < 15u && u >= 512u * 256u) {
 		u >>= 1;
 		e++;
@@ -1532,13 +1555,13 @@ static uint16_t lora_dev_word(int32_t hz)
 	}
 	u = (u + 128u) >> 8;
 	u = u < 256u ? 256u : u > 511u ? 511u : u;
-	return (uint16_t)((hz < 0 ? 0x1000u : 0x3000u) | (uint32_t)e << 8 | (u & 0xFFu));
+	return (uint16_t)(((hz < 0) != rf_b ? 0x1000u : 0x3000u) | (uint32_t)e << 8 | (u & 0xFFu));
 }
 
 static int32_t lora_dev_hz16(uint16_t w)	// the word's frequency, 1/16 Hz
 {
-	int32_t v = (int32_t)(((uint64_t)(256u + (w & 0xFFu)) << (w >> 8 & 15u)) * LORA_MHZ_PER_UNIT / 16000u);
-	return w & 0x2000u ? v : -v;
+	int32_t v = (int32_t)(((uint64_t)(256u + (w & 0xFFu)) << (w >> 8 & 15u)) * lora_unit() / 16000u);
+	return !(w & 0x2000u) != rf_b ? -v : v;
 }
 
 static bool tx_lora(const uint8_t *p, uint8_t len)
@@ -1581,33 +1604,54 @@ static void lora_play(void)
 	UBaseType_t prio = uxTaskPriorityGet(NULL);
 	vTaskPrioritySet(NULL, configMAX_PRIORITIES - 1);	// another task's turn costs the chirp
 	const uint32_t air = lora_air_us(n) * 16u, step = LORA_STEP_US * 16u;	// 1/16 us
-	uint32_t t0 = hrc_cycles(), t = 0, last = 0, due = 0, phase = 0;
+	uint32_t t0 = hrc_cycles(), t = 0, due = 0, phase = 0;
 	int32_t set = lora_dev_hz16(lora_dev_word(-62500));
 	bool up = false;		// PTT was seen up: a line held low by the cable is no press
-	uint32_t high = 0;
-	while (transmitting && (t = (hrc_cycles() - t0) / 21u * 4u) < air) {
+	uint32_t high = 0, fed = 0;
+	while (transmitting && due < air) {
+		// The word first, then its moment to the cycle: where a chirp folds, 125 kHz away, 4 us are half a turn
+		uint32_t end = due + step < air ? due + step : air - 1u;
+		int32_t ff = lora_offset_hz(syms, n, (due + (end - due) / 2u) / 16u);
+		uint32_t ahead = (uint32_t)(((int64_t)ff * step * 17592186) >> 16);
+		int32_t err = (int32_t)(lora_phase(syms, n, end) - phase - ahead);	// cycles / 2^32
+		int32_t hz = ff + (int32_t)((int64_t)err * 1000000 / (int32_t)LORA_STEP_US >> 32);
+		uint16_t w = lora_dev_word(hz > 75000 ? 75000 : hz < -75000 ? -75000 : hz);
+		int32_t next = lora_dev_hz16(w);
+		uint32_t irq;
+
+		for (;;) {
+			irq = hrc_irq_save();
+			t = (hrc_cycles() - t0) / 21u * 4u;
+			if (t + LORA_EDGE_US * 16u >= due)
+				break;
+			hrc_irq_restore(irq);
+		}
+		while (t < due)
+			t = (hrc_cycles() - t0) / 21u * 4u;
+		fd6818_write(&fd, FD6818_REG_BAND_B, w);
+		hrc_irq_restore(irq);
 		if (hrc_pin_read(PIN_PTT)) {
 			up = true;
 			high = t;
 		} else if (up && t - high >= LORA_PTT_US * 16u) {
 			break;		// PTT: the user's turn. Longer than a character of the serial line it shares
 		}
-		if (t < due)
-			continue;
-		phase += (uint32_t)(((int64_t)set * (int64_t)(t - last) * 1099512) >> 16);	// 2^32 / 1e6 / 256
-		last = t;
-		due = t + step;
-		uint32_t end = due < air ? due : air - 1u;
-		int32_t ff = lora_offset_hz(syms, n, (t + (end - t) / 2u) / 16u);
-		uint32_t ahead = (uint32_t)(((int64_t)ff * step * 17592186) >> 16);
-		int32_t err = (int32_t)(lora_phase(syms, n, end) - phase - ahead);	// cycles / 2^32
-		int32_t hz = ff + (int32_t)((int64_t)err * 1000000 / (int32_t)LORA_STEP_US >> 32);
-		uint16_t w = lora_dev_word(hz > 75000 ? 75000 : hz < -75000 ? -75000 : hz);
-		fd6818_write(&fd, FD6818_REG_BAND_B, w);
-		set = lora_dev_hz16(w);
+		// set until t, next from there to the step's end. 2^32 / 1e6 / 256
+		phase += (uint32_t)(((int64_t)set * (int64_t)(t - due) * 1099512) >> 16);
+		phase += (uint32_t)(((int64_t)next * (int64_t)(due + step - t) * 1099512) >> 16);
+		set = next;
+		due += step;
+		if (t - fed >= 500000u * 16u) {
+			fed = t;
+#if CONFIG_WATCHDOG
+			watchdog_kick(hal_millis());	// no idle task meanwhile: a packet over 3 s restarted the radio
+#endif
+		}
 	}
+	lora_sent = due >= air;
+	if (lora_sent)			// the last step
+		hal_delay_us(LORA_STEP_US);
 	vTaskPrioritySet(NULL, prio);
-	lora_sent = t >= air;
 	fd6818_write(&fd, FD6818_REG_SUBAUDIO, r51);
 	fd6818_write(&fd, FD6818_REG_CTCSS_FREQ, r07);
 	fd6818_write(&fd, FD6818_REG_BAND_B, r40);	// the carrier stays until the key is up, unmodulated

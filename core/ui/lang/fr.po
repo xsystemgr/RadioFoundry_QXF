@@ -267,12 +267,12 @@ msgctxt "LORA_VALUE_CAMP"
 msgid "Camp"
 msgstr "Camping"
 
-#: apps/lora.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_menus.c core/ui/ui_pager.c core/ui/ui_screens.c core/ui/ui_tetra.c
+#: apps/lora.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_pager.c core/ui/ui_screens.c core/ui/ui_tetra.c
 msgctxt "VALUE_ON"
 msgid "On"
 msgstr "Activé"
 
-#: apps/lora.c core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_pager.c core/ui/ui_satellite.c core/ui/ui_screens.c core/ui/ui_tetra.c
+#: apps/lora.c core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_pager.c core/ui/ui_satellite.c core/ui/ui_screens.c core/ui/ui_tetra.c
 msgctxt "VALUE_OFF"
 msgid "Off"
 msgstr "Désactivé"
@@ -338,6 +338,11 @@ msgid "Comment every"
 msgstr "Commentaire tous les"
 
 #: apps/lora.c
+msgctxt "LORA_LABEL_VOLTS"
+msgid "Battery voltage"
+msgstr "Tension batterie"
+
+#: apps/lora.c
 msgctxt "LORA_LABEL_ALTITUDE"
 msgid "Altitude"
 msgstr "Altitude"
@@ -386,6 +391,11 @@ msgstr "Non enregistré"
 msgctxt "LORA_TOAST_FREQ_RANGE"
 msgid "Type a frequency, 430-440 MHz"
 msgstr "Entrez une fréquence, 430-440 MHz"
+
+#: apps/lora.c
+msgctxt "LORA_TOAST_SENT"
+msgid "Position sent"
+msgstr "Position envoyée"
 
 #: apps/lora.c
 msgctxt "LORA_HINT_BEACON"
@@ -2377,6 +2387,16 @@ msgctxt "FMR_TOAST_NOT_BCAST"
 msgid "Not an FM broadcast frequency"
 msgstr "Pas une fréquence de radio FM"
 
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_BAND"
+msgid "Stations here"
+msgstr "Stations d'ici"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_FOLLOW"
+msgid "Follow station"
+msgstr "Suivre la station"
+
 #: core/ui/ui_fmradio.c core/ui/ui_ook.c core/ui/ui_tetra.c
 msgctxt "OOK_ROW_EMPTY"
 msgid "(empty)"
@@ -2391,6 +2411,16 @@ msgstr "Mémoires FM"
 msgctxt "FMR_HINT_MEMS"
 msgid "OK play or save  # edit"
 msgstr "OK écouter/garder  # édit."
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_AGAIN"
+msgid "Search again"
+msgstr "Chercher encore"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_HINT_FOUND"
+msgid "OK play  # save"
+msgstr "OK écouter  # garder"
 
 #: core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_tetra.c
 msgctxt "LABEL_NAME"
@@ -5036,6 +5066,11 @@ msgstr "Ligne d'aide"
 msgctxt "SET_LABEL_CALL_HISTORY"
 msgid "Call history"
 msgstr "Historique des appels"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_LARGE_CLOCK"
+msgid "Large clock"
+msgstr "Grande horloge"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"

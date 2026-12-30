@@ -49,8 +49,8 @@ On many networks every call is.
 
 1. Press **Left** or **Right** to choose how far apart the network's channels are: **10 kHz** (France) or **12.5 kHz** (other countries).
    With the wrong one the calls may show but not be heard.
-2. Press **#** to search. It takes a few minutes. If you know a control channel, type its frequency instead: 392155 is
-   392.155 MHz.
+2. Press **#** to search. It takes a few minutes. If you know a control channel, type its frequency instead: 432155 is
+   432.155 MHz.
 3. The calls appear with their group and channel. **>** marks the one you hear. The radio never goes to the encrypted
    ones, so they don't delay the others. While it is on a call it can't hear the rest.
 4. Choose a call with **Up** and **Down**, and press **OK** to hear only its group. **OK** again: all groups.
@@ -64,8 +64,8 @@ the calls show, and the tool says **No sound: no tables**. A filled image is for
 command line: `tools/tetrapol_tables.py DOCUMENT.pdf --image IMAGE.bin -o FILLED.bin`.
 
 In many countries, listening to these networks, or telling what you
-hear, is against the law: check yours. It works on air on a radio with RF set-up A.
-With set-up B it finds no network up to v26.12.38; the correction is not tried on air yet.
+hear, is against the law: check yours. It works on air with RF set-up A and,
+from v26.12.39 on, with set-up B.
 
 ## SSB and CW
 
@@ -123,6 +123,8 @@ only while the tool is open.
 | **OK** | Its text | Back to the list | Change it, send or open |
 | **#** | The menu | Write to that station | Back to the list |
 
+- **PTT** sends your position at once while the tool is on the screen, if there is a position; it doesn't talk on your
+  channel there. With **Lock PTT** on and the keys locked it does nothing.
 - **Send position now** sends one beacon. **Interval** sends them by itself: every 2 to 30 minutes, or **On foot**,
   **Bicycle** or **Car**, more often the faster you go and when you turn, and every 15 minutes standing still.
 - **In background** goes on sending your position at that interval with the tool closed, on any channel and mode. It
@@ -130,8 +132,9 @@ only while the tool is open.
   you don't hear your channel and the keys don't answer; **PTT** stops it, and it is sent later. It also waits while
   another tool is listening or the monitor is on. A dark screen stays dark; the red and
   green LEDs light together. Messages still need the tool open.
-- **Comment** goes with the position, in every beacon or one of several (**Comment every**). A shorter packet leaves the
-  channel free for others.
+- **Comment**, up to 40 characters, goes with the position, in every beacon or one of several (**Comment every**). A
+  shorter packet leaves the channel free for others: every 5 characters are 0.16 s.
+- **Battery voltage** adds it after the comment, as `M17Forge 7.9V`.
 - **Messages** has those received; **#** on one answers it. The line on top follows yours: `1/3` is the first of three
   tries, `OK` means it was received. Leaving the tool gives up one still under way.
 - **Path** `WIDE1-1` lets one gateway or digipeater repeat you. **Frequency** steps through 433.775 MHz (Europe),

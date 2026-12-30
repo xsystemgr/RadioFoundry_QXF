@@ -401,14 +401,30 @@ bool satellite_tle_epoch(const char line1[SATELLITE_TLE_LINE_LENGTH + 1u], int64
 	return true;
 }
 
+// A TLE's catalog number: five digits, or for 100000 and up a letter for the first two (Alpha-5: A = 10 to Z = 33, no I
+// or O). 0 when it is neither
+static uint32_t catalog_number(const char *p)
+{
+	uint32_t high = (uint8_t)p[0] - (uint32_t)'0';
+
+	if (!digits(p + 1, 4u))
+		return 0u;
+	if (high > 9u) {
+		if (p[0] < 'A' || p[0] > 'Z' || p[0] == 'I' || p[0] == 'O')
+			return 0u;
+		high = (uint32_t)(p[0] - 'A') + 10u - (p[0] > 'I') - (p[0] > 'O');
+	}
+	return high * 10000u + number(p + 1, 4u);
+}
+
 static bool parse_elements(satellite_orbit_t *orbit, const satellite_record_t *record)
 {
 	const char *line1 = record->line1;
 	const char *line2 = record->line2;
 	if (line1[SATELLITE_TLE_LINE_LENGTH] != 0 || line2[SATELLITE_TLE_LINE_LENGTH] != 0 ||
 	    line1[0] != '1' || line1[1] != ' ' ||
-	    line2[0] != '2' || line2[1] != ' ' || !digits(line1 + 2, 5u) || !digits(line2 + 2, 5u) ||
-	    number(line1 + 2, 5u) != record->catalog_id || number(line2 + 2, 5u) != record->catalog_id ||
+	    line2[0] != '2' || line2[1] != ' ' || catalog_number(line1 + 2) != record->catalog_id ||
+	    catalog_number(line2 + 2) != record->catalog_id ||
 	    !checksum(line1) || !checksum(line2) || !digits(line1 + 18, 5u) || line1[23] != '.' ||
 	    !digits(line1 + 24, 8u) || line1[32] != ' ' || line1[43] != ' ' || line1[52] != ' ' ||
 	    line1[61] != ' ' || line1[63] != ' ' || line2[7] != ' ' || line2[16] != ' ' ||
@@ -481,7 +497,7 @@ static bool parse_elements(satellite_orbit_t *orbit, const satellite_record_t *r
 
 bool satellite_orbit_init(satellite_orbit_t *orbit, const satellite_record_t *record)
 {
-	if (orbit == NULL || record == NULL || record->catalog_id == 0u || record->catalog_id > 99999u)
+	if (orbit == NULL || record == NULL || record->catalog_id == 0u || record->catalog_id > SATELLITE_CATALOG_ID_MAX)
 		return false;
 	memset(orbit, 0, sizeof(*orbit));
 	if (!parse_elements(orbit, record))

@@ -18,6 +18,7 @@
 #define SATELLITE_PROFILE_TX_MAX_HZ 1000000000u
 #define SATELLITE_PROFILE_TONE_MAX_TENTHS 2600u
 #define SATELLITE_RECORD_NEEDS_ARM 0x01u
+#define SATELLITE_CATALOG_ID_MAX 0x1FFFFu	// NORAD catalog numbers the store's index holds (17 bits)
 
 typedef struct {
 	char line1[SATELLITE_TLE_LINE_LENGTH + 1u];

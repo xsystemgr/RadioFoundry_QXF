@@ -32,9 +32,44 @@ static struct {
 	uint8_t pi_n;
 	uint8_t pty, pty_cand;		// + 1, 0 not known
 	uint32_t clock;
+	uint16_t pi_now;
+	uint8_t af[RDS_AF_MAX], n_af;	// codes: 87.5 MHz + 100 kHz each
+	uint16_t af_cand[8];		// the last pairs seen: a station sends its list in turn, a pair a group
+	uint8_t af_at;
 } s;
 
 void rds_reset(void) { memset(&s, 0, sizeof s); }
+
+void rds_retuned(void)
+{
+	s.have = false;
+	s.pi_now = 0;
+	s.pass = 0;
+}
+
+// 0A's two codes (EA7JRS): 1-204 a frequency, 224-249 the list's length, 250 an LF / MF frequency follows
+static void af_add(uint8_t c)
+{
+	if (c < 1 || c > 204 || s.n_af >= RDS_AF_MAX || memchr(s.af, c, s.n_af) != NULL)
+		return;
+	s.af[s.n_af++] = c;
+}
+
+static void af_take(uint16_t c)
+{
+	for (unsigned i = 0; i < 8; i++)
+		if (s.af_cand[i] == c) {	// came twice
+			af_add((uint8_t)(c >> 8));
+			if (c >> 8 != 250)
+				af_add((uint8_t)c);
+			return;
+		}
+	s.af_cand[s.af_at] = c;
+	s.af_at = (uint8_t)((s.af_at + 1u) & 7u);
+}
+
+uint32_t rds_af(uint8_t i) { return i < s.n_af ? 87500u + s.af[i] * 100u : 0; }
+uint16_t rds_pi_now(void) { return s.pi_now; }
 
 // The RDS character set from 0x80 (EN 50067 annex E, figure E.1; EA7JRS): Latin-1, or the nearest plain letter
 static const uint8_t ebu[128] = {
@@ -185,8 +220,10 @@ bool rds_feed(const rds_group_t *g)
 	s.have = true;
 	if (++s.groups >= WINDOW)
 		s.groups = s.changes = s.fast_changes = 0;
-	if (g->err_a <= 1)
+	if (g->err_a <= 1) {
 		news = pi_take(g->block[0]);
+		s.pi_now = g->block[0];
+	}
 	if (g->err_b > 1)
 		return news;
 	// C and D carry no error level: a piece counts once it came twice alike, and so does the type
@@ -196,7 +233,10 @@ bool rds_feed(const rds_group_t *g)
 	}
 	s.pty_cand = pty;
 	switch (b[0] >> 12) {
-	case 0: return name_piece(b[0] & 3u, printable((uint8_t)(b[2] >> 8)), printable((uint8_t)b[2])) || news;
+	case 0:
+		if (!(b[0] & 0x0800u))
+			af_take(b[1]);
+		return name_piece(b[0] & 3u, printable((uint8_t)(b[2] >> 8)), printable((uint8_t)b[2])) || news;
 	case 2: return text_piece(b[0], b[1], b[2]) || news;
 	case 4: clock_take(b[0], b[1], b[2]); return news;
 	default: return news;

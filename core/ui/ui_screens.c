@@ -6,6 +6,7 @@
 #include <string.h>
 #include "board.h"
 #include "radio/radio_am.h"
+#include "radio/radio_bands.h"
 #include "ui_screens.h"
 #include "ui_nav.h"		// ui_recent_get, ui_tetra_on
 #include "hs_history.h"		// the hotspot screen's recent callers (CONFIG_HOTSPOT_HISTORY)
@@ -2799,14 +2800,20 @@ static void air_call_line(const air_call_t *c, const font_t *f, int y)
 		gfx_text(f, 0, y, fit, ui_col.warn);
 		return;
 	}
-	// Too wide: keep the marker and destination, then cut the destination if needed
-	for (int with_id = c->src != 0; with_id >= 0; with_id--) {
+	// The caller's name, which Recent has looked up; too wide, the ID, then only the marker and destination, cut if needed
+	const ui_recent_t *r = ui_recent_get(0);
+	const char *name = r != NULL && !r->out && r->src == c->src ? r->name : "";
+	for (int with_id = c->src == 0 ? 0 : name[0] ? 2 : 1; with_id >= 0; with_id--) {
 		sb_init(&b, buf, sizeof buf);
 		if (c->enc)
 			sb_str(&b, "ENC ");
 		if (with_id) {
-			sb_str(&b, "ID ");
-			sb_u32(&b, c->src, 1);
+			if (with_id == 2) {
+				sb_str(&b, name);
+			} else {
+				sb_str(&b, "ID ");
+				sb_u32(&b, c->src, 1);
+			}
 			sb_str(&b, " " GLYPH_ARROW " ");
 		}
 		if (c->unit) {
@@ -3301,7 +3308,7 @@ static void __attribute__((noinline)) card_activity(const radio_view_t *v, const
 		sb_age(&b, s->now_ms - v->last_rx_ms);
 	}
 #if CONFIG_CLOCK
-	else if (*ui_clock_text()) {
+	else if (*ui_clock_text() && !s->no_home_clock) {
 		uint32_t t;
 		cal_date_t d;
 		if (wallclock_now(s->now_ms, &t)) {
@@ -3313,7 +3320,7 @@ static void __attribute__((noinline)) card_activity(const radio_view_t *v, const
 			sb_u32(&b, d.day, 2);
 		}
 	}
-	if (card_clock(y, L->hint_y, buf))
+	if (!s->no_home_clock && card_clock(y, L->hint_y, buf))
 		return;
 #endif
 	if (buf[0] == 0)
@@ -4859,6 +4866,9 @@ bool ui_quick_tile(int tile, const radio_view_t *v, const ui_state_t *s, char *l
 		return v->ch.mode == RADIO_MODE_FM;
 	}
 	case QT_MODE:
+		if (editing)
+			sb_str(&b, s->mode_edit == UI_MODE_ALT ? radio_alt_name(v->ch.rx_hz) : ui_mode_name(s->mode_edit));
+		else
 #if CONFIG_TETRA
 		if (s->vfo_tetra)
 			sb_str(&b, "TETRA");

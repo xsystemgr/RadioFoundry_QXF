@@ -42,12 +42,13 @@
 #define CODEPLUG_KEY_OOK	0x1E00u		// OOK remote memories, 0x1E00 + slot (0x1E00-0x1E0F; core/ook/ook.h)
 
 #define CODEPLUG_KEY_TETRA	0x1E10u		// TETRA memories, 0x1E10 + slot (0x1E10-0x1E1F; core/tetra/tetra_mem.h)
-#define CODEPLUG_KEY_FM_RADIO	0x1E20u		// FM radio memories, 0x1E20 + slot (0x1E20-0x1E33), and 0x1E3F the last station
+#define CODEPLUG_KEY_FM_RADIO	0x1E20u		// FM radio memories, 0x1E20 + slot (0x1E20-0x1E33), 0x1E3E don't follow, 0x1E3F the last station
 #define CODEPLUG_KEY_OOK_TIMERS	0x1E50u	// when they are sent (core/ook/ook_timer.h)
 #define CODEPLUG_KEY_PAGER	0x1E40u		// the pager's settings (core/ui/ui_pager.c)
 #define CODEPLUG_KEY_REFLECTOR	0x1E48u		// u32: the D-STAR reflector linked last (core/dstar/dstar_command.h)
 #define CODEPLUG_KEY_SSB	0x1E60u		// the sideband receiver's memories (apps/ssb.c)
 #define CODEPLUG_KEY_LORA	0x1E68u		// LoRa APRS: the beacon's minutes and power (apps/lora.c)
+#define CODEPLUG_KEY_MESSAGES	0x1E78u		// strings: the user's own quick messages, 0x1E78 + n (0x1E78-0x1E7F; core/ui/ui_menus.c)
 #define CODEPLUG_KEY_TETRAPOL	0x1E70u		// TETRAPOL: its control channel and group (apps/tetrapol.c)
 
 // How a key's value is encoded (docs/spec/codeplug-settings.md 3.1): the encoding, never a width. A type is never

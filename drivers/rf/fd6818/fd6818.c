@@ -579,12 +579,12 @@ void fd6818_agc_reset(fd6818_agc_t *a)
 	a->prev = AGC_NO_PREV;
 }
 
-bool fd6818_agc_step(fd6818_agc_t *a, uint16_t r67)
+bool fd6818_agc_step_at(fd6818_agc_t *a, uint16_t r67, uint16_t target, uint8_t hold)
 {
 	uint16_t raw = r67 & 0x1FFu;
 	uint16_t avg = a->prev == AGC_NO_PREV ? raw : (uint16_t)((raw + a->prev) / 2u);
 	a->prev = raw;
-	int32_t db = ((int32_t)avg - (int32_t)FD6818_AGC_TARGET) / 2;	// the reading is in 0.5 dB steps
+	int32_t db = ((int32_t)avg - (int32_t)target) / 2;	// the reading is in 0.5 dB steps
 	uint8_t idx = a->idx;
 	if (a->hold > 0) {
 		a->hold--;
@@ -603,10 +603,15 @@ bool fd6818_agc_step(fd6818_agc_t *a, uint16_t r67)
 	}
 	bool changed = idx != a->idx;
 	if (idx < a->idx || db >= AGC_RAISE_BELOW) {
-		a->hold = FD6818_AGC_HOLD;
+		a->hold = hold;
 	}
 	a->idx = idx;
 	return changed;
+}
+
+bool fd6818_agc_step(fd6818_agc_t *a, uint16_t r67)
+{
+	return fd6818_agc_step_at(a, r67, FD6818_AGC_TARGET, FD6818_AGC_HOLD);
 }
 
 uint16_t fd6818_agc_word(const fd6818_agc_t *a)

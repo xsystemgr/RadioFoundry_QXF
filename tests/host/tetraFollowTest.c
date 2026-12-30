@@ -46,9 +46,10 @@ static void run(uint32_t ms)
 				dl.band = 4;
 				dl.main_hz = main_c ? tuned : HZ(A);
 				dl.sysinfo = true;
-				dl.nb_n = 2;
+				dl.nb_n = 3;
 				dl.nb[0].carrier = c == A || c == A2 ? B : A;
 				dl.nb[1].carrier = c == C ? B : C;
+				dl.nb[2].carrier = dl.nb[1].carrier;	// another cell on it, far away
 			}
 		}
 		tetra_follow_tick(&f, now, level[c] ? level[c] : -125);
@@ -58,7 +59,7 @@ static void run(uint32_t ms)
 static void call(uint32_t ssi, uint8_t um, uint16_t carrier, uint8_t pdu, uint8_t service, uint32_t party)
 {
 	tetra_res_t r = { .ssi = ssi, .usage_marker = um, .addr_type = 6, .alloc = carrier != 0, .carrier = carrier,
-			  .timeslots = 4, .pdu = pdu, .service = service, .party = party };
+			  .timeslots = 4, .pdu = pdu, .service = service, .has_service = pdu == TETRA_D_SETUP, .party = party };
 
 	tetra_follow_res(&f, &r);
 }
@@ -97,13 +98,51 @@ static void testGroups(void)
 	CHECK(f.play_um == 40, "its group plays: %u", f.play_um);
 	call(100, 11, A, TETRA_D_SETUP, GROUP_VOICE, 7);
 	on_air[A] |= 1ull << 11;
+	run(100);
+	CHECK(f.play_um == 11, "the first group of the list cuts in on the second");
 	run(1000);
-	CHECK(f.play_um == 40, "a call being heard is not cut by another");
-	on_air[A] &= ~(1ull << 40);
+	CHECK(f.play_um == 11, "not cut by the one below");
+	on_air[A] &= ~(1ull << 11);
 	run(1000);
 	CHECK(f.play_um == 0, "its place is kept a moment");
 	run(400);
-	CHECK(f.play_um == 11, "then the other");
+	CHECK(f.play_um == 40, "then the other");
+	call(100, 11, A, TETRA_D_SETUP, GROUP_VOICE, 7);
+	run(100);
+	CHECK(f.play_um == 11 || f.play_um == 40, "announced again");
+	on_air[A] |= 1ull << 11;
+	run(100);
+	CHECK(f.play_um == 11, "and cuts in again");
+	// Announced on another carrier
+	call(100, 0, A, TETRA_D_SETUP, GROUP_VOICE, 7);
+	on_air[A] = 1ull << 40;
+	run(2000);
+	CHECK(f.play_um == 40 && f.state == TETRA_CAMPED, "the second again");
+	on_air[A2] = 1ull << 20 | 1ull << 21;
+	call(100, 20, A2, TETRA_D_SETUP, GROUP_VOICE, 7);
+	run(100);
+	CHECK(f.state == TETRA_FOLLOWING && f.play_um == 20, "the first, on another carrier: there (%u)", f.play_um);
+	on_air[A] = on_air[A2] = 0;
+	run(8000);
+	CHECK(f.state == TETRA_CAMPED && f.play_um == 0, "and back");
+	call(200, 41, A2, TETRA_D_SETUP, GROUP_VOICE, 7);
+	on_air[A2] = 1ull << 41;
+	run(100);
+	call(100, 42, A2, TETRA_D_SETUP, GROUP_VOICE, 7);
+	on_air[A2] = 1ull << 41 | 1ull << 42;
+	run(100);
+	CHECK(f.state == TETRA_FOLLOWING && f.play_um == 42, "there the first of the list too: %u", f.play_um);
+	on_air[A2] = 1ull << 42;
+	run(20000);
+	CHECK(f.state == TETRA_FOLLOWING && f.play_um == 42, "the call left there ends: this one goes on");
+	on_air[A2] = 0;
+	run(8000);
+	call(200, 43, A2, TETRA_D_SETUP, GROUP_VOICE, 7);
+	run(100);
+	CHECK(f.state == TETRA_FOLLOWING, "to the second's carrier");
+	on_air[A2] = 0;
+	run(8000);
+	CHECK(f.state == TETRA_CAMPED, "back");
 	// The marker goes to a group that isn't wanted
 	call(300, 11, A, TETRA_D_SETUP, GROUP_VOICE, 7);
 	run(40);
@@ -120,7 +159,8 @@ static void testGroups(void)
 static void callId(uint32_t ssi, uint8_t um, uint8_t pdu, uint8_t service, uint32_t party, uint16_t id)
 {
 	tetra_res_t r = { .ssi = ssi, .usage_marker = um, .addr_type = um ? 6 : 1, .alloc = um != 0, .carrier = um ? A : 0,
-			  .timeslots = 4, .pdu = pdu, .service = service, .party = party, .call_id = id };
+			  .timeslots = 4, .pdu = pdu, .service = service, .has_service = pdu == TETRA_D_SETUP, .party = party, .call_id = id,
+			  .person = pdu == TETRA_D_CONNECT || (pdu == TETRA_D_TX_GRANTED && !party) };
 
 	tetra_follow_res(&f, &r);
 }
@@ -161,6 +201,39 @@ static void testGroupCaller(void)
 	callId(9001, 22, TETRA_D_CONNECT, 0, 0, 80);
 	run(200);
 	CHECK(f.play_um == 0, "private: not played");
+	// Its turns, told to both radios: the same private call
+	tetra_follow_private(&f, true);
+	for (unsigned i = 0; i < 4; i++) {
+		callId(i & 1 ? 9004 : 9001, 22, TETRA_D_TX_GRANTED, 0, 0, 80);
+		callId(i & 1 ? 9001 : 9004, 22, TETRA_D_TX_GRANTED, 0, i & 1 ? 9004 : 9001, 80);
+		run(200);
+		c = tetra_follow_playing(&f);
+		CHECK(c && c->individual && c->ssi == 9004, "turn %u: private, %u", i, c ? (unsigned)c->ssi : 0);
+	}
+	// Come late to a group call: the talker is told first, at its own address
+	start();
+	on_air[A] = 1ull << 23;
+	callId(9005, 23, TETRA_D_TX_GRANTED, 0, 0, 81);
+	callId(500, 23, TETRA_D_TX_GRANTED, 0, 9005, 81);
+	run(200);
+	c = tetra_follow_playing(&f);
+	CHECK(c && c->ssi == 500 && !c->individual, "the group's");
+	callId(9006, 23, TETRA_D_TX_GRANTED, 0, 0, 81);
+	run(200);
+	c = tetra_follow_playing(&f);
+	CHECK(c && c->ssi == 500 && c->party == 9006 && !c->individual, "the next one to talk");
+	// Come late to a private one: known by its second turn at the latest
+	start();
+	on_air[A] = 1ull << 24;
+	callId(9007, 24, TETRA_D_TX_GRANTED, 0, 9008, 82);
+	run(200);
+	callId(9008, 24, TETRA_D_TX_GRANTED, 0, 9007, 82);
+	run(200);
+	CHECK(f.play_um == 0, "private: not played as a group");
+	tetra_follow_private(&f, true);
+	run(200);
+	c = tetra_follow_playing(&f);
+	CHECK(c && c->individual, "a private one");
 }
 
 static void testFollow(void)
@@ -378,6 +451,7 @@ static void testInCall(void)
 	t = tunes;
 	CHECK(tetra_follow_reselect(&f), "neighbors to measure");
 	run(600);
+	CHECK(f.cand_n == 2, "two cells on one carrier are measured once: %u", (unsigned)f.cand_n);
 	CHECK(tunes - t >= 3 && f.asked == 1, "measured: %u tunes", (unsigned)(tunes - t));
 	CHECK(f.state == TETRA_FOLLOWING && tuned == HZ(A2) && f.cell_hz == HZ(A), "back on the call's carrier");
 	run(400);
@@ -402,6 +476,21 @@ static void testInCall(void)
 	speak(4000, 50);
 	CHECK(f.speech_asked == 1 && f.cell_hz == HZ(B), "seconds of bad speech: to the better cell (%u)",
 	      (unsigned)f.speech_asked);
+	// Opened on a poor cell in the middle of a call: no neighbor was ever measured, a quarter of bad speech is enough
+	start();
+	level[B] = -60;
+	on_air[A] = 1ull << 10;
+	call(100, 10, A, TETRA_D_SETUP, GROUP_VOICE, 9);
+	run(200);
+	speak(6000, 25);
+	CHECK(f.speech_asked == 1 && f.cell_hz == HZ(B), "a poor first cell left in a call (%u)", (unsigned)f.speech_asked);
+	start();
+	level[B] = -84;
+	on_air[A] = 1ull << 10;
+	call(100, 10, A, TETRA_D_SETUP, GROUP_VOICE, 9);
+	run(200);
+	speak(60000, 25);
+	CHECK(f.cell_hz == HZ(A) && f.speech_asked == 1, "no better one: asked once (%u)", (unsigned)f.speech_asked);
 	// No better one: measured ever less often, the call heard meanwhile
 	start();
 	level[B] = -84;
@@ -460,7 +549,7 @@ static void testWatch(void)
 	m = f.measures;
 	level[C] = -78;
 	watched(60000);
-	CHECK(f.looks >= 5 && f.looks <= 7, "%u in a minute", f.looks);
+	CHECK(f.looks >= 11 && f.looks <= 14, "%u in a minute", f.looks);
 	CHECK(tetra_follow_nb_dbm(&f, HZ(B)) == -84 && tetra_follow_nb_dbm(&f, HZ(C)) == -78, "their levels");
 	CHECK(f.cell_hz == HZ(A) && f.measures == m, "a little better: not enough to move");
 	CHECK(tetra_follow_cell_dbm(&f, -80) == -80, "this cell's");
@@ -476,7 +565,7 @@ static void testWatch(void)
 	start();
 	level[B] = -84;
 	watched(5000);
-	CHECK(f.looks == 1, "soon after the start");
+	CHECK(f.looks == 2, "soon after the start: %u", f.looks);
 	call(100, 10, A, TETRA_D_SETUP, GROUP_VOICE, 9);
 	on_air[A] = 1ull << 10;
 	m = f.looks;
@@ -536,7 +625,7 @@ static void testNoRoam(void)
 	CHECK(!tetra_follow_reselect(&f), "no manual measurement either");
 	// Somebody looks: the levels are measured, on a poor cell too, and still it stays
 	watched(60000);
-	CHECK(f.looks >= 5 && f.looks <= 7 && tetra_follow_nb_dbm(&f, HZ(B)) == -55, "watched: %u looks", f.looks);
+	CHECK(f.looks >= 11 && f.looks <= 14 && tetra_follow_nb_dbm(&f, HZ(B)) == -55, "watched: %u looks", f.looks);
 	CHECK(f.cell_hz == HZ(A) && f.state == TETRA_CAMPED && f.moves == 0, "25 dB better: stays");
 	// No good block at all, the bursts still there: neither given up
 	bad_share = 100;
@@ -606,7 +695,7 @@ static void testLost(void)
 
 static void setup(uint32_t ssi, uint8_t service, uint32_t party)	// an announcement, no channel yet
 {
-	tetra_res_t r = { .ssi = ssi, .addr_type = 1, .pdu = TETRA_D_SETUP, .service = service, .party = party };
+	tetra_res_t r = { .ssi = ssi, .addr_type = 1, .pdu = TETRA_D_SETUP, .service = service, .has_service = true, .party = party };
 
 	tetra_follow_res(&f, &r);
 }
@@ -635,6 +724,17 @@ static void testPrivate(void)
 	CHECK(!hears(5001, 21, 0, 0, 0), "announced as private, then a channel: not taken for a group");
 	setup(100, GROUP_VOICE | 0x10, 5002);
 	CHECK(!hears(100, 21, 0, 0, 0), "announced as encrypted");
+	{	// A D-SETUP cut before its service says nothing of the kind of call: a group's, heard with the private ones off
+		tetra_res_t r = { .ssi = 700, .usage_marker = 23, .addr_type = 6, .pdu = TETRA_D_SETUP };
+
+		on_air[A] = 1ull << 23;
+		tetra_follow_res(&f, &r);
+		run(200);
+		const tetra_call_t *c = tetra_follow_playing(&f);
+		CHECK(c && c->ssi == 700 && !c->individual, "a group call isn't taken for a private one");
+		on_air[A] = 0;
+		run(4000);
+	}
 	tetra_follow_private(&f, true);
 	CHECK(hears(5001, 20, TETRA_D_SETUP, 0, 5002), "every group: every private call");
 	CHECK(!hears(5001, 20, TETRA_D_SETUP, 0x10, 5002), "never an encrypted one");

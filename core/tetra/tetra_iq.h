@@ -22,6 +22,17 @@
 #define TETRA_IQ_STATES		8
 #define TETRA_IQ_KEEP		3	// symbols
 
+// Where the detector was, now and then, for tetra_iq_wide
+#define TETRA_IQ_MARKS		8u
+#define TETRA_IQ_MARK_EVERY	48u	// symbols
+typedef struct {
+	uint32_t sym;			// the symbol about to be decided, as outs counts them
+	uint32_t at;			// its first sample in the ring
+	int32_t t, om;			// tetra_iq_t's
+	uint32_t th, path;
+	bool odd, used;
+} tetra_iq_mark_t;
+
 typedef struct {
 	int16_t off_hz;			// hal_baseband_raw_t's
 	uint32_t step;			// symbols a sample, Q16
@@ -60,6 +71,10 @@ typedef struct {
 	uint32_t err;			// average cost of a sample, Q12 of the signal's power
 	uint16_t hyp, likely, best_err;	// search: the instant, phase and offset being tried, and the best so far
 	int32_t off;			// the offset kept from the last lock, as om
+	const int16_t *ring;		// tetra_iq_ring
+	uint32_t mask, outs;		// symbols given out
+	tetra_iq_mark_t mark[TETRA_IQ_MARKS];
+	uint8_t mark_at;
 	bool locked, known;
 	// Read several times a sample, so in RAM: out of flash they push the code out of a small cache and back
 	int16_t circle[256][2];		// a turn, cosine and sine, Q12
@@ -74,6 +89,12 @@ uint16_t tetra_iq_rx(tetra_iq_t *m, const int16_t *x, uint16_t n, uint8_t *out);
 #define TETRA_IQ_LEAD	36u
 #define TETRA_IQ_DEPTH	9u		// how old the symbol given out is
 void tetra_iq_rest(tetra_iq_t *m, uint16_t n);
+// The ring the samples given to tetra_iq_rx are in (mask: its size less 1): the ones of the last bursts can be read again.
+// NULL, as at the start: they can't
+void tetra_iq_ring(tetra_iq_t *m, const int16_t *ring, uint32_t mask);
+// n symbols again, from the one that was the from-th given out (outs counts them), as tetra_iq_rx gives them but with fewer
+// errors, for some 1.5 KB of stack and the time of (n + 60) * 4 symbols. False: not possible, out is as it was
+bool tetra_iq_wide(const tetra_iq_t *m, uint32_t from, unsigned n, uint8_t *out);
 // As tetra_fm_err_deg: 0 clean, 22 noise
 uint8_t tetra_iq_err_deg(const tetra_iq_t *m);
 // The mean |sample| of the last window, with how many samples sat at the converter's end and how many came in all

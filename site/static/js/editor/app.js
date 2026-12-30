@@ -12,7 +12,7 @@ import { decode, encode, empty, remove, validate, newChannel, newContact, number
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
-import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
+import { areaForWrite, messageLines, messagesValid, KEYS, MESSAGES, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js";
 import { convertIddb, fitIddb, eraseIddb, iddbEnd } from "../codeplug/sources/output.js";
@@ -496,6 +496,18 @@ function radioTab() {
 						h("thead", {}, h("tr", {}, h("th", {}, t("editor.sig.step_col")), h("th", {}, t("editor.sig.hz")), h("th", {}, t("editor.sig.ms")))),
 						h("tbody", {}, ...half))))));
 	};
+	// the user's own quick messages, one a line (kv.js MESSAGES)
+	const messagesBox = () => {
+		const box = h("textarea", { rows: MESSAGES.count, id: "g-messages", class: "members-list", "aria-label": t("editor.messages.title") });
+		const err = h("p", { class: "small ed-err" });
+		box.value = g.messages ?? "";
+		box.addEventListener("change", () => {
+			const value = messageLines(box.value).join("\n");
+			err.textContent = messagesValid(value) ? "" : t("editor.problem.messages", { n: MESSAGES.count, max: MESSAGES.max });
+			if (!err.textContent) change(t("editor.undo.edit"), () => (S.model.general = { ...S.model.general, messages: value }));
+		});
+		return h("div", {}, box, err);
+	};
 	const parts = [
 		h("div", { class: "form-grid ed-radio-form" },
 			field("dmrId", t("editor.general.dmr_id"), 8, t("editor.general.dmr_id_help"), num(0, 0xFFFFFF)),
@@ -511,6 +523,9 @@ function radioTab() {
 			onOff("batteryTone", t("editor.general.battery_tone")),
 			onOff("txDenyTone", t("editor.general.tx_deny_tone")),
 			...modeSettingsPart(api(), features())),
+		h("h3", {}, t("editor.messages.title")),
+		h("p", { class: "small muted" }, t("editor.messages.help", { n: MESSAGES.count, max: MESSAGES.max })),
+		messagesBox(),
 		h("h3", {}, t("editor.sig.title")),
 		h("p", { class: "small muted" }, t("editor.sig.help")),
 		h("div", { class: "sig-grid" }, ...RECORD_KEYS.map(sigBlock)),

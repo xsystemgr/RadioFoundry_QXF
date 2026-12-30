@@ -8,7 +8,7 @@ import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea } from "./
 import { u16, getName, putName, nameBytes } from "./fields.js";
 
 export const TETRA_KEY = 0x1E10;
-export const TETRA_LIMITS = { memories: 16, name: 12, groups: 32, ssi: 0xFFFFFF };
+export const TETRA_LIMITS = { memories: 16, name: 12, groups: 48, ssi: 0xFFFFFF };
 const VERSION = 1, HEAD = 19;
 
 const u32 = (b, o) => u16(b, o) + u16(b, o + 2) * 0x10000;
@@ -26,7 +26,7 @@ export function decodeMemory(v) {
 }
 
 export function encodeMemory(m) {
-	const groups = m.groups.slice(0, TETRA_LIMITS.groups);
+	const groups = m.groups.slice(0, TETRA_LIMITS.groups);	// more is an error of validateTetra: nothing is written
 	const v = new Uint8Array(HEAD + 3 * groups.length);
 	v[0] = VERSION;
 	v[1] = (m.direct ? 1 : 0) | (m.filter ? 2 : 0) | (m.privateCalls ? 4 : 0);

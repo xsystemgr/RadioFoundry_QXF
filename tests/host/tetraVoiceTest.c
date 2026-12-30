@@ -257,7 +257,7 @@ static void testReceiver(void)
 	CHECK(tetra_rx_voice(&m, &tab, on_pcm, NULL), "voice");
 	tetra_rx_start(&m, 391012500, now);
 	for (unsigned i = 0; i < 10; i++) {
-		tetra_res_t r = { .ssi = 10, .usage_marker = 20, .addr_type = 6, .pdu = TETRA_D_SETUP, .service = 0x04 };
+		tetra_res_t r = { .ssi = 10, .usage_marker = 20, .addr_type = 6, .pdu = TETRA_D_SETUP, .has_service = true, .service = 0x04 };
 
 		m.dl.valid = true;
 		m.dl.bursts++;

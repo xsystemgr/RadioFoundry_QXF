@@ -36,8 +36,8 @@ bar and its level in dBm, and how long ago the neighbors were measured:
 | Green | What the radio listens to |
 | Orange | A neighbor stronger than this cell |
 
-The neighbors are measured about every 10 s while the screen is lit, the cell comes in well and nobody talks; each takes
-about 0.1 s of the reception. In a call, and 10 s after it, they stay at their last level (**Neighbors held**) and only
+The neighbors are measured one at a time, each about every 10 to 30 s, while the screen is lit, the cell comes in well and
+nobody talks; each takes about 0.1 s of the reception. In a call, and 10 s after it, they stay at their last level (**Neighbors held**) and only
 the carrier heard moves. One clearly better twice in a row is moved to. Direct mode has no cells:
 the line at the top names the repeater or gateway of a call.
 
@@ -130,7 +130,9 @@ The web Codeplug Editor has them too, on its **TETRA** tab: name, frequency, mod
 ## Groups and private calls
 
 The options list the groups heard, also from other days (dim until heard again). OK marks
-one, and it stays in the list when unmarked. **Add group**, or just digits, adds one by number, marked. The context key
+one, and it stays in the list when unmarked. The number between brackets is its place: **a call of a group higher in the
+list cuts in on one of a lower group**, and the lower one is heard again after it. Hold OK to move a marked group one
+place up. A call on another carrier cuts in only when it is announced on the one being heard. **Add group**, or just digits, adds one by number, marked. The context key
 removes the one selected; it comes back when heard again.
 **Hear** chooses between all groups and the marked ones. Private calls are off until turned on.
 

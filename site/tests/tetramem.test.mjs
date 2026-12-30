@@ -20,6 +20,16 @@ test("a memory's bytes are the radio's", () => {
 	assert.equal(decodeMemory(new Uint8Array(19)), null);
 });
 
+test("as many groups as the radio marks, and no more", () => {
+	for (const n of [32, 33, 48]) {
+		const m = { ...MEM, groups: Array.from({ length: n }, (_, i) => 1000 + i) };
+		assert.deepEqual(decodeMemory(encodeMemory(m)), m);
+	}
+	const m = empty();
+	m.tetra = [{ number: 1, ...MEM, groups: Array.from({ length: 49 }, (_, i) => 1000 + i) }];
+	assert.deepEqual(validate(m).filter((x) => x.table === "tetra").map((x) => x.code), ["too_many"]);
+});
+
 test("memories go through the codeplug, each in its slot, and leave the other keys alone", () => {
 	const m = empty();
 	m.general.callEndTone = true;

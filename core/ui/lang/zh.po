@@ -269,12 +269,12 @@ msgctxt "LORA_VALUE_CAMP"
 msgid "Camp"
 msgstr "野营"
 
-#: apps/lora.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_menus.c core/ui/ui_pager.c core/ui/ui_screens.c core/ui/ui_tetra.c
+#: apps/lora.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_pager.c core/ui/ui_screens.c core/ui/ui_tetra.c
 msgctxt "VALUE_ON"
 msgid "On"
 msgstr "开"
 
-#: apps/lora.c core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_pager.c core/ui/ui_satellite.c core/ui/ui_screens.c core/ui/ui_tetra.c
+#: apps/lora.c core/ui/fmt.c core/ui/ui_aprs.c core/ui/ui_dmrmon.c core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_pager.c core/ui/ui_satellite.c core/ui/ui_screens.c core/ui/ui_tetra.c
 msgctxt "VALUE_OFF"
 msgid "Off"
 msgstr "关"
@@ -340,6 +340,11 @@ msgid "Comment every"
 msgstr "备注间隔"
 
 #: apps/lora.c
+msgctxt "LORA_LABEL_VOLTS"
+msgid "Battery voltage"
+msgstr "电池 (V)"
+
+#: apps/lora.c
 msgctxt "LORA_LABEL_ALTITUDE"
 msgid "Altitude"
 msgstr "海拔"
@@ -388,6 +393,11 @@ msgstr "未保存"
 msgctxt "LORA_TOAST_FREQ_RANGE"
 msgid "Type a frequency, 430-440 MHz"
 msgstr "请输入频率，430-440 MHz"
+
+#: apps/lora.c
+msgctxt "LORA_TOAST_SENT"
+msgid "Position sent"
+msgstr "位置已发送"
 
 #: apps/lora.c
 msgctxt "LORA_HINT_BEACON"
@@ -2379,6 +2389,16 @@ msgctxt "FMR_TOAST_NOT_BCAST"
 msgid "Not an FM broadcast frequency"
 msgstr "不是调频广播频率"
 
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_BAND"
+msgid "Stations here"
+msgstr "本地电台"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_FOLLOW"
+msgid "Follow station"
+msgstr "跟随电台"
+
 #: core/ui/ui_fmradio.c core/ui/ui_ook.c core/ui/ui_tetra.c
 msgctxt "OOK_ROW_EMPTY"
 msgid "(empty)"
@@ -2393,6 +2413,16 @@ msgstr "调频存储"
 msgctxt "FMR_HINT_MEMS"
 msgid "OK play or save  # edit"
 msgstr "OK 播放或保存  # 编辑"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_ROW_AGAIN"
+msgid "Search again"
+msgstr "重新搜索"
+
+#: core/ui/ui_fmradio.c
+msgctxt "FMR_HINT_FOUND"
+msgid "OK play  # save"
+msgstr "OK 播放  # 保存"
 
 #: core/ui/ui_fmradio.c core/ui/ui_menus.c core/ui/ui_ook.c core/ui/ui_tetra.c
 msgctxt "LABEL_NAME"
@@ -5038,6 +5068,11 @@ msgstr "提示行"
 msgctxt "SET_LABEL_CALL_HISTORY"
 msgid "Call history"
 msgstr "通话记录"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_LARGE_CLOCK"
+msgid "Large clock"
+msgstr "大时钟"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_LANGUAGE"

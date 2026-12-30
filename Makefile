@@ -552,7 +552,7 @@ HOT_SRC := core/dmr/fec/dmrFec.c core/dmr/fec/dmrSoftBptc.c
 HOT_SRC += $(if $(filter y,$(CONFIG_M17) $(CONFIG_DSTAR) $(CONFIG_P25_PHASE2)),core/air/air_softmodem.c)
 # TETRA's run on every sample, bit or speech frame beside the rest of the radio. Not -O3 or unrolled: larger than a
 # 4 KB flash cache, tetra_iq.c took 2.5 times as long and tetra_fm.c a tenth longer
-HOT_SRC += $(if $(filter y,$(CONFIG_TETRA)),$(addprefix core/tetra/tetra_,fm.c iq.c burst.c code.c dl.c speech.c acelp.c))
+HOT_SRC += $(if $(filter y,$(CONFIG_TETRA)),$(addprefix core/tetra/tetra_,fm.c iq.c iq_wide.c burst.c code.c dl.c speech.c acelp.c))
 $(filter $(HOT_SRC:%.c=$(BUILD)/%.o),$(APP_OBJ)): CFLAGS_APP += $(OPT_HOT)
 
 $(filter %.o,$(APP_SRC:%.c=$(BUILD)/%.o)): $(BUILD)/%.o: %.c

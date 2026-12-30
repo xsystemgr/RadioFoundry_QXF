@@ -146,7 +146,7 @@ Focus a row and press **OK**:
 
 | Row | What OK does |
 |---|---|
-| Mode | steps to the next mode: FM, DMR, then P25 and NXDN on a radio that runs them. Stepping on comes back to the mode the channel had, with its settings as they were |
+| Mode | opens a picker with the modes the radio runs: turn the knob (or Up / Down) either way, **OK** keeps the one shown, **Back** cancels. With only two (FM and DMR), **OK** switches to the other one. Going back to the mode the channel had brings its settings back as they were |
 | Two choices (timeslot, bandwidth, RX only, scan, VOX, tone burst, direct mode, beeps, talker alias, battery saver) | switches to the other one |
 | Power, RX CTCSS/DCS, TX CTCSS/DCS, color code, TX time-out | opens a picker: turn the knob (or Up / Down) to the value, **OK** keeps it, **Back** cancels. Color code and time-out also take digits |
 | RX CTCSS/DCS, TX CTCSS/DCS, typed | type a CTCSS tone with its tenths digit: **8 8 5** is 88.5, **1 3 1 8** is 131.8. Under 60 the digits are whole Hz: **6 7** is 67.0, **1 0 0** is 100.0. Start with **0** for a DCS code: **0 2 3** is D023N. **Back** takes the last digit back. For an inverted DCS code, turn the knob one step: each code's I follows its N (D023N, D023I, D025N) |
@@ -355,8 +355,8 @@ On a radio that runs P25 ([feature matrix](../feature-matrix.md)), P25 is one of
 ### P25 channels
 
 A P25 channel comes from a codeplug written on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)), a zone shared by another radio, the VFO (in P25, open
-**Channels**, **New channel from current settings** and save it), or any channel: press **OK** on its Mode until it
-says P25, set the NAC and save. A channel made P25 starts with NAC 293. The channel keeps the network access codes, the
+**Channels**, **New channel from current settings** and save it), or any channel: pick P25 on its Mode row,
+set the NAC and save. A channel made P25 starts with NAC 293. The channel keeps the network access codes, the
 talkgroup (when a contact has that talkgroup; else talkgroup 1) and talkaround. A shared one comes in receive only, as
 every shared channel does: turn RX only off in its settings. On a radio without P25 the channel shows as P25 and stays
 silent.
@@ -368,7 +368,7 @@ silent.
 - **NAC** sets the network access code both ways. Type its hex digits; **Up** and **Down** step the last digit
   through 0-9 and A-F, so for 1A5 type 1, 9, **Up**, 5. F7E receives every NAC. The talk group is **TX contact**, your
   unit ID **Own ID**.
-- **OK** on Mode steps to NXDN (on a radio that runs it), FM, DMR, then back to P25 with its settings as they were, so
+- The Mode row goes on to NXDN (on a radio that runs it), FM, DMR, then back to P25 with its settings as they were, so
   a slip costs nothing. Saving the channel as another mode removes its P25 settings: the radio asks first ("Save as
   FM?", "Save as DMR?", or "Unsaved Changes" for NXDN), and "No, keep editing" is the default. **Save as new channel** leaves the P25 channel as it is.
 - Scan stops on P25 channels and holds on a call you would hear there. Dual watch takes one as A or B.
@@ -469,12 +469,12 @@ is NXDN conventional voice at 9600 bit/s (12.5 kHz) or 4800 bit/s (6.25 kHz), th
 ### NXDN channels
 
 An NXDN channel comes from a codeplug written on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)), a zone shared by another radio, the VFO (in NXDN,
-open **Channels**, **New channel from current settings** and save it), or any channel: press **OK** on its Mode until
-it says NXDN, set the RAN and rate, and save. A channel made NXDN starts with RAN 1 at 9600 bit/s. The channel keeps the rate, the RANs, the
+open **Channels**, **New channel from current settings** and save it), or any channel: pick NXDN on its
+Mode row, set the RAN and rate, and save. A channel made NXDN starts with RAN 1 at 9600 bit/s. The channel keeps the rate, the RANs, the
 squelch and the group (when a contact has that group; else group 1).
 
 - Home shows it as in the VFO. The channel's settings show "NXDN" as the mode.
-- **OK** on Mode steps to FM, DMR, P25 (on a radio that runs it), then back to NXDN with its settings as they were.
+- The Mode row goes on to FM, DMR, P25 (on a radio that runs it), then back to NXDN with its settings as they were.
   Saving the channel as another mode removes its NXDN settings: the radio asks first ("Save as FM?", "Save as
   DMR?", or "Unsaved Changes" for P25).
 - **RAN** (0-63) and **Rate** (9600 or 4800 bit/s) are in the channel's settings, with the group (**TX contact**) and
@@ -486,9 +486,9 @@ squelch and the group (when a contact has that group; else group 1).
 
 dPMR (Mode 1 voice) runs on the NXDN engine, on radios with NXDN ([Radio reference](23-radios.md)).
 
-- **In the VFO**: the Mode tile (**\***, **4**) steps FM, DMR, P25, NXDN, **dPMR**, M17, **D-STAR**, **YSF**. The VFO stays in dPMR after
+- **In the VFO**: the Mode tile (**\***, **4**) opens a picker: turn the knob (or Up / Down, or **4** again) and press **OK**; **Back** cancels. The order is FM, DMR, P25, NXDN, **dPMR**, M17, **D-STAR**, **YSF**. The VFO stays in dPMR after
   a power cycle. Home shows "dPMR CC n" (the channel code, from the frequency) and what PTT calls.
-- **On a channel**: press **OK** on **Mode** until it says **dPMR**, after NXDN, and save. In the Codeplug Editor pick **dPMR** as
+- **On a channel**: on **Mode** pick **dPMR**, after NXDN, and save. In the Codeplug Editor pick **dPMR** as
   the channel's mode.
 - Your dPMR ID is your DMR ID read as a 7-digit number; PTT calls the TX contact's ID the same way, or all stations.
 - **AES-256**: the dPMR standard defines no encryption, and each maker's is its own. This firmware has one too, so it
@@ -501,7 +501,7 @@ dPMR (Mode 1 voice) runs on the NXDN engine, on radios with NXDN ([Radio referen
 POCSAG pages (1200 bit/s) on a channel, on radios with `CONFIG_POCSAG` ([Radio reference](23-radios.md)). To use the
 radio as a DAPNET pager you need no channel: open the [pager](18-pager.md).
 
-- **Make one**: in the channel editor press **OK** on **Mode** until it says **POCSAG**, set the RX frequency, and
+- **Make one**: in the channel editor pick **POCSAG** on **Mode**, set the RX frequency, and
   **RIC** (the pager address, up to 2097151; empty is **All**, every page heard). Save.
 - **Receive**: pages for the RIC (or every page) arrive in **Messages**; the sender shown is the RIC.
 - **Send**: clear **RX only** on the channel first. Then, on that channel, write a message as for DMR: the number you
@@ -518,7 +518,7 @@ M17 voice on radios with `CONFIG_M17` ([Radio reference](23-radios.md)).
 
 - **Callsign**: **Settings > M17 / D-STAR / YSF** (one callsign for the three modes), or the radio name when that is
   empty.
-- **VFO**: the Mode tile steps to **M17**. PTT sends the CAN and destination of **Settings > M17 / D-STAR / YSF**.
+- **VFO**: pick **M17** on the Mode tile. PTT sends the CAN and destination of **Settings > M17 / D-STAR / YSF**.
 - **Channels**: make an M17 channel in the web codeplug editor (mode **M17**): its **CAN** (0-15) and
   **Destination** (blank or `ALL`: broadcast; a reflector such as `M17-213 A` to link a hotspot). On the channel,
   PTT sends those instead of the settings'. It hears every CAN while **RX CAN** in the settings is **Any**,
@@ -530,7 +530,7 @@ D-STAR DV voice on radios with `CONFIG_DSTAR` ([Radio reference](23-radios.md)).
 
 - **Callsign**: your MY callsign is the M17 callsign (**Settings > M17 / D-STAR / YSF**: one callsign for the three modes), or the radio name when that is empty. It
   must be letters and digits; otherwise PTT is refused.
-- **VFO**: the Mode tile steps to **D-STAR**. PTT calls CQCQCQ through your own hotspot (RPT1 your callsign and module
+- **VFO**: pick **D-STAR** on the Mode tile. PTT calls CQCQCQ through your own hotspot (RPT1 your callsign and module
   B, RPT2 your callsign and G); other radios in simplex hear it too.
 - **Another hotspot or a repeater**: make a D-STAR channel in the web codeplug editor with **RPT1** the hotspot's callsign and
   module (for example `N0CALL B`) and **RPT2** its gateway (`N0CALL G`). **URCALL** blank calls CQCQCQ; `E` asks the
@@ -554,9 +554,9 @@ YSF (System Fusion) voice on radios with `CONFIG_YSF` ([Radio reference](23-radi
 
 - **Callsign**: the codeplug's YSF identity (Source call sign) if set, else the digital modes' callsign (**Settings >
   M17 / D-STAR / YSF**), else the radio name. Without one, PTT is refused.
-- **VFO**: the Mode tile steps to **YSF**. PTT sends DN to ALL with DG-ID 0 and wide deviation. The talk line shows
+- **VFO**: pick **YSF** on the Mode tile. PTT sends DN to ALL with DG-ID 0 and wide deviation. The talk line shows
   `→ ALL`, and `DG nn` when a DG-ID is sent.
-- **Channels**: in the channel editor, **Mode** steps to **YSF**; then **DG-ID** (0-99, the same both ways; 0 hears
+- **Channels**: in the channel editor, pick **YSF** on **Mode**; then **DG-ID** (0-99, the same both ways; 0 hears
   every DG-ID) and **Data type** (DN, DN narrow, V/D-1, V/D-1 narrow, VW, VW narrow; VW needs a firmware with P25). The web codeplug editor also sets a
   destination and different RX and TX DG-IDs.
 - **WIRES-X**: in YSF, **\*** (quick settings) **> 3 WIRES-X** opens the node's page: **Find node**, **Connect to room**
@@ -572,7 +572,7 @@ YSF (System Fusion) voice on radios with `CONFIG_YSF` ([Radio reference](23-radi
 
 ### AUTO: find the digital mode
 
-You hear a digital signal and don't know its mode: in the VFO, step the Mode tile (**\***, **4**) past the last mode, to
+You hear a digital signal and don't know its mode: in the VFO, on the Mode tile (**\***, **4**) go past the last mode, to
 **AUTO**. The radio tries DMR, YSF, D-STAR, M17, P25 and NXDN in turn, those it runs, and stays on the one that plays.
 
 - The top line says **AUTO** while it searches and the mode's name once found. It takes up to about 5 seconds of
@@ -581,7 +581,7 @@ You hear a digital signal and don't know its mode: in the VFO, step the Mode til
 - **PTT** answers in the mode found, with the VFO's settings for it. In DMR check the color code, slot and talk group
   first: they are the VFO's, not the caller's. While it searches, PTT is refused.
 - FM stays silent in AUTO. NXDN is tried at the rate of the NXDN settings.
-- Step the Mode tile once more to leave it.
+- Pick another mode on the Mode tile to leave it.
 
 New: tried on the air with YSF only.
 
@@ -650,7 +650,7 @@ VFO you were on comes back when you leave.
 | Knob | 100 kHz up or down |
 | Digits, then **OK** | a frequency; the point comes by itself: 9 8 1 is 98.1 MHz, 1 0 1 3 is 101.3 MHz |
 | **#** (or a long **OK**) | save the station in the first free memory, with its name if it was heard |
-| **OK** | the 20 memories |
+| **OK** | the 20 memories; over them, the stations here and Follow station |
 | Back | clear the digits, else leave |
 
 In the memories, **OK** or the number (the first ten) plays a station, or saves the one playing in an empty memory after asking for its name. **#**
@@ -659,6 +659,14 @@ edits a memory: change the name, put the station playing in it, or delete it.
 The screen shows the signal, Stereo or Mono and, with RDS, the station's name and its text. A station sends them a piece
 at a time: the name takes a few seconds, and needs a good signal. "No RDS" means that none arrives: the signal is too weak for
 it, though the sound may be fine, or the station sends none. "RDS: reading..." means that it is on its way.
+
+**The stations here.** Press **OK**, go **Up** to **Stations here** and press **OK**. The radio goes through the whole band and
+lists each station with its name. It takes one to two minutes, without sound. **OK** plays a station, **#** saves it in a
+memory. The list stays until you turn the radio off; its first row searches again.
+
+**Follow station.** Many stations send the same programme on several frequencies, and RDS says which. When the signal gets
+bad, the radio tries the others and stays on the best one that is the same station. You hear a short silence. It needs the
+list to have come in before, while the signal was good. Turn it off over the memories (**OK**, then **Up**).
 
 While you listen, the radio doesn't hear the channel. **PTT** still talks on it; the station comes back once the channel
 has been quiet for five seconds. VOX is off while a station plays.

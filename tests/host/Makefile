@@ -158,7 +158,7 @@ NXDN    := $(CORE)/nxdn/nxdn_frame.c $(CORE)/nxdn/nxdn_rx.c $(CORE)/nxdn/nxdn_ca
 TESTS   += nxdnTest nxdnEngineTest m17EngineTest pocsagTest tetraScanTest tetraTest tetraFollowTest tetraRxTest tetraVoiceTest tetraDmoTest tetraTeaTest tetrapolTest
 # POCSAG paging (core/pocsag): the code words, pages both ways through the soft modem on a made-up provider
 TETRA_RX = $(CORE)/tetra/tetra_rx.c $(CORE)/tetra/tetra_scan.c $(CORE)/tetra/tetra_mem.c $(CORE)/tetra/tetra_speech.c $(CORE)/tetra/tetra_acelp.c $(CORE)/tetra/tetra_tables.c
-TETRA = $(CORE)/tetra/tetra_fm.c $(CORE)/tetra/tetra_iq.c $(CORE)/tetra/tetra_code.c $(CORE)/tetra/tetra_dl.c \
+TETRA = $(CORE)/tetra/tetra_fm.c $(CORE)/tetra/tetra_iq.c $(CORE)/tetra/tetra_iq_wide.c $(CORE)/tetra/tetra_code.c $(CORE)/tetra/tetra_dl.c \
 	$(CORE)/tetra/tetra_burst.c $(CORE)/tetra/tetra_burst_iq.c $(CORE)/tetra/tetra_dmo.c $(CORE)/tetra/tetra_tea.c
 tetraTest tetraRxTest tetraScanTest tetraVoiceTest tetraDmoTest tetraFollowTest: CFLAGS += -I$(ROOT)/hal
 tetraTest: tetraTest.c tetraSignal.h $(TETRA) $(CORE)/tetra/tetra_fm.h $(CORE)/tetra/tetra_dl.h
@@ -699,7 +699,7 @@ APRSRT  := aprsRadioTest.c $(CORE)/radio/radio_sm.c $(CORE)/codeplug/codeplug_ke
            $(CORE)/radio/battery.c $(CORE)/radio/morse.c $(CORE)/settings/settings.c $(CORE)/storage/storage.c \
            $(CORE)/radio/radio_am.c $(CORE)/radio/radio_bcast.c $(CORE)/radio/radio_fmr.c $(CORE)/radio/rds.c $(CORE)/aprs/aprs.c $(CORE)/aprs/aprs_ax25.c $(CORE)/radio/fm_rx_audio.c $(CORE)/aprs/aprs_dmr.c $(CORE)/aprs/aprs_host.c $(APRSLIB) \
            $(CORE)/usbaudio/audio_mux.c $(CORE)/usbaudio/pcm_slip.c $(CORE)/ui/ui_svc_aprs.c \
-           $(POSLIB) $(CORE)/ui/ui_svc_position.c $(CORE)/lora/lora_beacon.c
+           $(POSLIB) $(CORE)/ui/ui_svc_position.c $(CORE)/lora/lora_beacon.c $(CORE)/ui/fmt.c $(CORE)/ui/i18n.c
 
 aprsRadioTest: $(APRSRT) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/aprs/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. $(FMONLY) -DCONFIG_LORA_TX=1 -o $@ $(APRSRT) -lm

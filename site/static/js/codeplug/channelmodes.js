@@ -16,7 +16,7 @@
 // m.modeSettings: {kind id: the module's fields}.
 
 import { tetraEntries } from "./tetra.js";
-import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, KV_ADDR, KV_SIZE, KV_HDR, KEYS } from "./kv.js";
+import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, messageEntries, KV_ADDR, KV_SIZE, KV_HDR, KEYS } from "./kv.js";
 import { getName, putName } from "./fields.js";
 import { KINDS, kindRow, typeRow, radioRuns } from "./modes.js";
 import { ysfKind, RF_KIND, rfParams } from "./mode_ysf.js";
@@ -429,6 +429,7 @@ export function modeAreaUse(m, b, baseNames) {
 	const entries = area.state === "valid" ? dedupe(area.entries) : [];
 	let out = tetraEntries(m.tetra, modeEntries(m, entries, baseNames, true));
 	for (const row of KEYS) if (m.general?.[row.name] != null && !getValue(out, row.key)) out = [...out, { key: row.key, value: new Uint8Array(row.size) }];
+	if (m.general?.messages !== undefined) out = messageEntries(out, m.general.messages);
 	const hdr = area.state === "valid" ? b[KV_ADDR + 5] : KV_HDR;
 	return { used: out.reduce((n, e) => n + 4 + e.value.length, 0), max: KV_SIZE - hdr };
 }

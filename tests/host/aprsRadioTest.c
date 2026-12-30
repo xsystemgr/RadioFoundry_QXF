@@ -317,7 +317,15 @@ void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi) { (voi
 int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t max)
 	{ (void)c; (void)key; (void)buf; (void)max; return -1; }
 uint8_t codeplug_kv_serial(void) { return 0; }
-int codeplug_kv_get(uint16_t key, void *buf, uint16_t max) { (void)key; (void)buf; (void)max; return -1; }
+static uint8_t kv_lora[80];	// what CODEPLUG_KEY_LORA holds, kv_lora_len of it
+static int kv_lora_len = -1;
+int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
+{
+	if (key != CODEPLUG_KEY_LORA || kv_lora_len < 0)
+		return -1;
+	memcpy(buf, kv_lora, (size_t)kv_lora_len < max ? (size_t)kv_lora_len : max);
+	return kv_lora_len;
+}
 bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n) { (void)ops; (void)n; return false; }
 void storage_lock(void) {}
 void storage_unlock(void) {}
@@ -2584,6 +2592,47 @@ static void lora_setup(uint8_t flags)
 }
 
 // The LoRa beacon with its tool closed: when due, from a quiet radio only, and back to where it was
+// The comment at its full length, the battery's voltage after it, and the settings of the first versions
+static void test_lora_comment(void)
+{
+	static const char link[] = "github.com/pyopower/M17Forge";
+	lora_beacon_cfg_t c = { .flags = LORA_BEACON_VOLTS }, k;
+	uint8_t p[RADIO_LORA_MAX + 1];
+	uint8_t len = 0;
+
+	lora_setup(0);
+	strcpy(c.comment, link);
+	CHECK(lora_beacon_next(&c, true, p, RADIO_LORA_MAX, &len, now, 7940) == LORA_BEACON_READY);
+	p[len] = 0;
+	CHECK(strstr((char *)p, "github.com/pyopower/M17Forge 7.9V") != NULL);
+	CHECK(lora_beacon_next(&c, true, p, RADIO_LORA_MAX, &len, now, 0) == LORA_BEACON_READY);	// no battery
+	p[len] = 0;
+	CHECK(strstr((char *)p, link) != NULL && strstr((char *)p, "0.0V") == NULL);
+	memset(c.comment, 'x', LORA_BEACON_COMMENT_MAX);	// cut for the voltage, 40 in all
+	CHECK(lora_beacon_next(&c, true, p, RADIO_LORA_MAX, &len, now, 13960) == LORA_BEACON_READY);
+	p[len] = 0;
+	CHECK(strstr((char *)p, "x 14.0V") != NULL && strspn(strchr((char *)p, 'x'), "x") == 34);
+	c.comment[0] = 0;
+	CHECK(lora_beacon_next(&c, true, p, RADIO_LORA_MAX, &len, now, 7600) == LORA_BEACON_READY);
+	p[len] = 0;
+	CHECK(strstr((char *)p, "7.6V") != NULL && strstr((char *)p, " 7.6V") == NULL);
+
+	static const uint8_t old[28] = { 2, 1, LORA_BEACON_CUSTOM, 1, 'O', 'l', 'd', [24] = 0x80, 0x3B, 0xE3, 0x19 };
+	memcpy(kv_lora, old, sizeof old);
+	kv_lora_len = 28;
+	lora_beacon_load(&k);
+	CHECK(k.when == 2 && k.power == 1 && k.each == 1 && strcmp(k.comment, "Old") == 0 && k.custom_hz == 0x19E33B80u);
+	kv_lora_len = 21;
+	lora_beacon_load(&k);
+	CHECK(k.when == 2 && strcmp(k.comment, "Old") == 0 && k.custom_hz == 0);
+	strcpy(k.comment, link);
+	memcpy(kv_lora, &k, sizeof k);
+	kv_lora_len = sizeof k;
+	lora_beacon_load(&c);
+	CHECK(memcmp(&c, &k, sizeof k) == 0);
+	kv_lora_len = -1;
+}
+
 static void test_lora_background(void)
 {
 	lora_setup(0);
@@ -2692,6 +2741,7 @@ int main(void)
 	test_msg_poll();
 #endif
 #if CONFIG_LORA_TX
+	test_lora_comment();
 	test_lora_background();
 #endif
 	test_dmr_position();

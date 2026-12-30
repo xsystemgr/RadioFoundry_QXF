@@ -116,12 +116,13 @@ continuation keeps the reserved bytes and the header length as it found them.
 | 0x1D00 | Zone tags | record list | 0x1D00-0x1DFF: reserved for per-zone mode records ([channel-modes.md](channel-modes.md) 5.6) | none | none yet |
 | 0x1E00 | OOK remotes | record list | 0x1E00-0x1E0F: OOK remote memory n ([ook.md](ook.md)) | none | OOK remotes in the build (`CONFIG_OOK`) |
 | 0x1E10 | TETRA memories | record list | 0x1E10-0x1E1F: TETRA memory n ([tetra.md](tetra.md#memories)) | none | TETRA in the build (`CONFIG_TETRA`) |
-| 0x1E20 | FM radio memories | record list | 0x1E20-0x1E33: FM radio memory n; 0x1E3F: the station played last ([airband-and-broadcast.md](airband-and-broadcast.md#46-fm-radio)) | none | the FM radio in the build (`CONFIG_FM_RADIO`) |
+| 0x1E20 | FM radio memories | record list | 0x1E20-0x1E33: FM radio memory n; 0x1E3E: 1 = a station isn't followed to its other frequencies; 0x1E3F: the station played last ([airband-and-broadcast.md](airband-and-broadcast.md#46-fm-radio)) | none | the FM radio in the build (`CONFIG_FM_RADIO`) |
 | 0x1E50 | OOK timers | record | When the OOK remotes are sent ([ook.md](ook.md#5-timers)) | none | OOK remotes and the clock in the build (`CONFIG_OOK`, `CONFIG_CLOCK`) |
 | 0x1E40 | Pager | record | The pager's frequency, RICs, flags and time zone ([pocsag.md](pocsag.md#7-the-pager)) | none | POCSAG in the build (`CONFIG_POCSAG`) |
 | 0x1E48 | D-STAR reflector | record | A u32, the reflector linked last: command 4 in bits 0-2, network in 3-7 (REF, XRF, DCS, XLX), number in 8-17, module in 18-22 ([dstar.md](dstar.md#21-gateway-commands)) | none | D-STAR in the build (`CONFIG_DSTAR_COMMANDS`) |
 | 0x1E60 | SSB memories | record | Up to 16 of u32: the mode in the 2 high bits, the frequency in 10 Hz units in the rest ([ssb.md](ssb.md#5-keys)) | none | the SSB and CW tool (`CONFIG_APPS`) |
-| 0x1E68 | LoRa APRS | record | The beacon's interval, power level, flags and comment share, a byte each, and 17 bytes of comment (`settings_kept_t` in `apps/lora.c`, [lora.md](lora.md#3-the-screen)) | none | the LoRa APRS tool with `CONFIG_LORA_TX` |
+| 0x1E68 | LoRa APRS | record | The beacon's interval, power level, flags and comment share, a byte each, a u32 of custom frequency and 41 bytes of comment (`lora_beacon_cfg_t`; the older records of 21 and 28 bytes, with 17 of comment first, are read too; [lora.md](lora.md#3-the-screen)) | none | the LoRa APRS tool with `CONFIG_LORA_TX` |
+| 0x1E78 | Quick messages | record list | 0x1E78-0x1E7F: the user's own message n, up to 67 bytes of text as a channel name's, no terminator. The first absent or empty one ends the list. The composer shows them before the presets | none | messages in the build (`CONFIG_DMR_SMS` or `CONFIG_APRS_AFSK`) |
 | 0x1E70 | TETRAPOL | record | The control channel (u32, Hz), the group heard (u16, 0 all), 1 for channels 12.5 kHz apart, a zero byte ([tetrapol.md](tetrapol.md#3-what-it-does)) | none | the TETRAPOL tool (`CONFIG_APPS`) |
 
 **Radio's own copy** is the setting's field in the settings store ([settings-store.md](settings-store.md) 3). Every

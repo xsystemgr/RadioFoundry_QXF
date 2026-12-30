@@ -47,7 +47,7 @@ is `tools/bringup.py list --radio <id>`.
 | `tone_burst_key` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | not recorded |
 | `dtmf` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | pass, needs re-run | ✕ | not recorded |
 | `vox` | not written | not recorded | not recorded | not written | not recorded | not recorded | pass, needs re-run | not written | not written |
-| `battery_save` | pass (seed) | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | partial, needs re-run | not recorded |
+| `battery_save` | pass (seed) | pass (seed) | not recorded | not recorded | not recorded | not recorded | off | partial, needs re-run | not recorded |
 | `am_rx` | not recorded | ✕ | not recorded | ✕ | ✕ | ✕ | ✕ | ✕ | not recorded |
 | `bcast_fm` | not recorded | ✕ | not recorded | not written | ✕ | ✕ | ✕ | ✕ | not recorded |
 | `fm_radio` | not recorded | ✕ | not recorded | not written | ✕ | ✕ | ✕ | ✕ | not recorded |
@@ -85,7 +85,7 @@ is `tools/bringup.py list --radio <id>`.
 | `dmr_data_privacy` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `dmr_talker_alias` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `dmr_gps` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | off | not recorded |
-| `dmr_emergency` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass | pass | not recorded |
+| `dmr_emergency` | not recorded | pass (seed) | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `dmr_roaming` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `dmr_trunk` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `dmr_trunk_tx` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
@@ -121,7 +121,7 @@ is `tools/bringup.py list --radio <id>`.
 | `dmr_lrrp` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | off | not recorded |
 | `dmr_udp_compress` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | partial, needs re-run | not recorded |
 | `dmr_confirmed` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | partial | not recorded |
-| `sfr` | off | pass (seed) | pass (seed) | not recorded | ✕ | not recorded | ✕ | partial | off |
+| `sfr` | off | pass (seed) | pass (seed) | not recorded | ✕ | not recorded | ✕ | partial, needs re-run | off |
 | `sfr_dualpath_rx` | off | not recorded | not recorded | not recorded | ✕ | not recorded | not recorded | not recorded | off |
 | `sfr_cwid` | off | not recorded | not recorded | not recorded | ✕ | not recorded | pass, needs re-run | pass, needs re-run | off |
 | `aprs` | pass (seed) | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | partial, needs re-run | not recorded |
@@ -142,14 +142,14 @@ is `tools/bringup.py list --radio <id>`.
 | `hotspot_history` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | off | not recorded |
 | `split_duplex` | off | pass (seed) | pass (seed) | not written | not written | not recorded | partial, needs re-run | not written | off |
 | `debuglink` | pass (seed) | pass (seed) | pass (seed) | pass (seed) | pass (seed) | not recorded | pass, needs re-run | partial, needs re-run | not recorded |
-| `task_stacks` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | pass | not recorded |
+| `task_stacks` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `cps_openfw` | not recorded | pass (seed) | not recorded | pass (seed) | pass (seed) | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `cps_fast` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `stub_entry` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `crash_log` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `crash_screen` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | ✕ | not recorded |
 | `crash_report` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | ✕ | not recorded |
-| `watchdog` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | pass | not recorded |
+| `watchdog` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `support_info` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `fault_trace` | not recorded | ✕ | not recorded | not recorded | ✕ | ✕ | ✕ | not recorded | not recorded |
 | `usb_network` | ✕ | off | ✕ | ✕ | not recorded | off | off | ✕ | ✕ |
@@ -169,13 +169,13 @@ is `tools/bringup.py list --radio <id>`.
 | `mdns` | off | off | not recorded | not recorded | not recorded | off | off | off | off |
 | `tftp` | off | off | not recorded | not recorded | not recorded | off | off | off | off |
 | `tftp_iddb` | off | off | not recorded | not recorded | not recorded | off | off | off | off |
-| `dmr_iddb` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | ✕ | not recorded |
+| `dmr_iddb` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | ✕ | not recorded |
 | `iddb_compact` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `snmp` | off | off | not recorded | not recorded | not recorded | off | off | off | off |
 | `net_ppp` | off | off | pass (seed) | pass (seed) | off | off | off | off | off |
 | `ui_navigation` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `key_lock` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | ✕ | not recorded |
-| `channel_knob` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass | pass | not recorded |
+| `channel_knob` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | pass, needs re-run | not recorded |
 | `ui_settings` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | partial, needs re-run | ✕ | not recorded |
 | `diag` | off | not recorded | not recorded | not recorded | not recorded | not recorded | pass, needs re-run | ✕ | off |
 | `backlight_test` | off | off | off | off | off | off | off | ✕ | off |
@@ -321,7 +321,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `RX_EXT` | ● | ● | ● | ● | … | ● | … | ● | ● |
 | `VOX` | … | ● | ● | … | ● | ● | ● | … | … |
 | `REF_TRIM` | ● | ● | ● | ● | ● | ● | ● | ● | ● |
-| `BATTERY_SAVE` | ● | ● | ● | ● | ● | ● | ● | ● | ● |
+| `BATTERY_SAVE` | ● | ● | ● | ● | ● | ● | ○ | ● | ● |
 | `VIBRATE` | ? | ✕ | ● | ✕ | ✕ | ✕ | ✕ | ✕ | … |
 | `GPS` | ● | ● | ✕ | ● | ● | ● | ● | ✕ | ✕ |
 | `AUDIO_PROBE` | … | ○ | … | … | … | ○ | ○ | … | … |
@@ -412,7 +412,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | What the DMR signal received says about itself, Tools > DMR monitor: addresses, privacy type and key ID, system, slot, color code, bursts, level, bit errors | `DMR_MONITOR` | ~3,000 | ~70 | Off on the MD-9600: no flash left in its images of other languages. Host tests only, not tried on air ([dmr-voice.md](spec/dmr-voice.md)) |
 | RF waterfall, Tools > Panorama: 64 bins swept around the channel, 160 kHz to 6.4 MHz wide, spectrum and waterfall | `PANORAMA` | 2,820* | 2,580 | DM-1701 and UV380: in the release profiles only (measured in scanner), the full image has no flash left. The rows live in the air modes' idle block ([panorama.md](spec/panorama.md)) |
 | Tools kept in the data flash and run from RAM while open: Weather 433, Ships AIS, Marine DSC, Aircraft ACARS, SSB and CW, FT8, 406 beacons, TETRAPOL, and SSTV where its switch is off; the GPS's last position kept and its orbits given at power-on | `APPS` | — | — | On on the DM-32UV only: needs an executable window (`hal_vocoder_t.window`) and an apps area in the data flash. No DMR voice while one is open ([apps.md](spec/apps.md), [gps-aid.md](spec/gps-aid.md)) |
-| LoRa APRS, Tools > LoRa APRS: stations heard, position by hand, at an interval or as you move, messages with acknowledgment | `LORA_TX` | — | — | On on the DM-32UV only: the FM transceiver makes and reads the chirps, there is no LoRa chip. A tool in the data flash, so it needs `APPS` and works while it is open. Tried on air at 500 mW with RF set-up A; higher power, set-up B and the GPS outdoors not yet ([lora.md](spec/lora.md)) |
+| LoRa APRS, Tools > LoRa APRS: stations heard, position by hand, at an interval or as you move, messages with acknowledgment | `LORA_TX` | — | — | On on the DM-32UV only: the FM transceiver makes and reads the chirps, there is no LoRa chip. A tool in the data flash, so it needs `APPS` and works while it is open. Tried on air at 500 mW with RF set-up A, and received by a gateway from set-up B; the GPS outdoors not yet ([lora.md](spec/lora.md)) |
 | SSTV receive, Tools > SSTV: Robot 36/72, Martin M1/M2, Scottie S1/S2/DX, PD90/120/180 pictures from the FM channel | `SSTV` | 5,184* | — | Measured in the scanner profile. Needs `APRS_RX` (shares its FM receive audio). 16 KB of the air modes' idle block for the picture. DM-1701 and UV380: in the scanner profile only ([sstv.md](spec/sstv.md)) |
 | D-STAR DV voice: lyra XE1POC's header, frames, slow data and engine (GPL-3.0-or-later) on the air interface, the 2400 bit/s MBE codec for the voice, the VFO's D-STAR mode and D-STAR channels (UR, RPT1, RPT2) | `DSTAR` | 14,100 | 424 | Needs a board with an air interface provider (`board.air`); turns `MBE2400` on. Runs in P25's idle memory, as M17. Host tests only, not yet tried on air ([dstar.md](spec/dstar.md)). Sizes on the MD-UV380, the codec included |
 | D-STAR reflectors from the radio: link, unlink, ask and echo as the next transmission's URCALL | `DSTAR_COMMANDS` | ~1,500 | — | Needs `DSTAR`. Not tried against a gateway ([dstar.md](spec/dstar.md) 2.1) |

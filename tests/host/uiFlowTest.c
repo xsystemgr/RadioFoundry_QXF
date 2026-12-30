@@ -86,7 +86,7 @@ static const flow_t flows_apps[] = {
 	{ "TETRAPOL opens", "", APP_AT("up up"), "screen=app shows=TETRAPOL shows=All_groups shows=390-400", 5, false },
 	{ "TETRAPOL: a frequency typed", APP_AT("up up") " ctx", "3 9 2 1", "screen=app shows=392.1", 4, false },
 	{ "TETRAPOL: a digit taken back, then out", APP_AT("up up") " ctx", "3 back back", "screen=tools", 3, false },	// # forgets what the last one typed: the simulator doesn't clear an app's memory
-	{ "A tool of another build says so", "", APP_AT("up up up up up up"), "screen=app shows=The_tools_are_of", 9, false },
+	{ "A tool of another build says so", "", APP_AT("up up up up up up"), "screen=app shows=The_tools_are_of shows=12345678_9abcdef0", 9, false },
 	{ "A damaged tool says so", "", APP_AT("up up up up up"), "screen=app shows=Install_the_tools_again", 8, false },
 	{ "A tool: Home from it", APP_AT("up up up up up up up up up"), "long:back", "screen=home", 1, false },
 };
@@ -191,12 +191,12 @@ static const flow_t flows_ysf[] = {
 	  "ok ok ok ok ok ok", "focus=Data_type shows=DN hides=narrow", 6, false },
 	{ "YSF DG-ID: saved with the channel", "ysf dlmode:ysf ok 5 up up up ok down down down ok 4 2 ok", "long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 1, true },
-	{ "E Mode: DMR to YSF where the radio runs it", "ysf ok 5 ok down down", "ok",
+	{ "E Mode: DMR to YSF where the radio runs it", "ysf ok 5 ok down down", "mode",
 	  "focus=Mode shows=YSF shows=DG-ID shows=DN hides=Color_code", 1, false },
-	{ "E Mode: no YSF where the radio doesn't run it", "ok 5 ok down down", "ok", "focus=Mode shows=FM", 1, false },
-	{ "E Mode: DMR channel saved as YSF", "ysf ok 5 ok down down ok", "long:ok",
+	{ "E Mode: no YSF where the radio doesn't run it", "ok 5 ok down down", "mode", "focus=Mode shows=FM", 1, false },
+	{ "E Mode: DMR channel saved as YSF", "ysf ok 5 ok down down mode", "long:ok",
 	  "screen=channel writes=1 toast=Saved_channel_3 shows=YSF shows=DG-ID", 1, true },
-	{ "E Mode: the saved YSF channel opens as YSF", "ysf ok 5 ok down down ok long:ok back back back", "ok 5 ok",
+	{ "E Mode: the saved YSF channel opens as YSF", "ysf ok 5 ok down down mode long:ok back back back", "ok 5 ok",
 	  "screen=channel shows=YSF shows=DG-ID hides=Color_code", 3, false },
 	{ "stored YSF channel: its block", "chkind:3,ysf", "ok 5 ok", "screen=channel shows=YSF shows=DG-ID shows=DN", 3,
 	  false },
@@ -269,7 +269,7 @@ static const flow_t flows[] = {
 	{ "FM radio: Up held on a VFO station searches the next", "bcast dlvfo:97500000", "long:up wait:1000",
 	  "screen=fmradio shows=98.0 shows=RADIO", 1, false },
 #if CONFIG_TETRA
-	{ "Mode tile on a VFO station: TETRA", "bcast dlvfo:97500000", "quick 4", "screen=quick toast=VFO:_TETRA", 2, false },
+	{ "Mode tile on a VFO station: TETRA", "bcast dlvfo:97500000", "quick vmode", "screen=quick toast=VFO:_TETRA", 2, false },
 #endif
 	{ "FM radio: # saves the station with its name", "bcast " FMR_OPEN " up wait:1000", "ctx",
 	  "screen=fmradio toast=Saved_in_memory_1", 1, true },
@@ -283,6 +283,14 @@ static const flow_t flows[] = {
 	  "screen=fmradio-mems toast=Deleted hides=RADIO", 2, true },
 	{ "FM radio: an empty memory asks for the name", "bcast " FMR_OPEN " up wait:1000 ok down", "ok ok",
 	  "screen=fmradio-mems toast=Saved shows=RADIO", 2, true },
+	{ "FM radio: the stations here, with their names", "bcast " FMR_OPEN, "ok up up ok wait:1000",
+	  "screen=fmradio-found shows=Search_again shows=UNA_FM shows=94.2 shows=102.8", 4, false },
+	{ "FM radio: one of them plays", "bcast " FMR_OPEN " ok up up ok wait:1000", "down down ok wait:1000",
+	  "screen=fmradio shows=98.0 shows=RADIO", 3, false },
+	{ "FM radio: one of them saved", "bcast " FMR_OPEN " ok up up ok wait:1000", "down ctx",
+	  "screen=fmradio-found toast=Saved_in_memory_1 shows=M1__94.2", 2, true },
+	{ "FM radio: the station isn't followed", "bcast " FMR_OPEN " ok up", "ok",
+	  "screen=fmradio-mems focus=Follow_station shows=Off", 1, true },
 #endif
 #if CONFIG_PANORAMA
 	// Tools > Panorama: the last tool where there is no TETRA, the one before it where there is
@@ -316,11 +324,11 @@ static const flow_t flows[] = {
 	{ "TETRA direct channel: PTT", "tetra:direct chkind:3,dmo,Direct_1 dlpos:3", "ptt", "shows=Direct_1 toast=TETRA:_receive_only", 1, false },
 	{ "TETRA channel: the tool over it", "tetra:idle chkind:3,tmo,Network_A dlpos:3", "ok 6 up ok back", "hides=No_sound", 5, false },
 	{ "TETRA channel: in the channel editor", "tetra:idle chkind:3,tmo,Network_A", "ok 5 ok", "screen=channel shows=TETRA_TMO shows=RX hides=Color_code hides=TX_power", 3, false },
-	{ "E Mode: a channel saved as TETRA", "tetra:idle ok 5 ok down down ok", "long:ok", "screen=channel writes=1 toast=Saved_channel_3 shows=TETRA_TMO", 1, true },
-	{ "E Mode: TETRA direct mode after it", "tetra:idle ok 5 ok down down ok", "ok", "focus=Mode shows=TETRA_DMO", 1, false },
-	{ "E Mode: no TETRA where the radio has no receiver", "tetra:none ok 5 ok down down", "ok", "focus=Mode shows=FM", 1, false },
+	{ "E Mode: a channel saved as TETRA", "tetra:idle ok 5 ok down down mode", "long:ok", "screen=channel writes=1 toast=Saved_channel_3 shows=TETRA_TMO", 1, true },
+	{ "E Mode: TETRA direct mode after it", "tetra:idle ok 5 ok down down mode", "mode", "focus=Mode shows=TETRA_DMO", 1, false },
+	{ "E Mode: no TETRA where the radio has no receiver", "tetra:none ok 5 ok down down", "mode", "focus=Mode shows=FM", 1, false },
 	{ "TETRA groups", "tetra:idle ok 6 up ok", "ok", "screen=tetra-groups", 1, false },
-	{ "TETRA: add a group from its row", "tetra:idle ok 6 up ok ok down down down down down down", "ok 7 0 1 ok", "screen=tetra-groups shows=[x]_701", 5, false },
+	{ "TETRA: add a group from its row", "tetra:idle ok 6 up ok ok down down down down down down", "ok 7 0 1 ok", "screen=tetra-groups shows=[1]_701", 5, false },
 	{ "TETRA: the cell changes at first", "tetra:idle ok 6 up ok ok down down down down down", "", "screen=tetra-groups focus=Change_cell shows=On", 1, false },
 	{ "TETRA: OK on Change cell turns it off", "tetra:idle ok 6 up ok ok down down down down down", "ok", "screen=tetra-groups focus=Change_cell hides=On", 1, false },
 	{ "TETRA: and OK again turns it on", "tetra:idle ok 6 up ok ok down down down down down ok", "ok", "screen=tetra-groups focus=Change_cell shows=On", 1, false },
@@ -360,13 +368,13 @@ static const flow_t flows[] = {
 	{ "TETRA: back to it", "tetra:direct ok 6 up ok ok down down ok ok ok tetra:idle", "ok", "screen=tetra shows=433.5", 1, false },
 	{ "TETRA: the memories scanned", "tetra:direct ok 6 up ok ok down down ok ok ok back up ok", "1", "screen=tetra shows=Scanning", 1, false },
 	{ "TETRA: a memory deleted", "tetra:direct ok 6 up ok ok down down ok ok ok ctx", "3", "screen=tetra-mems hides=DMO", 1, false },
-	{ "TETRA: from the VFO, PTT says why not", "ok 4 up ok quick 4 back quick 4 back", "ptt", "screen=tetra toast=TETRA:_receive_only", 1, false },
-	{ "TETRA: Back to the VFO, in FM", "ok 4 up ok quick 4 back quick 4 back", "back ok", "screen=home mode=fm vfo=1", 2, false },
+	{ "TETRA: from the VFO, PTT says why not", "ok 4 up ok quick vmode back quick vmode back", "ptt", "screen=tetra toast=TETRA:_receive_only", 1, false },
+	{ "TETRA: Back to the VFO, in FM", "ok 4 up ok quick vmode back quick vmode back", "back ok", "screen=home mode=fm vfo=1", 2, false },
 	{ "TETRA: from the VFO on its frequency, set", "tetra:idle ok 6 up ok ok down ok", "3", "screen=tetra-search shows=VFO_freq", 1, false },
-	{ "TETRA: from the VFO on the last cell", "tetra:idle ok 6 up ok ok down ok back back back ok back back back ok 4 up ok quick 4 back quick 4", "back", "screen=tetra hides=146.520", 1, false },
-	{ "TETRA: from the VFO on its frequency", "tetra:idle ok 6 up ok ok down ok 3 back back back ok back back back ok 4 up ok quick 4 back quick 4", "back", "screen=tetra hides=391.0125", 1, false },
-	{ "TETRA: from the VFO, once accepted", "ok 4 up ok quick 4 back quick 4", "back", "screen=tetra", 1, false },
-	{ "TETRA: the VFO's mode goes on to FM", "ok 4 up ok quick 4 back quick 4 4", "back", "screen=home mode=fm vfo=1", 1, false },
+	{ "TETRA: from the VFO on the last cell", "tetra:idle ok 6 up ok ok down ok back back back ok back back back ok 4 up ok quick vmode back quick vmode", "back", "screen=tetra hides=146.520", 1, false },
+	{ "TETRA: from the VFO on its frequency", "tetra:idle ok 6 up ok ok down ok 3 back back back ok back back back ok 4 up ok quick vmode back quick vmode", "back", "screen=tetra hides=431.0125", 1, false },
+	{ "TETRA: from the VFO, once accepted", "ok 4 up ok quick vmode back quick vmode", "back", "screen=tetra", 1, false },
+	{ "TETRA: the VFO's mode goes on to FM", "ok 4 up ok quick vmode back quick vmode vmode", "back", "screen=home mode=fm vfo=1", 1, false },
 	{ "TETRA: open at power off, open again", "tetra:idle ok 6 up ok", "reboot", "screen=tetra", 0, false },
 	{ "TETRA: from its options too", "tetra:idle ok 6 up ok ok down ok", "reboot", "screen=tetra", 0, false },
 	{ "TETRA: Back after it is Home", "tetra:idle ok 6 up ok reboot", "back ok", "screen=home", 2, false },
@@ -457,6 +465,7 @@ static const flow_t flows[] = {
 	{ "NXDN home: scrambled call on a stored channel",
 	  "chkind:3,nxdn,COUNTY_NXDN dlpos:3 dlmode:nxdn", "nxdnrx:1234,7,p",
 	  "screen=home shows=COUNTY_NXDN shows=ENC shows=ID_1234 shows=TG_7 hides=Encrypted:_not_played", 0, false },
+	{ "NXDN caller's name from the ID database", "dlmode:nxdn iddb:Q4NXD_Ann nxdnrx:1234,7,p", "", "shows=Q4NXD_Ann hides=ID_1234", 0, false },
 	{ "NXDN home: scrambled call without a matching key", "dlmode:nxdn", "nxdnrx:1234,7,e",
 	  "screen=home shows=Encrypted:_not_played hides=ID_1234", 0, false },
 	{ "NXDN channel: bandwidth is FM only", "dlmode:nxdn", "quick 8", "mode=nxdn toast=FM_only:_this_is_NXDN", 2, false },
@@ -544,27 +553,27 @@ static const flow_t flows[] = {
 	{ "P25 new from current, saved", "dlmode:p25", "ok 5 up up up ok long:ok", "writes=1 toast=Saved_as_channel_41",
 	  7, true },
 	// Mode on a P25 channel makes it a plain FM one
-	{ "P25 channel's mode to FM", "dlmode:p25 ok 5 up up up ok down down", "ok", "shows=FM hides=NAC", 1,
+	{ "P25 channel's mode to FM", "dlmode:p25 ok 5 up up up ok down down", "mode", "shows=FM hides=NAC", 1,
 	  false },
 	// A slip on Mode is taken back by stepping on: FM, DMR, then P25 again with its NAC
-	{ "P25 channel's mode: back to P25", "dlmode:p25 ok 5 up up up ok down down", "ok ok ok",
+	{ "P25 channel's mode: back to P25", "dlmode:p25 ok 5 up up up ok down down", "mode mode mode",
 	  "focus=Mode shows=P25 shows=NAC shows=293", 3, false },
 	// A stored P25 channel: the same steps leave nothing to save
-	{ "stored P25 channel: Mode steps back to P25", "chkind:3,p25 ok 5 ok down down", "ok ok ok long:ok",
+	{ "stored P25 channel: Mode steps back to P25", "chkind:3,p25 ok 5 ok down down", "mode mode mode long:ok",
 	  "focus=Mode shows=P25 shows=NAC toast=No_changes_to_save", 4, false },
-	{ "stored P25 channel made DMR: a change", "chkind:3,p25 ok 5 ok down down ok ok", "back",
+	{ "stored P25 channel made DMR: a change", "chkind:3,p25 ok 5 ok down down mode mode", "back",
 	  "screen=discard shows=Discard_the_changes", 1, false },
 	// Saving it as FM takes its P25 settings away: asked first, keep editing the default
-	{ "stored P25 channel as FM: Save asks", "chkind:3,p25 ok 5 ok down down ok", "long:ok",
+	{ "stored P25 channel as FM: Save asks", "chkind:3,p25 ok 5 ok down down mode", "long:ok",
 	  "screen=discard shows=Save_as_FM? shows=P25_settings_will_be shows=removed shows=Yes,_save focus=No,_keep_editing writes=0", 1, false },
-	{ "stored P25 channel as FM: keep editing", "chkind:3,p25 ok 5 ok down down ok long:ok", "ok",
+	{ "stored P25 channel as FM: keep editing", "chkind:3,p25 ok 5 ok down down mode long:ok", "ok",
 	  "screen=channel focus=Mode shows=FM", 1, false },
-	{ "stored P25 channel as FM: Back keeps editing", "chkind:3,p25 ok 5 ok down down ok long:ok", "back",
+	{ "stored P25 channel as FM: Back keeps editing", "chkind:3,p25 ok 5 ok down down mode long:ok", "back",
 	  "screen=channel focus=Mode shows=FM", 1, false },
-	{ "stored P25 channel as FM: yes saves", "chkind:3,p25 ok 5 ok down down ok long:ok", "down ok",
+	{ "stored P25 channel as FM: yes saves", "chkind:3,p25 ok 5 ok down down mode long:ok", "down ok",
 	  "screen=channel writes=1 toast=Saved_channel_3 shows=FM hides=NAC", 2, true },
 	// Save as new channel takes nothing from the stored one: not asked
-	{ "stored P25 channel as FM: a new channel isn't asked", "chkind:3,p25 ok 5 ok down down ok", "up up up ok",
+	{ "stored P25 channel as FM: a new channel isn't asked", "chkind:3,p25 ok 5 ok down down mode", "up up up ok",
 	  "screen=channel writes=1 toast=Saved_as_channel_41", 4, true },
 #if CONFIG_NXDN
 	// The same from NXDN: its RAN and rate, no color code or timeslot; an ID past NXDN's range is refused
@@ -577,50 +586,49 @@ static const flow_t flows[] = {
 	  "ok 7 0 0 0 0 ok", "toast=NXDN_IDs_go_up_to_65519", 7, false },
 	{ "NXDN RAN: saved with the channel", "dlmode:nxdn ok 5 up up up ok down down down ok 1 7 ok", "long:ok",
 	  "writes=1 toast=Saved_as_channel_41", 1, true },
-	{ "NXDN channel's mode: back to NXDN", "dlmode:nxdn ok 5 up up up ok down down", "ok ok ok",
+	{ "NXDN channel's mode: back to NXDN", "dlmode:nxdn ok 5 up up up ok down down", "mode mode mode",
 	  "focus=Mode shows=NXDN shows=RAN", 3, false },
 	// dPMR is a mode of its own: no RAN or rate rows, and no NXDN limit on the ID
-	{ "NXDN to dPMR and saved", "nxdn chkind:3,nxdn ok 5 ok down down ok", "long:ok",
+	{ "NXDN to dPMR and saved", "nxdn chkind:3,nxdn ok 5 ok down down mode", "long:ok",
 	  "screen=channel writes=1 toast=Saved_channel_3 shows=dPMR hides=RAN hides=Rate", 1, true },
-	{ "stored dPMR channel opens as dPMR", "nxdn chkind:3,nxdn ok 5 ok down down ok long:ok back back back", "ok 5 ok",
+	{ "stored dPMR channel opens as dPMR", "nxdn chkind:3,nxdn ok 5 ok down down mode long:ok back back back", "ok 5 ok",
 	  "screen=channel shows=dPMR hides=RAN hides=Rate", 3, false },
-	{ "dPMR ID: a DMR ID is taken", "nxdn chkind:3,nxdn ok 5 ok down down ok down down down down down down",
+	{ "dPMR ID: a DMR ID is taken", "nxdn chkind:3,nxdn ok 5 ok down down mode down down down down down down",
 	  "ok 1 0 0 0 0 0 1 ok", "shows=1000001 hides=NXDN_IDs_go_up", 9, false },
-	{ "stored NXDN channel as FM: Save asks", "chkind:3,nxdn ok 5 ok down down ok", "long:ok",
+	{ "stored NXDN channel as FM: Save asks", "chkind:3,nxdn ok 5 ok down down mode", "long:ok",
 	  "screen=discard shows=Save_as_FM? shows=NXDN_settings_will_be shows=removed writes=0", 1, false },
 	// Where the radio runs P25 and NXDN, Mode steps through every mode: DMR, P25 with the default NAC, NXDN with
 	// RAN 1 at 9600, FM, and DMR again with nothing to save
-	{ "E Mode: DMR to P25", "p25 nxdn ok 5 ok down down", "ok", "focus=Mode shows=P25 shows=NAC shows=293", 1,
+	{ "E Mode: DMR to P25", "p25 nxdn ok 5 ok down down", "mode", "focus=Mode shows=P25 shows=NAC shows=293", 1,
 	  false },
-	{ "E Mode: P25 to NXDN", "p25 nxdn ok 5 ok down down", "ok ok", "focus=Mode shows=NXDN shows=RAN shows=9600",
+	{ "E Mode: P25 to NXDN", "p25 nxdn ok 5 ok down down", "mode mode", "focus=Mode shows=NXDN shows=RAN shows=9600",
 	  2, false },
-	{ "E Mode: NXDN to dPMR", "p25 nxdn ok 5 ok down down", "ok ok ok", "focus=Mode shows=dPMR hides=RAN hides=Rate", 3,
+	{ "E Mode: NXDN to dPMR", "p25 nxdn ok 5 ok down down", "mode mode mode", "focus=Mode shows=dPMR hides=RAN hides=Rate", 3,
 	  false },
-	{ "E Mode: dPMR to FM", "p25 nxdn ok 5 ok down down", "ok ok ok ok", "focus=Mode shows=FM hides=RAN hides=NAC", 4,
+	{ "E Mode: dPMR to FM", "p25 nxdn ok 5 ok down down", "mode mode mode mode", "focus=Mode shows=FM hides=RAN hides=NAC", 4,
 	  false },
-	{ "E Mode: round to DMR, nothing to save", "p25 nxdn ok 5 ok down down", "ok ok ok ok ok long:ok",
+	{ "E Mode: round to DMR, nothing to save", "p25 nxdn ok 5 ok down down", "mode mode mode mode mode long:ok",
 	  "focus=Mode shows=DMR toast=No_changes_to_save writes=0", 6, false },
-	{ "E Mode: no NXDN where the radio doesn't run it", "p25 ok 5 ok down down", "ok ok", "focus=Mode shows=FM", 2,
+	{ "E Mode: no NXDN where the radio doesn't run it", "p25 ok 5 ok down down", "mode mode", "focus=Mode shows=FM", 2,
 	  false },
 	// A channel made P25 or NXDN on the radio is saved as one, its NAC or RAN with it
-	{ "E Mode: DMR channel saved as P25", "p25 nxdn ok 5 ok down down ok", "long:ok",
+	{ "E Mode: DMR channel saved as P25", "p25 nxdn ok 5 ok down down mode", "long:ok",
 	  "screen=channel writes=1 toast=Saved_channel_3 shows=P25 shows=293", 1, true },
-	{ "E Mode: DMR channel saved as NXDN", "p25 nxdn ok 5 ok down down ok ok", "long:ok",
+	{ "E Mode: DMR channel saved as NXDN", "p25 nxdn ok 5 ok down down mode mode", "long:ok",
 	  "screen=channel writes=1 toast=Saved_channel_3 shows=NXDN shows=RAN", 1, true },
 	// Opened again it is a stored channel of the kind, the block read back
-	{ "E Mode: the saved P25 channel opens as P25", "p25 nxdn ok 5 ok down down ok long:ok back back back",
+	{ "E Mode: the saved P25 channel opens as P25", "p25 nxdn ok 5 ok down down mode long:ok back back back",
 	  "ok 5 ok", "screen=channel shows=P25 shows=NAC shows=293 hides=Color_code", 3, false },
-	{ "E Mode: the saved NXDN channel opens as NXDN", "p25 nxdn ok 5 ok down down ok ok long:ok back back back",
+	{ "E Mode: the saved NXDN channel opens as NXDN", "p25 nxdn ok 5 ok down down mode mode long:ok back back back",
 	  "ok 5 ok", "screen=channel shows=NXDN shows=RAN hides=Color_code", 3, false },
 	// An own ID typed in P25 past NXDN's range is kept when the Mode row makes the channel NXDN: Save refuses it
-	{ "E Mode: NXDN with an ID past 65519 not saved",
-	  "p25 nxdn ok 5 ok down down ok down down down down down down down ok 7 0 0 0 0 ok up up up up up up up ok",
+	{ "E Mode: NXDN with an ID past 65519 not saved", "p25 nxdn ok 5 ok down down mode down down down down down down down ok 7 0 0 0 0 ok up up up up up up up mode",
 	  "long:ok", "screen=channel focus=Mode shows=NXDN toast=NXDN_IDs_go_up_to_65519 writes=0", 1, false },
 	// A channel made P25 whose RX goes to the air band: AM there, no P25
-	{ "E Mode: a P25 channel's air band RX makes it AM", "am p25 nxdn ok 5 ok down down ok down down",
+	{ "E Mode: a P25 channel's air band RX makes it AM", "am p25 nxdn ok 5 ok down down mode down down",
 	  "ok 1 2 1 5 0 0 ok", "shows=121.500 shows=AM hides=NAC hides=P25", 8, false },
 	// A stored P25 channel made NXDN loses its P25 tag: asked first
-	{ "stored P25 channel as NXDN: Save asks", "p25 nxdn chkind:3,p25 ok 5 ok down down ok", "long:ok",
+	{ "stored P25 channel as NXDN: Save asks", "p25 nxdn chkind:3,p25 ok 5 ok down down mode", "long:ok",
 	  "screen=discard shows=Unsaved_Changes shows=P25_settings_will_be writes=0", 1, false },
 #endif
 #endif
@@ -1012,12 +1020,12 @@ static const flow_t flows[] = {
 	  "shows=121.500 shows=AM hides=Color_code", 8, false },
 	{ "E on a radio with AM: an air band RX makes the Mode AM", "am ok 5 up up ok down down down", "ok 1 2 1 5 0 0 ok",
 	  "shows=121.500 shows=AM hides=FM", 8, false },
-	{ "E on a radio with AM: Mode steps to AM outside the air band", "am ok 5 up up ok down down", "ok", "focus=Mode shows=AM hides=FM", 1, false },
-	{ "E on a radio with AM: past AM, DMR", "am ok 5 up up ok down down", "ok ok", "focus=Mode shows=DMR", 2, false },
-	{ "E on a radio with AM: an AM channel saved", "am ok 5 up up ok down down", "ok long:ok", "writes=1", 2, true },
-	{ "S VFO mode: AM after FM on a radio with AM", "am ok 4 up ok", "quick 4", "toast=VFO:_AM mode=fm shows=AM", 2, false },
-	{ "S VFO mode: DMR after AM", "am ok 4 up ok quick 4 back", "quick 4", "toast=VFO:_DMR mode=dmr", 2, false },
-	{ "S VFO in AM: Home's chip", "am ok 4 up ok quick 4 back", "", "screen=home shows=AM hides=Air_Band_AM hides=No_tone", 0, false },
+	{ "E on a radio with AM: Mode steps to AM outside the air band", "am ok 5 up up ok down down", "mode", "focus=Mode shows=AM hides=FM", 1, false },
+	{ "E on a radio with AM: past AM, DMR", "am ok 5 up up ok down down", "mode mode", "focus=Mode shows=DMR", 2, false },
+	{ "E on a radio with AM: an AM channel saved", "am ok 5 up up ok down down", "mode long:ok", "writes=1", 2, true },
+	{ "S VFO mode: AM after FM on a radio with AM", "am ok 4 up ok", "quick vmode", "toast=VFO:_AM mode=fm shows=AM", 2, false },
+	{ "S VFO mode: DMR after AM", "am ok 4 up ok quick vmode back", "quick vmode", "toast=VFO:_DMR mode=dmr", 2, false },
+	{ "S VFO in AM: Home's chip", "am ok 4 up ok quick vmode back", "", "screen=home shows=AM hides=Air_Band_AM hides=No_tone", 0, false },
 	{ "E on a radio with AM: OK on the Mode row keeps it AM", "am ok 5 up up ok down down down ok 1 2 1 5 0 0 ok up",
 	  "ok", "toast=Air_band:_receive_only shows=AM hides=FM hides=Color_code hides=RX_CTCSS", 1, false },
 #endif
@@ -1067,19 +1075,19 @@ static const flow_t flows[] = {
 	  "toast=Saved_channel_3 writes=1", 2, true },
 	{ "E no transmit band: new RX keeps DMR, RX only", "rxonly ok 5 ok down down down", "ok 4 4 6 0 0 0 ok long:ok",
 	  "toast=Saved_channel_3 writes=1 hides=FM shows=446.000", 9, true },
-	{ "E no transmit band: DMR after the new RX", "rxonly ok 5 ok down down ok down", "ok 1 4 6 5 2 0 ok up ok long:ok",
+	{ "E no transmit band: DMR after the new RX", "rxonly ok 5 ok down down mode down", "ok 1 4 6 5 2 0 ok up mode long:ok",
 	  "toast=Saved_channel_3 writes=1 hides=FM shows=146.520", 11, true },
 	{ "E a name to save", "ok 5 ok ok quick quick quick quick quick quick quick quick quick quick", "ok long:ok",
 	  "toast=Give_it_a_name writes=0", 2, false },
 	{ "E nothing changed to save", "ok 5 ok", "long:ok", "toast=No_changes writes=0", 1, false },
-	{ "E go to it asks for a save first", "ok 5 ok down down ok", "up up up up up" CE_SHARE_UP " ok",
+	{ "E go to it asks for a save first", "ok 5 ok down down mode", "up up up up up" CE_SHARE_UP " ok",
 	  "toast=Save_first screen=channel",
 	  6 + CE_SHARE_PRESS, false },
 #if CONFIG_ZONE_SHARE
-	{ "E share asks for a save first", "ok 5 ok down down ok", "up up up up up ok",
+	{ "E share asks for a save first", "ok 5 ok down down mode", "up up up up up ok",
 	  "toast=Save_first screen=channel zs_sends=0", 6, false },
 #endif
-	{ "E saved: Back leaves without asking", "ok 5 ok down down ok", "long:ok back", "screen=channels writes=1", 2,
+	{ "E saved: Back leaves without asking", "ok 5 ok down down mode", "long:ok back", "screen=channels writes=1", 2,
 	  true },
 	{ "E save as new takes the next free number", "ok 5 ok up ok", "ok", "toast=Saved_as_channel_42 writes=2", 1, true },
 	{ "E the new channel is in the list", "ok 5 up up up ok long:ok", "back up", "focus=41_COUNTY_DMR_2", 2, true },
@@ -1143,7 +1151,7 @@ static const flow_t flows[] = {
 	  "freq=446000000 txfreq=446000000", 8, false },
 	{ "18 VFO split: Home digits start fresh after Split", "ok 4 up ok quick 5 1 4 7 long:back", "1 4 6 0 0 0 ok",
 	  "freq=146000000", 7, false },
-	{ "18 VFO split on DMR: tile 6", "ok 4 up ok quick 4", "6 up ok", "mode=dmr txfreq=147120000", 3, false },
+	{ "18 VFO split on DMR: tile 6", "ok 4 up ok quick vmode", "6 up ok", "mode=dmr txfreq=147120000", 3, false },
 	{ "18 VFO split: transmitting shows the TX frequency", "ok 4 up ok quick 5 up ok back", "pttdown",
 	  "shows=147.120", 1, false },
 	{ "18 a channel keeps Monitor", "down", "quick 5", "hides=TX_freq hides=TXFreq txfreq=147660000", 2, false },
@@ -1301,11 +1309,11 @@ static const flow_t flows[] = {
 #endif
 	{ "S number typed", "", "ok 7 3 down down ok 3 ok", "sq=5 set12=3", 8, false },
 	{ "S voice prompts not built", "ok 7 1 down down down down down down down down down", "ok", "toast=Voice_prompts", 1, false },
-	{ "S mode tile in the VFO", "ok 4 up ok", "quick 4", "toast=VFO:_DMR mode=dmr temporary=0 vfo=1", 2, false },
+	{ "S mode tile in the VFO", "ok 4 up ok", "quick vmode", "toast=VFO:_DMR mode=dmr temporary=0 vfo=1", 2, false },
 	{ "S Copy to VFO key", "", "copykey", "vfo=1 screen=home toast=Copied_to_VFO", 1, false },
 	{ "S Copy to VFO key, long press", "", "long:copykey", "vfo=1 toast=Copied_to_VFO", 1, false },
 	{ "S Copy to VFO key in the VFO", "ok 4 up ok", "copykey", "vfo=1 toast=Already_in_VFO", 1, false },
-	{ "S Copy to VFO: tile 4 in the VFO is Mode", "copykey", "quick 4", VFO_AFTER_LAST " mode=fm vfo=1", 2, false },
+	{ "S Copy to VFO: tile 4 in the VFO is Mode", "copykey", "quick vmode", VFO_AFTER_LAST " mode=fm vfo=1", 2, false },
 	{ "S VFO/MR key: channel to VFO and back", "", "vfokey vfokey", "vfo=0 toast=Back_to_channels", 2, false },
 	{ "S VFO/MR key: into the VFO", "", "vfokey", "vfo=1", 1, false },
 	// The VFO's step: Auto follows the width (12.5 kHz narrow, 25 kHz wide); one set in Settings > Talk stays
@@ -1335,42 +1343,54 @@ static const flow_t flows[] = {
 #endif
 	// Quick settings in the FM VFO: tile 8 is Width, as on a channel
 	{ "Q FM VFO: Width on 8", "vfokey", "quick 8", "toast=Bandwidth", 2, false },
-	{ "S VFO mode back to FM", "ok 4 up ok quick 4 back", "quick 4", VFO_AFTER_LAST " mode=fm temporary=0", 2, false },
+	{ "S VFO mode back to FM", "ok 4 up ok quick vmode back", "quick vmode", VFO_AFTER_LAST " mode=fm temporary=0", 2, false },
 	// A radio that runs P25: the mode tile goes FM, DMR, P25, FM
-	{ "S VFO mode: DMR to P25", "p25 ok 4 up ok quick 4 back", "quick 4", "toast=VFO:_P25 mode=p25 temporary=0 vfo=1",
+	{ "S VFO mode: DMR to P25", "p25 ok 4 up ok quick vmode back", "quick vmode", "toast=VFO:_P25 mode=p25 temporary=0 vfo=1",
 	  2, false },
 #if CONFIG_AUTO_MODE
-#define VFO_TO_LAST	" quick 4 back"		// AUTO comes after the last digital mode
-	{ "S VFO mode: P25 to AUTO", "p25 ok 4 up ok quick 4 back quick 4 back", "quick 4", "toast=VFO:_AUTO mode=p25", 2,
+#define VFO_TO_LAST	" quick vmode back"		// AUTO comes after the last digital mode
+	{ "S VFO mode: P25 to AUTO", "p25 ok 4 up ok quick vmode back quick vmode back", "quick vmode", "toast=VFO:_AUTO mode=p25", 2,
 	  false },
-	{ "S VFO mode: AUTO shows on the strip", "p25 ok 4 up ok quick 4 back quick 4 back quick 4 back", "",
+	{ "S VFO mode: AUTO shows on the strip", "p25 ok 4 up ok quick vmode back quick vmode back quick vmode back", "",
 	  "screen=home shows=AUTO", 0, false },
 #else
 #define VFO_TO_LAST	""
 #endif
-	{ "S VFO mode: P25 back to FM", "p25 ok 4 up ok quick 4 back quick 4 back" VFO_TO_LAST, "quick 4",
+	{ "S VFO mode: P25 back to FM", "p25 ok 4 up ok quick vmode back quick vmode back" VFO_TO_LAST, "quick vmode",
 	  VFO_AFTER_LAST " mode=fm temporary=0", 2, false },
 	// NXDN: after DMR where the radio has no P25, after P25 where it has both; then FM
-	{ "S VFO mode: DMR to NXDN", "nxdn ok 4 up ok quick 4 back", "quick 4", "toast=VFO:_NXDN mode=nxdn temporary=0 vfo=1",
+	{ "S VFO mode: DMR to NXDN", "nxdn ok 4 up ok quick vmode back", "quick vmode", "toast=VFO:_NXDN mode=nxdn temporary=0 vfo=1",
 	  2, false },
-	{ "S VFO mode: P25 to NXDN", "p25 nxdn ok 4 up ok quick 4 back quick 4 back", "quick 4", "toast=VFO:_NXDN mode=nxdn",
+	{ "S VFO mode: P25 to NXDN", "p25 nxdn ok 4 up ok quick vmode back quick vmode back", "quick vmode", "toast=VFO:_NXDN mode=nxdn",
 	  2, false },
 #if CONFIG_DPMR
-	{ "S VFO mode: NXDN to dPMR", "nxdn ok 4 up ok quick 4 back quick 4 back", "quick 4", "toast=VFO:_dPMR mode=nxdn", 2,
+	{ "S VFO mode: NXDN to dPMR", "nxdn ok 4 up ok quick vmode back quick vmode back", "quick vmode", "toast=VFO:_dPMR mode=nxdn", 2,
 	  false },
-#define VFO_PAST_NXDN	" quick 4 back"
+#define VFO_PAST_NXDN	" quick vmode back"
 #else
 #define VFO_PAST_NXDN	""
 #endif
-	{ "S VFO mode: NXDN back to FM", "nxdn ok 4 up ok quick 4 back quick 4 back" VFO_PAST_NXDN VFO_TO_LAST, "quick 4", VFO_AFTER_LAST " mode=fm", 2,
+	{ "S VFO mode: NXDN back to FM", "nxdn ok 4 up ok quick vmode back quick vmode back" VFO_PAST_NXDN VFO_TO_LAST, "quick vmode", VFO_AFTER_LAST " mode=fm", 2,
 	  false },
-	{ "S VFO mode: P25 shows on the strip", "p25 ok 4 up ok quick 4 back quick 4 back", "", "mode=p25 screen=home shows=P25",
+	// With more than two modes the tile opens a spinner: the knob goes both ways, OK sets the mode, Back leaves it
+#if CONFIG_NXDN && CONFIG_DPMR
+	{ "S VFO mode: the spinner, nothing set yet", "p25 nxdn ok 4 up ok", "quick 4 up up", "screen=quick shows=<P25> mode=fm", 4, false },
+	{ "S VFO mode: OK sets it", "p25 nxdn ok 4 up ok", "quick 4 up up ok", "toast=VFO:_P25 mode=p25", 5, false },
+	{ "S VFO mode: its own key goes on too", "p25 nxdn ok 4 up ok", "quick 4 4 4 ok", "toast=VFO:_P25 mode=p25", 5, false },
+	{ "S VFO mode: and back", "p25 nxdn ok 4 up ok", "quick 4 up up down ok", "toast=VFO:_DMR mode=dmr", 6, false },
+	{ "S VFO mode: Back leaves the mode", "p25 nxdn ok 4 up ok", "quick 4 up up back", "screen=quick mode=fm shows=FM", 5, false },
+	{ "E Mode: the spinner both ways", "p25 nxdn ok 5 ok down down", "ok up up down", "focus=Mode shows=<P25> hides=NAC", 4, false },
+	{ "E Mode: OK keeps it", "p25 nxdn ok 5 ok down down", "ok up up down ok", "focus=Mode shows=P25 shows=NAC", 5, false },
+	{ "E Mode: down from DMR is FM", "p25 nxdn ok 5 ok down down", "ok down ok", "focus=Mode shows=FM hides=Color_code", 3, false },
+	{ "E Mode: Back leaves the mode", "p25 nxdn ok 5 ok down down", "ok up back long:ok", "focus=Mode shows=DMR toast=No_changes_to_save", 4, false },
+#endif
+	{ "S VFO mode: P25 shows on the strip", "p25 ok 4 up ok quick vmode back quick vmode back", "", "mode=p25 screen=home shows=P25",
 	  0, false },
-	{ "S VFO DMR: color code 7", "ok 4 up ok quick 4 back", "quick 3 7 ok", "cc=7 temporary=0", 4, false },
-	{ "S VFO DMR: timeslot 2", "ok 4 up ok quick 4 back", "quick 2 back", "ts=2 temporary=0", 3, false },
-	{ "S VFO DMR: talk to a typed TG", "ok 4 up ok quick 4 back", "quick 8 down ok 3 1 0 0 ok", "talk=3100 temporary=0",
+	{ "S VFO DMR: color code 7", "ok 4 up ok quick vmode back", "quick 3 7 ok", "cc=7 temporary=0", 4, false },
+	{ "S VFO DMR: timeslot 2", "ok 4 up ok quick vmode back", "quick 2 back", "ts=2 temporary=0", 3, false },
+	{ "S VFO DMR: talk to a typed TG", "ok 4 up ok quick vmode back", "quick 8 down ok 3 1 0 0 ok", "talk=3100 temporary=0",
 	  9, false },
-	{ "S VFO DMR: the mode stays across a channel", "ok 4 up ok quick 4 back ok 4 ok", "ok 4 up ok", "mode=dmr vfo=1", 4,
+	{ "S VFO DMR: the mode stays across a channel", "ok 4 up ok quick vmode back ok 4 ok", "ok 4 up ok", "mode=dmr vfo=1", 4,
 	  false },
 	{ "S scan in the VFO: the band", "ok 4 up ok", "ok 6 1", "toast=Scanning_the_band scanning=1", 3, false },
 	{ "S scan on a channel: the zone", "", "ok 6 1", "toast=Scanning_this_zone scanning=1", 3, false },
@@ -1505,6 +1525,9 @@ static const flow_t flows[] = {
 	{ "A station Message fills its callsign", "ok 6 8 up up up ok ok", "ok", "screen=compose shows=Q4WABC-15", 1, false },
 	{ "A new APRS message appears independently of DMR format", "", "ok 2", "shows=New_APRS_message", 2, false },
 	{ "A new APRS message opens its composer", "ok 2", "ok", "screen=compose shows=To_callsign", 1, false },
+	// The user's own quick messages (CODEPLUG_KEY_MESSAGES) come before the radio's
+	{ "A own messages first in the composer", "ownmsg:At_the_summit ownmsg:QRV_on_40m ok 2", "ok",
+	  "screen=compose shows=At_the_summit shows=QRV_on_40m", 1, false },
 	{ "A new APRS message needs our callsign", "aprs:nocall ok 2", "", "hides=New_APRS_message", 0, false },
 	{ "A received APRS message opens in Messages", "aprs:message ok 2", "ok", "screen=message shows=Hello_APRS", 1, false },
 	{ "A received APRS message replies over APRS", "aprs:message ok 2 ok", "ok", "sent=1 aprs_to=Q4WAB-9 text=OK", 1, false },
@@ -1698,9 +1721,9 @@ static const flow_t flows[] = {
 #if CONFIG_TETRA
 // The cells' levels: on a tall display (UI_TALL_PX), and not on a small one
 static const flow_t tetra_tall_flows[] = {
-	{ "TETRA cells", "tetra:better ok 6 up ok", "", "shows=Cells shows=391.2625 shows=-71 shows=394.10625", 0, false },
-	{ "TETRA cells: held in a call", "tetra:call ok 6 up ok", "", "shows=Neighbors_held shows=10201 shows=391.7375 shows=-83", 0, false },
-	{ "TETRA cells: a cell that names none", "tetra:alone ok 6 up ok", "", "shows=Cells shows=-78 hides=391.2625", 0, false },
+	{ "TETRA cells", "tetra:better ok 6 up ok", "", "shows=Cells shows=431.2625 shows=-71 shows=434.10625", 0, false },
+	{ "TETRA cells: held in a call", "tetra:call ok 6 up ok", "", "shows=Neighbors_held shows=10201 shows=431.7375 shows=-83", 0, false },
+	{ "TETRA cells: a cell that names none", "tetra:alone ok 6 up ok", "", "shows=Cells shows=-78 hides=431.2625", 0, false },
 	{ "TETRA cells: none in direct mode", "tetra:directcall ok 6 up ok", "", "hides=Cells shows=Rep.", 0, false },
 };
 static const flow_t tetra_small_flows[] = {
@@ -2504,7 +2527,7 @@ static void vfo_split_dmr_checks(void)
 	char err[300];
 	for (int g = 0; g < sim_geom_count; g++) {
 		sim_reset(&sim_geoms[g], SIM_MAP_K);
-		bool ok = sim_run("ok 4 up ok quick 4 6 1 4 7 0 1 2 5 0 ok back", err, sizeof err);
+		bool ok = sim_run("ok 4 up ok quick vmode 6 1 4 7 0 1 2 5 0 ok back", err, sizeof err);
 		if (ok)
 			ok = sim_run(ui_layout.zone_y >= 0 ? "expect:txfreq=147012500 expect:shows=VFO__TX_147.0125" :
 				     "expect:txfreq=147012500 expect:shows=+492.5k", err, sizeof err);
@@ -3104,6 +3127,23 @@ static void hotspot_history_checks(void)
 }
 #endif
 
+#if UI_FLOW_OOK && UI_CARDS
+// Settings > Display > Large clock: off, Home has no large clock and no date
+static void large_clock_checks(void)
+{
+	const char *cards = "240x320i10x5";
+	if (!hs_run(cards, CLOCK_AT("2 0 5 9")))
+		return;
+	hs_expect(ui_svc_setting_get(UI_SET_HOME_CLOCK) == 1 && sim_text_drawn("2026-12-26"), cards, "large clock: on by default");
+	if (hs_run(cards, CLOCK_AT("2 0 5 9") "largeclock:off"))
+		hs_expect(ui_svc_setting_get(UI_SET_HOME_CLOCK) == 0 && ui_svc_setting_get(UI_SET_HOME_HISTORY) == 0 &&
+			  !sim_text_drawn("2026-12-26") && sim_text_drawn("No calls heard yet") && sim_text_drawn("20:59"),
+			  cards, "large clock: off, the time in the top line only");
+	if (hs_run(cards, CLOCK_AT("2 0 5 9") "largeclock:off largeclock:on"))
+		hs_expect(sim_text_drawn("2026-12-26"), cards, "large clock: on again");
+}
+#endif
+
 int main(void)
 {
 #if UI_FLOW_APPS
@@ -3123,6 +3163,9 @@ int main(void)
 		run_flow(&flows_ook[i], sim_geom_find("240x320i10x5"), SIM_MAP_K, "K DM-1701");
 	printf("# %d flows run\n", flows_run);
 	crawl(sim_geom_find("160x120i5"), SIM_MAP_K, "K DM-1701");
+#if UI_CARDS
+	large_clock_checks();
+#endif
 	printf(fails ? "# FAILED uiFlowTestOok: %d\n" : "# PASSED uiFlowTestOok\n", fails);
 	return fails != 0;
 #endif

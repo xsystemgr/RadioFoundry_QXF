@@ -134,6 +134,19 @@ int main(void)
 	CHECK(rds_clock() == 0);			// no minute 60
 	feed(0, 2, 0xE123, (uint16_t)(0x4000u | mjd >> 15), (uint16_t)(mjd << 1 | hh >> 4), (uint16_t)(hh << 12 | 1u << 6));
 	CHECK(rds_clock() == 0);			// block B bad
+	// The other frequencies, a pair a group in turn: 5 of them, then 87.6 and a filler; an LF one isn't taken
+	rds_reset();
+	static const uint16_t list[] = { 0xE507, 0x4BA0, 0x0A01, 0xFA20, 0x01CD };
+	for (int pass = 0; pass < 2; pass++) {
+		CHECK(pass || rds_af(0) == 0);
+		for (unsigned i = 0; i < 5; i++)
+			feed(0, 0, 0xE123, (uint16_t)(i & 3u), list[i], 0x2020);
+	}
+	CHECK(rds_af(0) == 88200 && rds_af(1) == 95000 && rds_af(2) == 103500 && rds_af(3) == 88500 && rds_af(4) == 87600);
+	CHECK(rds_af(5) == 0 && rds_af(255) == 0);
+	CHECK(rds_pi_now() == 0xE123);
+	rds_retuned();					// another frequency: the list and the PI stay, the one heard now doesn't
+	CHECK(rds_pi_now() == 0 && rds_pi() == 0xE123 && rds_af(0) == 88200);
 	printf("# rdsTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;
 }

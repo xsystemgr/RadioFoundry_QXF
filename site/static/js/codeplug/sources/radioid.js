@@ -14,6 +14,7 @@ import { COUNTRIES, ABBREV } from "./regions.js";
 export const ID = "radioid";
 export const API = "https://database.radioid.net/api/dmr/user/";
 export const DOWNLOAD = "https://radioid.net/static/user.csv";
+export const DOWNLOAD_NXDN = "https://radioid.net/static/nxdn.csv";
 export const SITE = "https://radioid.net/";
 export const PER_PAGE = 200;
 // Above this many pages a selection is better served by user.csv (about 5 s a page through the proxy)
@@ -233,6 +234,12 @@ export function addRegion(regions, country, states) {
 		have.add(stateKey);
 	}
 	return next;
+}
+
+// Two lists as one, sorted by ID; an ID in both keeps the first list's user (DMR IDs are above the 65535 of NXDN's)
+export function merge(a, b) {
+	const have = new Set(a.map((u) => u.id));
+	return [...a, ...b.filter((u) => !have.has(u.id))].sort((x, y) => x.id - y.id);
 }
 
 // Users in the regions ([{country, state?}]; none = all), with call signs starting with one of the prefixes, in the ID

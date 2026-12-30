@@ -28,6 +28,7 @@
 #include "tetra/tetra_netkey.h"
 #include "ui/i18n.h"
 #include "dsp/rx_agc.h"
+#include "radio/radio_air_mem.h"
 
 #define RING		4096u	// samples, a power of two: 128 ms at 32 kHz; a call and a redraw together take their time
 #define BLOCK		128u	// samples a turn
@@ -37,7 +38,7 @@
 #define PRIME_BLOCKS	2u	// and this many blocks more: a call that starts at that frame leaves 7 ms without them
 #define CUT_MS		600u	// the queue ran dry and speech goes on within this: a hole in a call
 #define TASK_STACK	256u	// words, the RTOS's; the work runs on the one below (on_stack.h)
-#define STACK		6144u
+#define STACK		5632u
 #define STACK_FILL	0x5AA5A55Au
 // The radio task's, below audio and the modem. Above input: where the keypad shares the display's bus, a key scan waiting
 // for it lends the UI the input task's priority for a whole redraw, 80 ms
@@ -52,6 +53,7 @@ typedef struct {
 	int16_t pcm[PCM_RING];
 	uint64_t stack[STACK / 8u];
 } mem_t;
+_Static_assert(sizeof(mem_t) <= RADIO_AIR_TETRA_BYTES, "TETRA does not fit the air modes' memory (radio_air_mem.h)");
 
 static mem_t *volatile mem;		// while running
 // Snapshots of the tap for the debug link (tetra_ev section): SNAP samples into the lent memory past mem_t when it has
@@ -422,6 +424,20 @@ static bool overloaded(void)
 #endif
 }
 
+// Time to read bad bursts again: not with samples waiting, nor while the idle task is kept out
+#define SPARE_MS	150u
+
+static bool spare(uint32_t waiting)
+{
+#if CONFIG_WATCHDOG
+	const watchdog_state_t *w = watchdog_state();
+
+	if (w->seen && hal_millis() - w->last_idle_ms >= SPARE_MS)
+		return false;
+#endif
+	return waiting < RING / 4u;
+}
+
 static void run(void *arg)
 {
 	mem_t *m = arg;
@@ -445,6 +461,7 @@ static void run(void *arg)
 			longest(&st.wait_us, t0 - done);
 			xSemaphoreTake(lock, portMAX_DELAY);
 			longest(&st.lock_us, hal_micros() - t0);
+			tetra_rx_spare(&m->rx, spare(head - t));
 			tetra_rx_samples(&m->rx, &m->ring[t % RING], BLOCK);
 			xSemaphoreGive(lock);
 			if (snap != NULL && snap_n < SNAP) {
@@ -559,6 +576,7 @@ bool radio_tetra_begin(void)
 	raw = bb->rx_wide_raw != NULL ? bb->rx_wide_raw(true) : NULL;
 	if (raw != NULL && !tetra_rx_raw(&m->rx, raw))
 		goto fail;
+	tetra_rx_ring(&m->rx, m->ring, RING - 1u);
 	for (unsigned i = 0; i < keep.n; i++)
 		(void)tetra_rx_mark(&m->rx, keep.mark[i], true);
 	for (unsigned i = 0; i < keep.heard_n && keep.n + i < TETRA_HEARD_MAX; i++)
@@ -848,6 +866,10 @@ bool radio_tetra_ev(radio_tetra_ev_t *e)
 		e->ev[i] = rx->ev[(rx->ev_n - e->n + i) % TETRA_EV];
 	e->weak_avg = rx->weak_avg;
 	e->cost_avg = rx->cost_avg;
+	if (!rx->direct) {
+		e->agains = rx->dl.agains;
+		e->again_good = rx->dl.again_good;
+	}
 	e->snap_addr = (uint32_t)(uintptr_t)snap;
 	e->snap_seq = snap_seq;
 	e->snap_len = snap != NULL ? SNAP : 0;
@@ -943,8 +965,10 @@ static void note_marks(const tetra_rx_t *rx)
 {
 	keep.n = 0;
 	for (unsigned i = 0; i < TETRA_HEARD_MAX; i++)
-		if (rx->heard[i].ssi && rx->heard[i].mark)
-			keep.mark[keep.n++] = rx->heard[i].ssi;
+		if (rx->heard[i].ssi && rx->heard[i].mark) {	// in their order
+			keep.mark[rx->heard[i].mark - 1u] = rx->heard[i].ssi;
+			keep.n++;
+		}
 	keep.filter = rx->filter;		// off with the last mark
 	unsaved = true;
 }
@@ -953,6 +977,18 @@ bool ui_svc_tetra_mark(uint32_t ssi, bool on)
 {
 	tetra_rx_t *rx = take();
 	bool ok = rx != NULL && tetra_rx_mark(rx, ssi, on);
+
+	if (ok)
+		note_marks(rx);
+	if (rx != NULL)
+		xSemaphoreGive(lock);
+	return ok;
+}
+
+bool ui_svc_tetra_raise(uint32_t ssi)
+{
+	tetra_rx_t *rx = take();
+	bool ok = rx != NULL && tetra_rx_raise(rx, ssi);
 
 	if (ok)
 		note_marks(rx);

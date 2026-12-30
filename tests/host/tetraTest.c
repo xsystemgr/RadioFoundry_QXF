@@ -288,6 +288,51 @@ static void receive_rest(double off_hz, double snr_db, double ppm)
 	       left * 200 / all, said[0].n, said[1].n, wrong[0], wrong[1], bad[0], bad[1]);
 }
 
+// Bursts that failed read again by the slower detector (tetra_iq_wide), through the ring they are in
+static struct {
+	tetra_iq_t iq;
+	int16_t ring[4096];
+	unsigned ahead;
+} twice;
+
+static bool read_again(void *ctx, uint32_t back, unsigned n, uint8_t *out)
+{
+	(void)ctx;
+	return tetra_iq_wide(&twice.iq, twice.iq.outs - twice.ahead - back, n, out);
+}
+
+static void receive_again(double snr_db, double ppm, unsigned most)
+{
+	static int16_t pulse[HAL_RAW_PULSE_N][2], pcm[BURSTS * 510];
+	static const hal_baseband_raw_t desc = { .off_hz = 3370, .pulse = pulse };
+	static tetra_dl_t dl;
+	unsigned n = modulate_raw(tx, ntx, pcm, 3370, snr_db, ppm), bad[2], good[2];
+	uint8_t d[64];
+
+	raw_pulse(pulse, HAL_RAW_PULSE_N);
+	for (unsigned pass = 0; pass < 2; pass++) {
+		CHECK(tetra_iq_open(&twice.iq, 32000, &desc), "open raw");
+		tetra_iq_ring(&twice.iq, twice.ring, 4095);
+		tetra_dl_init(&dl, on_res, NULL);
+		dl.again = pass ? read_again : NULL;
+		for (unsigned i = 0; i + 64 <= n; i += 64) {
+			int16_t *x = &twice.ring[i % 4096];
+
+			memcpy(x, pcm + i, 64 * sizeof *x);
+			unsigned k = tetra_iq_rx(&twice.iq, x, 64, d);
+
+			for (unsigned j = 0; j < k; j++) {
+				twice.ahead = k - 1 - j;
+				tetra_dl_rx(&dl, d[j]);
+			}
+		}
+		bad[pass] = dl.crc_bad;
+		good[pass] = dl.crc_good;
+	}
+	printf("again: snr %.0f: blocks %u good %u bad, then %u and %u, %u bursts read again\n", snr_db, good[0], bad[0], good[1], bad[1], dl.agains);
+	CHECK(bad[1] <= most && good[1] >= good[0], "%u blocks bad, %u without reading them again", bad[1], bad[0]);
+}
+
 static void receive(double counts, double off_hz, double noise, bool good)
 {
 	receive_from(false, counts, off_hz, noise, good);
@@ -862,6 +907,101 @@ static void testCarriers(void)
 	}
 }
 
+// The radio's clock a little off the network's, for longer than the instant takes to slide out of place on its own (12 s at
+// 1 ppm): never lost, and as clean at the end as at the start
+static void clock_kept(double ppm)
+{
+	enum { SECONDS = 20, SYMS = SECONDS * 18000 };
+	static uint8_t bits[SYMS * 2];
+	static int16_t pulse[HAL_RAW_PULSE_N][2], pcm[SECONDS * 32000 + 64];
+	static const hal_baseband_raw_t desc = { .off_hz = 3370, .pulse = pulse };
+	static tetra_iq_t iq;
+	uint8_t d[64], worst = 0;
+	unsigned n, lost = 0;
+
+	raw_pulse(pulse, HAL_RAW_PULSE_N);
+	for (unsigned i = 0; i < sizeof bits; i++)
+		bits[i] = (uint8_t)(rand() >> 9 & 1);
+	n = modulate_raw(bits, sizeof bits, pcm, 3370 - 53, 20, ppm);
+	CHECK(tetra_iq_open(&iq, 32000, &desc), "open raw");
+	for (unsigned i = 0; i + 64 <= n; i += 64) {
+		(void)tetra_iq_rx(&iq, pcm + i, 64, d);
+		if (i < 2u * 32000u)
+			continue;
+		lost += !iq.locked;
+		if (tetra_iq_err_deg(&iq) > worst)
+			worst = tetra_iq_err_deg(&iq);
+	}
+	printf("clock %+.1f ppm for %d s: lost %u, worst %u deg\n", ppm, SECONDS, lost, worst);
+	CHECK(lost == 0 && worst <= 16, "the instant follows the clock");
+}
+
+// The kind of call, from the shortest D-SETUP (36 bits, as a network announces a call again every 2 s) and from a
+// D-CONNECT that brings it: read, not left at 0, which is a private one
+static struct {
+	unsigned n, service, call_id;
+	bool has;
+} kind;
+
+static void kind_res(void *ctx, const tetra_res_t *r)
+{
+	(void)ctx;
+	kind.n++;
+	kind.service = r->service;
+	kind.has = r->has_service;
+	kind.call_id = r->call_id;
+}
+
+static void call_kind(unsigned pdu, unsigned bits, uint64_t body, unsigned service, bool has)
+{
+	static tetra_dl_t dl;
+	uint8_t mr[268] = { 0 }, si[124] = { 0 };
+	unsigned p;
+
+	ntx = 0;
+	bits_put(mr, 13, 6, 3);
+	p = bits_put(mr, 16, GROUP, 24);
+	p = bits_put(mr, p, MARKER, 6);
+	p = bits_put(mr, p, 0, 3);		// neither power control nor timeslot nor allocation
+	p = bits_put(mr, p, 2, 4);
+	p = bits_put(mr, p, 2, 3);
+	p = bits_put(mr, p, pdu, 5);
+	for (unsigned i = 0; i < bits; i++)
+		mr[p++] = body >> (bits - 1u - i) & 1u;
+	if (p & 7u) {
+		mr[2] = 1;
+		mr[p++] = 1;
+		p = (p + 7u) & ~7u;
+	}
+	bits_put(mr, 7, p / 8, 6);
+	bits_put(si, 0, 2, 2);
+	for (unsigned i = 0; i < 64; i++) {
+		if (i % 8 == 0)
+			sync_burst(1, i / 4 % 18 + 1, 1);
+		else
+			normal_burst(mr, NULL, NULL, 0);
+	}
+	memset(&kind, 0, sizeof kind);
+	tetra_dl_init(&dl, kind_res, NULL);
+	for (unsigned i = 0; i < ntx / 2; i++)
+		tetra_dl_rx(&dl, (uint8_t)(tx[2 * i] * 2 + tx[2 * i + 1]));
+	CHECK(kind.n > 10 && kind.has == has && (!has || (kind.service == service && kind.call_id == 777)),
+	      "PDU %u of %u bits: %u read, service %u %02x, call %u", pdu, bits, kind.n, kind.has, kind.service, kind.call_id);
+}
+
+static void testCallKind(void)
+{
+	const uint64_t id = 777;
+
+	// call identifier 14, time-out 4, hook 1, simplex 1, service 8, grant 2, permission 1, priority 4, no options 1
+	call_kind(TETRA_D_SETUP, 36, id << 22 | 0x04u << 8 | 3u << 6, 0x04, true);
+	call_kind(TETRA_D_SETUP, 36, id << 22 | 0x14u << 8 | 3u << 6, 0x14, true);
+	call_kind(TETRA_D_SETUP, 20, id << 6, 0, false);
+	// call identifier 14, time-out 4, hook 1, simplex 1, grant 2, permission 1, ownership 1, options 1; priority 0, service
+	call_kind(TETRA_D_CONNECT, 35, id << 21 | 1u << 10 | 1u << 8 | 0x04u, 0x04, true);
+	call_kind(TETRA_D_CONNECT, 25, id << 11, 0, false);
+}
+
 int main(void)
 {
 	static tetra_fm_t fm;
@@ -884,6 +1024,8 @@ int main(void)
 	receive_from(true, -5, -250, 26, true);
 	receive_from(true, 2, 0, 20, true);
 	receive_from(true, 0, 0, -20, false);
+	clock_kept(1);
+	clock_kept(-3);
 	testNoiseBlocks();
 	testLookalikes();
 	testSure();
@@ -909,6 +1051,11 @@ int main(void)
 	wander_rate = 10;
 	receive_rest(-50, 30, 2);
 	wander_hz = 0;
+	build();
+	receive_again(20, 2, 0);
+	receive_again(16, -2, 0);
+	receive_again(14, 2, 12);
+	testCallKind();
 	printf("tetraTest: %d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

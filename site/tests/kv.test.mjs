@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { CodeplugImage, REGIONS, EDITOR_REGIONS, SETTINGS_AREA } from "../static/js/codeplug/image.js";
 import {
-	KV_ADDR, KV_SIZE, KEY, ID_MAX, decodeArea, encodeArea, getValue, setValue, deleteValue, getKey, keyValue, keyValid, idValue, putArea, putKeys, areaForWrite, KEYS,
+	KV_ADDR, KV_SIZE, KEY, ID_MAX, decodeArea, encodeArea, getValue, setValue, deleteValue, getKey, keyValue, keyValid, idValue, putArea, putKeys, areaForWrite, KEYS, MESSAGES, getMessages, messagesValid,
 } from "../static/js/codeplug/kv.js";
 import { decode, encode, empty, validate } from "../static/js/codeplug/model.js";
 import { CpsSerial, writeRanges } from "../static/js/codeplug/transport.js";
@@ -446,4 +446,29 @@ test("general settings: the signaling tone records, absent until set", () => {
 	assert.equal(validate(m).filter((p) => p.code === "sig_range" && p.field === "sigEnd").length, 1);
 	const bad = decode(encode(m)).general;
 	assert.equal(bad.sigEnd, null, "a value out of range is not written");
+});
+
+test("quick messages: a key a line, read back, removed, and other keys kept", () => {
+	const img = withArea([e(0x7001, 0xAA), e(MESSAGES.key + 5, 0x41)]);
+	const m = decode(img);
+	assert.equal(m.general.messages, "");	// a gap ends the list, as on the radio
+	m.general = { ...m.general, messages: "At the summit\n\n  Año nuevo  " };
+	const out = encode(m, img);
+	const { entries } = decodeArea(out.bytes);
+	assert.deepEqual([...getValue(entries, MESSAGES.key)], [...new TextEncoder().encode("At the summit")]);
+	assert.equal(getValue(entries, MESSAGES.key + 1).length, 9);	// a byte a letter
+	assert.equal(getValue(entries, MESSAGES.key + 5), null);
+	assert.deepEqual([...getValue(entries, 0x7001)], [0xAA]);
+	assert.equal(getMessages(entries), "At the summit\nAño nuevo");
+	const back = decode(out);
+	back.general = { ...back.general, messages: "" };
+	assert.equal(getValue(decodeArea(encode(back, out).bytes).entries, MESSAGES.key), null);
+});
+
+test("quick messages: at most 8 of 67 characters", () => {
+	assert.ok(messagesValid(Array(8).fill("x".repeat(67)).join("\n")));
+	assert.ok(!messagesValid(Array(9).fill("x").join("\n")) && !messagesValid("x".repeat(68)));
+	const m = empty();
+	m.general.messages = "x".repeat(68);
+	assert.ok(validate(m).some((p) => p.level === "error" && p.field === "messages"));
 });

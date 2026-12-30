@@ -31,6 +31,8 @@ apps_err_t apps_open(uint16_t id)
 	return APPS_OK;
 }
 
+void apps_crcs(uint32_t *fw, uint32_t *app) { *fw = 0x12345678; *app = 0x9abcdef0; }
+
 void apps_close(void)
 {
 	if (open != NULL)

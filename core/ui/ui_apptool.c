@@ -35,10 +35,24 @@ static void app_draw(void)
 	}
 	gfx_clear(ui_col.bg);
 	int y = ui_draw_top(ui_view(), &ui_st, tr(TRN(TITLE_TOOLS, "Tools")), "") + 4;
-	ui_draw_wrapped(ui_layout.small, tr(err == APPS_OTHER_FW ?
+	y = ui_draw_wrapped(ui_layout.small, tr(err == APPS_OTHER_FW ?
 		TRN(APP_OTHER_FW, "The tools are of another version. Update again on the web and wait for the tools to load") :
 		err == APPS_NO_RAM ? TRN(APP_NO_RAM, "Busy: try again") : TRN(APP_DAMAGED, "Install the tools again")),
 		y, ui_layout.hint_y, ui_col.fg);
+	if (err == APPS_OTHER_FW && y + ui_layout.small->h <= ui_layout.hint_y) {
+		char t[20];
+		sbuf_t b;
+		uint32_t fw, app;
+
+		apps_crcs(&fw, &app);
+		sb_init(&b, t, sizeof t);
+		for (int i = 60; i >= 0; i -= 4) {
+			if (i == 28)
+				sb_chr(&b, ' ');
+			sb_chr(&b, "0123456789abcdef"[((i >= 32 ? fw : app) >> (i & 31)) & 15u]);
+		}
+		gfx_text(ui_layout.small, 0, y, t, ui_col.fg);
+	}
 	ui_draw_bottom(&ui_st, TR_NONE);
 	ui_draw_banner(&ui_st);
 }

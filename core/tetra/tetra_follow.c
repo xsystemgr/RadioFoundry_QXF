@@ -32,9 +32,10 @@
 					// within a call; none at all for 2 s is the cell going)
 #define FAILING_SCAN_MS	3000u		// ... and then again this often, whatever the measurements before found
 
-#define WATCH_MS	10000u		// watched: between two measurements, or this many ms for each neighbor when that is more
-#define WATCH_NB_MS	2500u		// (a neighbor takes 100 ms: 4 % of the time at most)
+#define WATCH_MS	10000u		// watched: a round of all the neighbors, one at a time
+#define WATCH_NB_MS	2500u		// ... and no less between two (each takes 100 ms: 4 % of the time at most)
 #define WATCH_FIRST_MS	2000u		// ... and not at once on a cell or after a call's carrier
+#define WATCH_FILL_MS	500u		// between two until every one has a level
 #define WATCH_BETTER	2u		// looks in a row with the same neighbor better by the margin: moved there, not minutes later
 #define WATCH_HOLD_MS	5000u		// nobody asked for this long: not watched any more
 
@@ -82,7 +83,8 @@ void tetra_follow_start(tetra_follow_t *f, uint32_t hz, uint32_t now_ms)
 {
 	f->futile = 0;
 	f->look = false;
-	f->better = 0;
+	f->better = f->look_at = 0;
+	f->round = false;
 	f->meas_n = 0;			// maybe another network's
 	f->avg_dbm = 0;
 	f->now = f->scan_ms = now_ms;
@@ -107,12 +109,19 @@ void tetra_follow_roam(tetra_follow_t *f, bool on)
 		go(f, f->back_hz, f->back, true);
 }
 
+// A group's place in the list, the first one the most wanted; past its end what is not in it
+static unsigned rank(const tetra_follow_t *f, uint32_t ssi)
+{
+	unsigned i = 0;
+
+	while (i < f->groups_n && f->groups[i] != ssi)
+		i++;
+	return i;
+}
+
 static bool wanted(const tetra_follow_t *f, uint32_t ssi)
 {
-	for (unsigned i = 0; i < f->groups_n; i++)
-		if (f->groups[i] == ssi)
-			return true;
-	return f->groups_n == 0;
+	return f->groups_n == 0 || rank(f, ssi) < f->groups_n;
 }
 
 static bool member(const tetra_follow_t *f, uint32_t ssi)
@@ -140,16 +149,34 @@ static void service(tetra_call_t *c, uint8_t s)
 	c->data = (s >> 5) != 0;
 }
 
+bool tetra_follow_person(const tetra_follow_t *f, uint32_t ssi)
+{
+	for (unsigned i = 0; ssi && i < TETRA_PERSONS_MAX; i++)
+		if (f->person[i] == ssi)
+			return true;
+	return false;
+}
+
+static void person_add(tetra_follow_t *f, uint32_t ssi)
+{
+	if (!ssi || tetra_follow_person(f, ssi))
+		return;
+	f->person[f->person_at] = ssi;
+	f->person_at = (uint8_t)((f->person_at + 1u) % TETRA_PERSONS_MAX);
+}
+
 // Whose call a PDU is about. The network also answers the radio that started a group call, or that asks to talk in it,
-// at that radio's own address and with the call's marker: the call identifier tells it is still the group's
+// at that radio's own address and with the call's marker, and both radios of a private one in turns: the call identifier
+// tells it is still the same call. Its D-SETUP missed (a late start, a neighbor measured), it may be known by a radio's
+// address until one that isn't a radio's comes: the group's
 static uint32_t ssi_of(const tetra_follow_t *f, const tetra_call_t *c, const tetra_res_t *r)
 {
 	if (!r->call_id || r->pdu == TETRA_D_SETUP)
 		return r->ssi;
-	if (c && c->call_id == r->call_id && !c->individual)
-		return c->ssi;
+	if (c && c->call_id == r->call_id)
+		return !c->told && tetra_follow_person(f, c->ssi) && !tetra_follow_person(f, r->ssi) ? r->ssi : c->ssi;
 	for (unsigned i = 0; i < TETRA_SETUPS_MAX; i++)
-		if (f->setup[i].call_id == r->call_id && (f->setup[i].service & 0x0Cu) && f->now - f->setup[i].ms < SETUP_MS)
+		if (f->setup[i].call_id == r->call_id && f->now - f->setup[i].ms < SETUP_MS)
 			return f->setup[i].ssi;
 	return r->ssi;
 }
@@ -169,6 +196,12 @@ bool tetra_follow_wants(const tetra_follow_t *f, const tetra_call_t *c)
 	if (c->individual)
 		return f->private_calls && (f->groups_n == 0 || member(f, c->ssi) || member(f, c->party));
 	return wanted(f, c->ssi);
+}
+
+// Private calls come after every group
+static unsigned call_rank(const tetra_follow_t *f, const tetra_call_t *c)
+{
+	return c == NULL || c->individual ? f->groups_n : rank(f, c->ssi);
 }
 
 bool tetra_follow_shows(const tetra_follow_t *f, const tetra_call_t *c)
@@ -234,7 +267,7 @@ void tetra_follow_res(void *follow, const tetra_res_t *r)
 				f->call[i].party = r->party;
 				tetra_follow_learn(f, &f->call[i]);
 			}
-		if (r->pdu == TETRA_D_SETUP && r->ssi) {
+		if (r->pdu == TETRA_D_SETUP && r->has_service && r->ssi) {
 			unsigned i = 0;
 
 			while (i < TETRA_SETUPS_MAX && f->setup[i].ssi != r->ssi)
@@ -251,6 +284,9 @@ void tetra_follow_res(void *follow, const tetra_res_t *r)
 		}
 		return;
 	}
+	person_add(f, r->party);
+	if (r->person && !r->party)
+		person_add(f, r->ssi);
 	c = call_of(f, r->usage_marker);
 	ssi = ssi_of(f, c, r);
 	fresh = !c || c->ssi != ssi;
@@ -271,26 +307,27 @@ void tetra_follow_res(void *follow, const tetra_res_t *r)
 			service(c, f->setup[i].service);	// what the announcement said of it
 			c->party = f->setup[i].party;
 			c->call_id = f->setup[i].call_id;
-			said = true;
+			said = c->told = true;
 		}
 	if (r->party)
 		c->party = r->party;
-	else if (ssi != r->ssi && (r->pdu == TETRA_D_CONNECT || r->pdu == TETRA_D_TX_GRANTED))
+	else if (ssi != r->ssi && (r->pdu == TETRA_D_CONNECT || (r->pdu == TETRA_D_TX_GRANTED && r->person)))
 		c->party = r->ssi;
+	if (r->call_id)
+		c->call_id = r->call_id;
 	if (r->enc && !r->dec)
 		c->enc = true;		// not decrypted: its traffic can't be heard
-	if (r->pdu == TETRA_D_SETUP) {
+	if (r->has_service) {		// never guessed: a service of 0 would be a private call
 		service(c, r->service);
-		c->call_id = r->call_id;
-		said = true;
-	} else if (r->pdu == TETRA_D_CONNECT && ssi == r->ssi) {
-		c->individual = true;		// only the caller of an individual call is sent one with a traffic channel
+		said = c->told = true;
+	} else if (!c->told) {
+		c->individual = tetra_follow_person(f, c->ssi);
 	}
 	tetra_follow_learn(f, c);
 	if (f->state != TETRA_CAMPED || !r->alloc || !tetra_follow_wants(f, c))
 		return;
 	hz = tetra_dl_hz(f->dl, r->carrier, 0, 0);
-	if (!hz || same_hz(hz, f->hz) || f->play_um)
+	if (!hz || same_hz(hz, f->hz) || (f->play_um && call_rank(f, c) >= call_rank(f, call_of(f, f->play_um))))
 		return;				// on this carrier: pick hears it
 	// Left as encrypted: a PDU without the service would only send the receiver there again
 	if (c->ssi == f->left_ssi && f->left_enc) {
@@ -304,12 +341,34 @@ void tetra_follow_res(void *follow, const tetra_res_t *r)
 	go(f, hz, TETRA_FOLLOWING, true);
 }
 
-// The call to hear: the one being heard while it shows, else the first wanted one that does. Calls on other timeslots
-// wait a little: a pause or a hole in the reception is no reason to jump to them
+// The call that shows of the group highest in the list, above the place top in it
+static const tetra_call_t *best(tetra_follow_t *f, unsigned top)
+{
+	const tetra_call_t *b = NULL;
+
+	for (unsigned i = 0; i < TETRA_CALLS_MAX; i++) {
+		const tetra_call_t *c = &f->call[i];
+
+		if (c->um && c->live && f->now - c->ms <= SHOWN_MS && tetra_follow_wants(f, c) && call_rank(f, c) < top) {
+			b = c;
+			top = call_rank(f, c);
+		}
+	}
+	return b;
+}
+
+// The call to hear: one of a group higher in the list than the one being heard, that one while it shows, else the
+// highest wanted one that does. Calls no higher on other timeslots wait a little: a pause or a hole in the reception is
+// no reason to jump to them
 static void pick(tetra_follow_t *f)
 {
-	const tetra_call_t *c = call_of(f, f->play_um);
+	const tetra_call_t *c = call_of(f, f->held_um);
 
+	if (f->held_um && c && tetra_follow_wants(f, c) && (c = best(f, call_rank(f, c))) != NULL) {
+		f->play_um = f->held_um = c->um;
+		return;
+	}
+	c = call_of(f, f->play_um);
 	if (f->play_um && tetra_follow_wants(f, c) && f->now - c->ms <= SHOWN_MS)
 		return;
 	f->play_um = 0;
@@ -322,17 +381,11 @@ static void pick(tetra_follow_t *f)
 		if (f->now - c->ms <= SEEN_MS)
 			return;
 	}
-	f->held_um = 0;
-	for (unsigned i = 0; i < TETRA_CALLS_MAX; i++) {
-		c = &f->call[i];
-		if (c->um && c->live && tetra_follow_wants(f, c) && f->now - c->ms <= SHOWN_MS) {
-			f->play_um = f->held_um = c->um;
-			return;
-		}
-	}
+	c = best(f, TETRA_GROUPS_MAX + 1u);
+	f->play_um = f->held_um = c ? c->um : 0;
 }
 
-// The neighbors to measure or try, in the order the network gives them
+// The neighbors to measure or try, in the order the network gives them. Far cells that share a carrier are one here
 static void neighbors(tetra_follow_t *f)
 {
 	f->cand_n = 0;
@@ -340,6 +393,9 @@ static void neighbors(tetra_follow_t *f)
 	for (unsigned i = 0; i < f->dl->nb_n && i < TETRA_NB_MAX; i++) {
 		uint32_t hz = tetra_dl_hz(f->dl, f->dl->nb[i].carrier, f->dl->nb[i].band, f->dl->nb[i].offset);
 
+		for (unsigned k = 0; hz && k < f->cand_n; k++)
+			if (same_hz(f->cand[k], hz))
+				hz = 0;
 		if (hz && !same_hz(hz, f->cell_hz))
 			f->cand[f->cand_n++] = hz;
 	}
@@ -384,9 +440,52 @@ static void lost(tetra_follow_t *f)
 	go(f, f->cand[0], TETRA_TRYING, false);
 }
 
+// The margin a neighbor must have: the network's own hysteresis, 2 dB a step, the fast reselection's when this cell is weak
+static int margin(const tetra_follow_t *f, bool fast)
+{
+	int db = 2 * (fast ? f->dl->resel & 15 : (f->dl->resel >> 4) & 15);
+
+	return !f->dl->resel ? 6 : db < 2 ? 2 : db;
+}
+
+// One neighbor measured to be shown: its level among the others', and back. One better than the cell twice in a row, a
+// round of them all apart, asks for the measurement that moves
+static void looked(tetra_follow_t *f)
+{
+	uint32_t hz = f->cand[0];
+	int16_t dbm[TETRA_NB_MAX];
+	uint8_t weak = f->weak, n = 0;
+
+	neighbors(f);
+	for (unsigned i = 0; i < f->cand_n && i < TETRA_NB_MAX; i++)
+		dbm[i] = same_hz(f->cand[i], hz) ? f->cand_dbm[0] : last_dbm(f, f->cand[i]);
+	for (unsigned i = 0; i < f->cand_n && i < TETRA_NB_MAX; i++)
+		if (dbm[i] != INT16_MIN) {
+			f->meas_hz[n] = f->cand[i];
+			f->meas_dbm[n++] = dbm[i];
+		}
+	f->meas_n = n;
+	f->meas_ms = f->now;
+	f->look = false;
+	f->looks++;
+	if (f->roam && f->avg_dbm && f->cand_dbm[0] >= f->avg_dbm + margin(f, f->weak >= WEAK_MIN)) {
+		if (f->better && same_hz(f->better_hz, hz)) {
+			f->better++;
+		} else if (!f->better || last_dbm(f, f->better_hz) < f->cand_dbm[0]) {
+			f->better = 1;
+			f->better_hz = hz;
+		}
+	} else if (same_hz(f->better_hz, hz)) {
+		f->better = 0;
+	}
+	go(f, f->back_hz, f->back, true);
+	f->weak = weak;
+}
+
 static void measured(tetra_follow_t *f)
 {
-	unsigned best = 0, db = 6;
+	unsigned best = 0;
+	int db = margin(f, f->weak >= WEAK_MIN || f->urgent);
 	uint32_t to;
 
 	f->meas_ms = f->now;
@@ -398,37 +497,12 @@ static void measured(tetra_follow_t *f)
 	for (unsigned i = 1; i < f->cand_n; i++)
 		if (f->cand_dbm[i] > f->cand_dbm[best])
 			best = i;
-	// The network's own hysteresis, 2 dB a step: the fast reselection's when this cell is weak
-	if (f->dl->resel) {
-		db = 2u * (f->weak >= WEAK_MIN || f->urgent ? f->dl->resel & 15u : (f->dl->resel >> 4) & 15u);
-		if (db < 2)
-			db = 2;
-	}
-	if (f->look) {				// only to show: back, but for a better one seen twice
-		uint8_t weak = f->weak;
-
-		f->look = false;
-		f->looks++;
-		if (!f->roam || !f->avg_dbm || f->cand_dbm[best] < f->avg_dbm + (int)db)
-			f->better = 0;
-		else if (f->better && same_hz(f->better_hz, f->cand[best]))
-			f->better++;
-		else
-			f->better = 1;
-		f->better_hz = f->cand[best];
-		if (f->better < WATCH_BETTER) {
-			go(f, f->back_hz, f->back, true);
-			f->weak = weak;
-			return;
-		}
-		f->cell_dbm = f->avg_dbm;
-	}
 	f->better = 0;
 	f->measures++;
 	f->meas_cell_dbm = f->cell_dbm;
 	f->meas_db = (uint8_t)db;
 	f->urgent = false;
-	if (f->cand_dbm[best] < f->cell_dbm + (int)db) {
+	if (f->cand_dbm[best] < f->cell_dbm + db) {
 		uint8_t weak = f->weak;
 
 		if (f->futile < FUTILE_MAX)
@@ -449,7 +523,8 @@ static void measured(tetra_follow_t *f)
 	go(f, to, TETRA_TRYING, false);
 }
 
-// The neighbors' levels for somebody who watches them: only while the cell is received well and nobody is heard
+// The neighbors' levels for somebody who watches them: only while the cell is received well and nobody is heard. One at a
+// time: all in a row left the receiver deaf for 1.5 s with eleven of them, enough to miss how a call starts
 static void look(tetra_follow_t *f)
 {
 	uint8_t weak = f->weak;
@@ -457,14 +532,22 @@ static void look(tetra_follow_t *f)
 
 	if (f->watch && f->now - f->watch_ms > WATCH_HOLD_MS)
 		f->watch = false;
-	if (!f->watch || (f->heard_ms && f->now - f->heard_ms < HANG_MS) || (f->roam && (f->failing || f->poor)) || f->now - f->since < WATCH_FIRST_MS)
-		return;
-	every = f->dl->nb_n * WATCH_NB_MS;
-	if (f->meas_n && f->now - f->meas_ms < (every > WATCH_MS ? every : WATCH_MS))
+	if (!(f->watch || f->round) || (f->heard_ms && f->now - f->heard_ms < HANG_MS) || (f->roam && (f->failing || f->poor)) || f->now - f->since < (f->meas_n ? WATCH_FILL_MS : WATCH_FIRST_MS))
 		return;
 	neighbors(f);
 	if (!f->cand_n)
 		return;
+	every = WATCH_MS / f->cand_n;
+	if (f->meas_n >= f->cand_n && f->now - f->meas_ms < (every > WATCH_NB_MS ? every : WATCH_NB_MS))
+		return;
+	if (f->look_at >= f->cand_n) {
+		f->look_at = 0;
+		f->round = false;
+		if (!f->watch)
+			return;
+	}
+	f->cand[0] = f->cand[f->look_at++];
+	f->cand_n = 1;
 	f->look = true;
 	f->back = TETRA_CAMPED;
 	f->back_hz = f->cell_hz;
@@ -475,7 +558,7 @@ static void look(tetra_follow_t *f)
 static void camped(tetra_follow_t *f, int16_t rssi)
 {
 	const tetra_dl_t *d = f->dl;
-	bool busy;
+	bool busy, better;
 	uint32_t quiet = f->now - f->scan_ms;
 
 	if (f->play_um)
@@ -519,9 +602,17 @@ static void camped(tetra_follow_t *f, int16_t rssi)
 		look(f);			// their levels are shown all the same
 	if (!f->roam || !d->nb_n || (busy && f->failing < FAILING_MIN))
 		return;
+	better = f->better >= (f->watch ? WATCH_BETTER : 1u);
+	if (better)
+		f->better = 0;
 	if (f->futile && f->avg_dbm && f->avg_dbm < f->meas_cell_dbm - FUTILE_DB)
 		f->futile = 0;			// weaker than when it was measured: things changed
-	if (quiet > SCAN_GOOD_MS || (f->failing >= FAILING_MIN && quiet > FAILING_SCAN_MS) ||
+	if (quiet > SCAN_GOOD_MS && f->weak < WEAK_MIN) {	// a good cell: one at a time, all in a row only to move
+		f->scan_ms = f->now;
+		f->round = true;
+		f->look_at = 0;
+	}
+	if (better || (f->weak >= WEAK_MIN && quiet > SCAN_GOOD_MS) || (f->failing >= FAILING_MIN && quiet > FAILING_SCAN_MS) ||
 	    (f->weak >= WEAK_MIN && quiet > ((f->poor ? SCAN_POOR_MS : SCAN_WEAK_MS) << f->futile))) {
 		uint8_t weak = f->weak;
 
@@ -598,7 +689,8 @@ void tetra_follow_speech(tetra_follow_t *f, unsigned frames, unsigned bad)
 }
 
 // The call's speech, judged as the cell's blocks are: a third of it bad for about three seconds measures the neighbors,
-// every 10 s at most (doubled by each measurement that found nothing better)
+// every 10 s at most (doubled by each measurement that found nothing better). On a cell whose neighbors have no level yet
+// an eighth is enough, and at once: with calls all the time it was the first one found, not the best
 static void speech(tetra_follow_t *f, int16_t rssi)
 {
 	bool in_call = f->state == TETRA_FOLLOWING || (f->state == TETRA_CAMPED && f->play_um);
@@ -611,14 +703,14 @@ static void speech(tetra_follow_t *f, int16_t rssi)
 	if (!in_call) {
 		f->speech_weak = 0;
 	} else if (f->speech_n >= SPEECH_MIN) {
-		if (f->speech_bad * 3u > f->speech_n)
+		if (f->speech_bad * (f->meas_n ? 3u : 8u) > f->speech_n)
 			f->speech_weak = (uint8_t)(f->speech_weak < WEAK_MAX ? f->speech_weak + 2u : WEAK_MAX);
 		else if (f->speech_weak)
 			f->speech_weak--;
 	}
 	f->speech_n = f->speech_bad = 0;
 	if (in_call && f->roam && f->speech_weak >= WEAK_MIN &&
-	    f->now - f->scan_ms > (SPEECH_SCAN_MS << f->futile) && measure_in_call(f, rssi))
+	    (!f->meas_n || f->now - f->scan_ms > (SPEECH_SCAN_MS << f->futile)) && measure_in_call(f, rssi))
 		f->speech_asked++;
 }
 
@@ -662,6 +754,10 @@ void tetra_follow_tick(tetra_follow_t *f, uint32_t now_ms, int16_t rssi_dbm)
 		pick(f);
 		if (f->play_um)
 			f->heard_ms = now_ms;
+		if (f->play_um && f->play_um != f->follow_um) {	// another call of this carrier: that is the one followed now
+			f->follow_um = f->play_um;
+			f->alive = now_ms;
+		}
 		// Known only here not to be one to hear (encrypted, mostly): waiting for its end would miss the clear ones
 		if (!f->play_um && !f->held_um && call_of(f, f->follow_um) && !tetra_follow_wants(f, call_of(f, f->follow_um)))
 			follow_end(f);
@@ -677,6 +773,8 @@ void tetra_follow_tick(tetra_follow_t *f, uint32_t now_ms, int16_t rssi_dbm)
 
 			go(f, f->cand[f->cand_at], TETRA_MEASURING, true);
 			f->weak = weak;
+		} else if (f->look) {
+			looked(f);
 		} else {
 			measured(f);
 		}

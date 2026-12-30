@@ -25,7 +25,8 @@ One callsign serves M17, D-STAR and YSF (**Settings > M17 / D-STAR / YSF**). In 
 its radio can run: nothing to choose when installing.
 
 M17Forge is an independent project. It is not affiliated with or endorsed by the M17 Foundation or the M17 Project, and
-it is not an official RadioFoundry release.
+it is not an official RadioFoundry release. It comes without warranty and you use it at your own risk: read the
+[disclaimer](#disclaimer).
 
 ### 🌐 [Install it from your browser: pyopower.github.io/M17Forge](https://pyopower.github.io/M17Forge/)
 
@@ -213,6 +214,20 @@ limits that depend on the country; even the lowest power can be above them. On t
 
 **Changed from RadioFoundry** to make room for M17 beside the satellite passes: the USB network adapter and the DMR IP
 gateway are off on the radios above. Everything else follows RadioFoundry and its manual, merged in regularly.
+
+## Disclaimer
+
+- **No warranty.** M17Forge is provided as is. You install and use it at your own risk. To the extent the law allows, its
+  authors are not liable for damage to a radio, lost data or any other loss.
+- **Your license and your country's law.** You are responsible for following them when you transmit, receive or encrypt.
+  Amateur licenses often forbid encryption.
+- **Listening.** Some countries restrict receiving, recording or passing on communications not meant for you, even when
+  they are not encrypted. Check before you use the receive tools.
+- **Not for safety.** This is not certified equipment. Do not rely on it for emergencies, navigation or safety of life,
+  and that includes the ship, aircraft and distress beacon tools.
+- **Independent.** M17Forge has no connection with the makers of the radios. Trademarks belong to their owners.
+
+This notice sums up what to keep in mind. It adds no condition to the licenses and does not replace them.
 
 ## Licenses and reports
 
