@@ -1180,7 +1180,6 @@ bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
 	return true;
 }
 
-#if CONFIG_TETRA_TUNE
 // Bring-up: what the decode rate is made of, for a radio whose rate stays low on a cell it hears well. Where the
 // samples went tells the causes apart: the queue full or samples given up means the CPU ran out, gaps mean the tap
 // lost them, and blocks arriving with a poor rate mean the signal was there and did not decode
