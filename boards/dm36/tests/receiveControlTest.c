@@ -34,6 +34,14 @@ uint16_t hrc_tap_read(int16_t *s, uint16_t max) { (void)s; (void)max; return 0; 
 void hrc_tap_stop(void) { }
 uint32_t hrc_tap_time(void) { return 0; }
 uint32_t hrc_air_now_us(void) { return 0; }
+// The tap's own gain loop, which takes the chip down off a strong cell; this test is about the paths around it
+void fd6818_agc_reset(fd6818_agc_t *a) { (void)a; }
+uint16_t fd6818_agc_word(const fd6818_agc_t *a) { (void)a; return 0; }
+bool fd6818_rx_gain_word(const fd6818_variant_t *v, uint32_t freq_10hz, uint16_t *word)
+{
+	(void)v; (void)freq_10hz; (void)word;
+	return false;
+}
 void fd6818_set_am(fd6818_t *d, bool am) { d->am = am; }
 void fd6818_set_freq(fd6818_t *d, uint32_t hz) {}
 void fd6818_set_bandwidth(fd6818_t *d, uint16_t bw) {}
@@ -72,7 +80,7 @@ void fd6818_write(fd6818_t *dev, uint8_t reg, uint16_t val)
 	if (reg == FD6818_REG_VOLUME) {
 		rf_volume = val;
 		rf_volume_writes++;
-	} else if (reg != FD6818_REG_AFC) {
+	} else if (reg != FD6818_REG_AFC && reg != FD6818_REG_GAIN) {
 		assert(reg == FD_REG_RX_GATE && (val == FD_RX_GATE_OPEN || val == FD_RX_GATE_CLOSED));
 	}
 }
