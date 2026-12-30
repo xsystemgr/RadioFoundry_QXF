@@ -443,6 +443,18 @@ static const int16_t wide_eq[16] = {
 // Set-up B's discriminator folds TETRA's largest phase steps; its raw output (hardware-dm32.md 8.10) gives one mixer
 // branch, tuned RAW_B_OFF_HZ below the carrier. The pulse: fitted on one carrier's symbols, from one radio
 #define RAW_B_OFF_HZ	3370
+#if CONFIG_TETRA_TUNE
+// None of the three was measured on every radio these sources run on (the inverse and the pulse below were
+// fitted on one): the level the chip puts into the baseband, how far below the carrier the branch sits, and
+// the counts a kHz of deviation arrives in. The owner moves them on the radio and watches what decodes
+static uint16_t tune_48 = FD6818_48_RAW_B;
+static uint16_t tune_off_hz = RAW_B_OFF_HZ;
+#define RAW_48_NOW	tune_48
+#define RAW_OFF_NOW	tune_off_hz
+#else
+#define RAW_48_NOW	FD6818_48_RAW_B
+#define RAW_OFF_NOW	RAW_B_OFF_HZ
+#endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ 40, 15 }, { 31, 20 }, { 22, 25 }, { 13, 30 }, { 3, 35 }, { -6, 40 }, { -15, 45 }, { -24, 50 },
 	{ -33, 55 }, { -28, 59 }, { -23, 63 }, { -19, 67 }, { -14, 71 }, { -9, 74 }, { -4, 78 }, { 0, 82 },
@@ -470,7 +482,7 @@ static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ -21, -75 }, { -27, -71 }, { -34, -66 }, { -40, -62 }, { -47, -57 }, { -53, -53 }, { -60, -48 }, { -66, -44 },
 	{ -73, -39 },
 };
-static const hal_baseband_raw_t raw_b = { .off_hz = RAW_B_OFF_HZ, .pulse = raw_pulse_b };
+static DM32_COPY_CONST hal_baseband_raw_t raw_b = { .off_hz = RAW_B_OFF_HZ, .pulse = raw_pulse_b };
 
 #if CONFIG_APPS
 static volatile uint8_t tap_want;	// hal_wide_tap_t: what the wide tap takes, with either set-up
@@ -486,6 +498,60 @@ static bool wide_tap(uint8_t tap)
 }
 #endif
 
+#if CONFIG_TETRA_TUNE
+// The numbers above, for the owner to move on the radio. Each wraps at the end of a range wide enough to hold what
+// another radio of this family is likely to want, and narrow enough to walk through: the level's low nibble, the
+// offset in 50 Hz places, the scale in 25 count places. The caller reopens the receiver, which is where the offset
+// and the scale are read
+#define TUNE_OFF_LO	2970u
+#define TUNE_OFF_STEP	50u
+#define TUNE_OFF_N	17u
+#define TUNE_CNT_LO	1000u
+#define TUNE_CNT_STEP	25u
+#define TUNE_CNT_N	17u
+
+static uint16_t tune_wrap(uint16_t now, int8_t step, uint16_t lo, uint16_t size, uint16_t n)
+{
+	uint16_t i = now > lo ? (uint16_t)((now - lo) / size) : 0;
+
+	i = (uint16_t)((i + (step > 0 ? 1u : n - 1u)) % n);
+	return (uint16_t)(lo + i * size);
+}
+
+static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value)
+{
+	switch (i) {
+	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
+		if (step != 0)
+			tune_48 = (uint16_t)((tune_48 & 0xFFF0u) | ((tune_48 + (uint16_t)step) & 0x000Fu));
+		*name = "Raw level 48";
+		*value = tune_48;
+		break;
+	case 1:
+		if (step != 0) {
+			tune_off_hz = tune_wrap(tune_off_hz, step, TUNE_OFF_LO, TUNE_OFF_STEP, TUNE_OFF_N);
+			raw_b.off_hz = tune_off_hz;
+		}
+		*name = "Raw offset Hz";
+		*value = tune_off_hz;
+		break;
+	case 2:
+		if (step != 0)
+			dm32_copy.rx_wide_counts_per_khz =
+				tune_wrap(dm32_copy.rx_wide_counts_per_khz, step, TUNE_CNT_LO, TUNE_CNT_STEP, TUNE_CNT_N);
+		*name = "Counts per kHz";
+		*value = dm32_copy.rx_wide_counts_per_khz;
+		break;
+	default:
+		return false;
+	}
+	return true;
+}
+#define WIDE_TUNE .rx_wide_tune = wide_tune,
+#else
+#define WIDE_TUNE
+#endif
+
 static const hal_baseband_raw_t *wide_raw(bool on)
 {
 	raw_want = on && rf_b;
@@ -496,14 +562,14 @@ static const hal_baseband_raw_t *wide_raw(bool on)
 #else
 #define WIDE_TAP
 #endif
-#define WIDE	WIDE_TAP .rx_wide_counts_per_khz = 1200, .rx_wide_eq = wide_eq, .rx_wide_eq_n = 16, .rx_wide_raw = wide_raw,
+#define WIDE	WIDE_TAP WIDE_TUNE .rx_wide_counts_per_khz = 1200, .rx_wide_eq = wide_eq, .rx_wide_eq_n = 16, .rx_wide_raw = wide_raw,
 #else
 #define WIDE
 #endif
 // The receive copy through this radio's RF chip: flat to about 2.7 kHz, and to 3.2 kHz with this measured inverse;
 // with the wide one
 static const int16_t copy_eq[8] = { -711, 2291, -7732, 26366, -3784, 54, 342, -442 };
-const hal_baseband_t dm32_copy = HRC_BASEBAND(3200u, copy_eq, 8, 3, WIDE);
+DM32_COPY_CONST hal_baseband_t dm32_copy = HRC_BASEBAND(3200u, copy_eq, 8, 3, WIDE);
 #endif
 
 // air_verified: P25 (conventional and trunked) and NXDN at both rates checked both ways (hardware-dm32.md 17.3)
@@ -519,7 +585,7 @@ static uint16_t dmr_bw(void)
 static uint32_t dmr_rx_hz(uint32_t hz)
 {
 #if CONFIG_TETRA
-	return synth_hz(raw_rx ? hz - RAW_B_OFF_HZ : hz);
+	return synth_hz(raw_rx ? hz - RAW_OFF_NOW : hz);
 #else
 	return synth_hz(hz);
 #endif
@@ -533,7 +599,7 @@ static void air_raw(bool on)
 
 	raw_rx = on;
 	fd6818_write(&fd, FD6818_REG_AFC, on ? afc | FD6818_AFC_OFF : afc);
-	fd6818_write(&fd, FD6818_REG_VOLUME, on ? FD6818_48_RAW_B : FD6818_48_DMR_B);
+	fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW : FD6818_48_DMR_B);
 	fd6818_set_freq(&fd, dmr_rx_hz(rx_hz));
 	fd6818_set_state(&fd, FD6818_STATE_RX);
 }
@@ -579,7 +645,7 @@ static void air_wide(bool on)
 		wide_rx = on;
 		fd6818_set_bandwidth(&fd, dmr_bw());
 		fd6818_write(&fd, FD6818_REG_AF, on ? FD6818_AF_RAW_B : rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM);
-		fd6818_write(&fd, FD6818_REG_VOLUME, on ? FD6818_48_RAW_B : vol);
+		fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW : vol);
 		fd6818_write(&fd, FD6818_REG_AFC, on ? (uint16_t)(afc | FD6818_AFC_OFF) : afc);
 		tap_gain(on);
 		return;

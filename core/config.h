@@ -441,6 +441,10 @@
 #ifndef CONFIG_TETRA
 #define CONFIG_TETRA			0
 #endif
+// Moving the wide path's numbers on the radio, for bringing it up on a radio it was not measured on
+#ifndef CONFIG_TETRA_TUNE
+#define CONFIG_TETRA_TUNE		0
+#endif
 // Tools > DMR monitor (core/dmr/call/dmr_mon.c, core/ui/ui_dmrmon.c)
 #ifndef CONFIG_DMR_MONITOR
 #define CONFIG_DMR_MONITOR		0

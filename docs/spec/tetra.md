@@ -315,6 +315,20 @@ stolen, fades out instead: two frames whole (the decoder's own fading), then hal
 silence. At a good level a wide tap (an FM discriminator) loses a timeslot or two now and then; silenced, they were holes of 30 to 90 ms,
 heard as blinks.
 
+## Tuning the wide path
+
+A board's wide receive path carries three numbers the rest of this spec takes as given: the level the baseband arrives
+at, how far below the carrier a raw branch is tuned, and the counts a kHz of deviation arrives in. A board whose chip
+is driven at a different level than the one the numbers were fitted on can camp on a cell and still decode few of its
+blocks.
+
+`CONFIG_TETRA_TUNE` adds the numbers a board offers to the end of the search screen, one press a place, with the
+decode rate beside them. A board offers them through `rx_wide_tune` in `hal_baseband_t`
+([hal/hal_baseband.h](../../hal/hal_baseband.h)): index `i`, a step of -1, 0 or 1, and out the number's name and its
+value; false once `i` passes the last one. The receiver comes down and up around each step, since a board reads most
+of these when it opens the path. The switch is off everywhere but a board bringing its path up, and the numbers a
+board settles on belong in its sources, not in the menu.
+
 ## Screens
 
 | Screen | Shows |

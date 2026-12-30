@@ -296,6 +296,9 @@ bool ui_svc_tetra_reselect(void);	// network: measure the neighbors now, a call 
 void ui_svc_tetra_watch(void);		// network: the neighbors' levels are on the screen (each time it is drawn)
 void ui_svc_tetra_vfo_last(bool on);	// from the VFO: the last cell (on) or the VFO's frequency
 void ui_svc_tetra_search_auto(bool on);	// network: by itself, at the start and when the cell is lost
+// Bring-up (CONFIG_TETRA_TUNE): report entry i of the board's wide-path numbers with step 0, or move it one
+// place with -1 or 1 and reopen the receiver. name and value are filled in either way; false past the last one
+bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value);
 bool ui_svc_tetra_band(uint8_t i);	// tetra_bands[i]: false where this radio doesn't receive
 void ui_svc_tetra_band_set(uint8_t i);
 void ui_svc_tetra_cells(void);		// network: list the band's cells

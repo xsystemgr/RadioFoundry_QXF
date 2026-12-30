@@ -1171,6 +1171,27 @@ static uint8_t direct_mems(uint32_t hz[TETRA_MEMS])
 	return n;
 }
 
+#if CONFIG_TETRA_TUNE
+// Bring-up: the board's own numbers of the wide path, after the rows above. The owner steps one and watches the
+// decode rate on the receiver screen; nothing here knows what they are
+static uint8_t tune_rows(void)
+{
+	const char *name;
+	uint32_t value;
+	uint8_t n = 0;
+
+	while (n < 8u && ui_svc_tetra_wide_tune(n, 0, &name, &value))
+		n++;
+	return n;
+}
+#endif
+
+#if CONFIG_TETRA_TUNE
+#define TUNE_ROWS	tune_rows()
+#else
+#define TUNE_ROWS	0u
+#endif
+
 static uint16_t search_count(void)
 {
 	tetra_view_t v;
@@ -1180,10 +1201,10 @@ static uint16_t search_count(void)
 	if (!ui_svc_tetra_view(&v))
 		return 0;
 	if (v.direct)
-		return sizeof scan_rows;
+		return (uint16_t)(sizeof scan_rows + TUNE_ROWS);
 	while (ui_svc_tetra_cell((uint8_t)n, &c))
 		n++;
-	return (uint16_t)(n + sizeof net_rows);
+	return (uint16_t)(n + sizeof net_rows + TUNE_ROWS);
 }
 
 static void search_item(uint16_t i, ui_item_t *it)
@@ -1197,8 +1218,21 @@ static void search_item(uint16_t i, ui_item_t *it)
 		return;
 	it->num = i < 9u ? (char)('1' + i) : 0;
 	sb_init(&b, it->value, sizeof it->value);
-	if (!v.direct && i >= sizeof net_rows) {
-		if (!ui_svc_tetra_cell((uint8_t)(i - sizeof net_rows), &c))
+#if CONFIG_TETRA_TUNE
+	{
+		uint8_t base = (uint8_t)(v.direct ? sizeof scan_rows : sizeof net_rows);
+		const char *name;
+		uint32_t value;
+
+		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 0, &name, &value)) {
+			str_copy(it->label, sizeof it->label, name);
+			sb_u32(&b, value, 1);
+			return;
+		}
+	}
+#endif
+	if (!v.direct && i >= (uint16_t)(sizeof net_rows + TUNE_ROWS)) {
+		if (!ui_svc_tetra_cell((uint8_t)(i - sizeof net_rows - TUNE_ROWS), &c))
 			return;
 		v.mcc = c.mcc;
 		v.mnc = c.mnc;
@@ -1280,6 +1314,17 @@ static void search_select(uint16_t i, bool hold)
 		}
 		return;
 	}
+#if CONFIG_TETRA_TUNE
+	{
+		uint8_t base = (uint8_t)(v.direct ? sizeof scan_rows : sizeof net_rows);
+		const char *name;
+		uint32_t value;
+
+		// One press moves the number one place and the receiver comes back up on it
+		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 1, &name, &value))
+			return;
+	}
+#endif
 	if (i >= (v.direct ? sizeof scan_rows : sizeof net_rows))
 		return;
 	switch (v.direct ? scan_rows[i] : net_rows[i]) {

@@ -27,6 +27,13 @@ static unsigned rf_volume_writes;
 static uint8_t dac_register(void) { return buf[C7_CODEC + C7_CODEC_GCR_DACL]; }
 
 void hal_delay_us(uint32_t us) { (void)us; }	// the bit-banged RF bus, which this test's writes don't time
+// Reaching the baseband descriptor keeps all of it, so the platform's sampling ends up linked too
+bool hrc_tap_start(void) { return false; }
+bool hrc_wide_start(hal_baseband_wide_fn_t fn, void *ctx) { (void)fn; (void)ctx; return false; }
+uint16_t hrc_tap_read(int16_t *s, uint16_t max) { (void)s; (void)max; return 0; }
+void hrc_tap_stop(void) { }
+uint32_t hrc_tap_time(void) { return 0; }
+uint32_t hrc_air_now_us(void) { return 0; }
 void fd6818_set_am(fd6818_t *d, bool am) { d->am = am; }
 void fd6818_set_freq(fd6818_t *d, uint32_t hz) {}
 void fd6818_set_bandwidth(fd6818_t *d, uint16_t bw) {}
@@ -232,6 +239,35 @@ static void test_wide_tap_keeps_af(void)
 	assert(af == 0x6042);		// the tap let go: the gate owns the register again
 }
 
+// The wide path's numbers, which the owner moves on the radio while a cell is up (CONFIG_TETRA_TUNE). Each reports
+// itself, steps one place, wraps at the end of its range and comes back to where it started after a full turn.
+static void test_wide_tune(void)
+{
+	const char *name;
+	uint32_t value, first;
+	unsigned n;
+
+	for (uint8_t i = 0; i < 3; i++) {
+		name = NULL;
+		assert(wide_tune(i, 0, &name, &value) && name != NULL && *name != '\0');
+		first = value;
+		for (n = 0; n < 64; n++) {
+			assert(wide_tune(i, 1, &name, &value));
+			if (value == first)
+				break;
+		}
+		assert(n > 1 && n < 64);		// it wrapped, and over more than one place
+		assert(wide_tune(i, -1, &name, &value) && value != first);
+		assert(wide_tune(i, 1, &name, &value) && value == first);
+	}
+	assert(!wide_tune(3, 0, &name, &value));	// three of them, and no fourth
+	// The level keeps its word and moves only the low nibble; the offset carries into the raw descriptor
+	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (FD6818_48_RAW_B & 0xFFF0u));
+	assert(wide_tune(1, 1, &name, &value) && (uint32_t)raw_b.off_hz == value);
+	assert(wide_tune(1, -1, &name, &value) && (uint32_t)raw_b.off_hz == value);
+	assert(wide_tune(2, 0, &name, &value) && value >= 1000u && value <= 1400u);	// the scale, in its range
+}
+
 static void test_airband_and_voice_volume(void)
 {
 	set_mode(RADIO_MODE_FM);
@@ -314,6 +350,7 @@ int main(void)
 	assert(!amplifier);
 	test_airband_and_voice_volume();
 	test_wide_tap_keeps_af();
-	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute, quiet digital receive and the wide tap passed");
+	test_wide_tune();
+	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute, quiet digital receive, the wide tap and its numbers passed");
 	return 0;
 }

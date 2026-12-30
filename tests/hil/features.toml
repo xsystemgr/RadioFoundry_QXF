@@ -191,6 +191,11 @@ switch = "TETRA"
 spec = "docs/spec/tetra.md"
 source = ["core/tetra", "core/ui/ui_tetra.c"]
 
+[feature.tetra_tune]
+switch = "TETRA_TUNE"
+spec = "docs/spec/tetra.md"
+source = ["hal/hal_baseband.h"]
+
 [feature.clock]
 switch = "CLOCK"
 spec = "docs/spec/clock.md"

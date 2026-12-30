@@ -51,7 +51,15 @@ void dm32_bcast_audio(bool on);	// the broadcast receiver's audio path (CONFIG_B
 // TX tone's sidetone (radio_dm32.c amp())
 uint8_t dm32_amp_users(void);
 #if CONFIG_AIR
-extern const hal_baseband_t dm32_copy;	// radio_dm32.c: the receive copy with its measured inverses (board.baseband)
+// radio_dm32.c: the receive copy with its measured inverses (board.baseband). Writable where the wide path's
+// numbers can be moved on the radio (CONFIG_TETRA_TUNE), which is how one is found on a radio it was not
+// measured on; read only, and in flash, once it has been
+#if CONFIG_TETRA_TUNE
+#define DM32_COPY_CONST
+#else
+#define DM32_COPY_CONST const
+#endif
+extern DM32_COPY_CONST hal_baseband_t dm32_copy;
 #endif
 
 // --- Diagnostics (diag_dm32.c) ---

@@ -67,6 +67,13 @@ typedef struct {
 	// Optional: what the next rx_wide_start takes, a hal_wide_tap_t, HAL_WIDE_FM again when the owner is done. The
 	// board in its digital mode, as for rx_wide_start; the owner retunes after rx_stop
 	bool (*rx_wide_tap)(uint8_t tap);
+	// Optional, for bringing the wide path up on a radio it was not measured on: the numbers of that path the board
+	// lets the user move while the receiver runs, so a value is found by watching what decodes instead of by one
+	// build for each guess. Entry i, counted from 0: step 0 reports it, -1 or 1 moves it one place and wraps at the
+	// end of what the board allows. name (a short label the owner reads) and value are filled in either way; false
+	// past the last entry. The owner takes the receiver down and up again after a move, since a number may be read
+	// only when it opens. NULL: nothing to move, which is every board whose path has been measured
+	bool (*rx_wide_tune)(uint8_t i, int8_t step, const char **name, uint32_t *value);
 	// Transmit: samples to the modulator, signed 16 bit, positive = above the carrier. The soft modem runs them
 	// through tx_eq first, so the band and scale below are what the path gives with it
 	uint32_t tx_rate_hz;

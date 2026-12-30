@@ -1113,6 +1113,30 @@ void ui_svc_tetra_search_skip(void)
 	xSemaphoreGive(lock);
 }
 
+#if CONFIG_TETRA_TUNE
+bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value)
+{
+	const hal_baseband_t *bb = board.baseband;
+	bool was;
+
+	if (bb == NULL || bb->rx_wide_tune == NULL)
+		return false;
+	if (step == 0)
+		return bb->rx_wide_tune(i, 0, name, value);
+	was = mem != NULL;
+	if (was)
+		radio_tetra_end();	// the offset and the scale are read where the receiver opens
+	if (!bb->rx_wide_tune(i, step, name, value)) {
+		if (was)
+			(void)radio_tetra_begin();
+		return false;
+	}
+	if (was)
+		(void)radio_tetra_begin();
+	return true;
+}
+#endif
+
 void ui_svc_tetra_search_auto(bool on)
 {
 	tetra_rx_t *rx = take();
