@@ -206,6 +206,32 @@ static void test_quiet_receive(void)
 	assert(!amplifier);
 }
 
+// A gated AF output must not be muted from the speaker path while the wide tap owns the chip's AF register. The
+// board's mode is FM throughout a TETRA or air scan, because set_mode() knows only DMR and FM, and the squelch stays
+// closed, so the route asks for a mute that would clear the demodulator field of the word the tap just wrote. The
+// radio would then report no cell on a carrier another radio hears.
+static void test_wide_tap_keeps_af(void)
+{
+	set_mode(RADIO_MODE_FM);
+	audio(false);			// squelch closed, as it is while the tap scans
+	assert(af == 0x6042);		// without the tap the gated output is muted, as before
+	raw_rx = true;
+	af = 0x6440;			// FD6818_AF_RAW_B, the word the tap writes for set-up B
+	speaker_source();
+	assert(af == 0x6440);
+	audio(true);			// a squelch opening mid-scan must not rewrite it either
+	audio(false);
+	assert(af == 0x6440);
+	raw_rx = false;
+	wide_rx = true;
+	af = 0x4943;			// FD6818_AF_WIDE_B
+	speaker_source();
+	assert(af == 0x4943);
+	wide_rx = false;
+	speaker_source();
+	assert(af == 0x6042);		// the tap let go: the gate owns the register again
+}
+
 static void test_airband_and_voice_volume(void)
 {
 	set_mode(RADIO_MODE_FM);
@@ -287,6 +313,7 @@ int main(void)
 	audio(false);
 	assert(!amplifier);
 	test_airband_and_voice_volume();
-	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute and quiet digital receive passed");
+	test_wide_tap_keeps_af();
+	puts("receiveControlTest: mode switching, AM monitor, digital speaker levels, APRS mute, quiet digital receive and the wide tap passed");
 	return 0;
 }

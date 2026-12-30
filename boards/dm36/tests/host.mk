@@ -19,7 +19,7 @@ DM36_TEST_LD := $(if $(and $(findstring clang,$(CC)),$(filter Linux,$(shell unam
 TESTS += receiveControlTest
 receiveControlTest: $(HERE)receiveControlTest.c $(HERE)../../dm32/power_dm32.c $(ROOT)/drivers/modem/hrc7000/hrc7000.c $(HERE)../../dm32/radio_dm32.c \
 		$(HERE)../../dm32/audio_route.h $(HERE)../pins.h $(HERE)../volume.h
-	$(CC) $(CFLAGS) -U__attribute__ -DCONFIG_VOX=0 -O2 -flto $(DM36_TEST_LD) \
+	$(CC) $(CFLAGS) -U__attribute__ -DCONFIG_VOX=0 -DCONFIG_AIR=1 -O2 -flto $(DM36_TEST_LD) \
 		-I$(dir $<).. -I$(ROOT)/boards/dm32 -I$(ROOT)/hal -I$(ROOT)/platform/hrc7000 -o $@ $(wordlist 1,3,$^)
 run-boards:: receiveControlTest
 	./receiveControlTest

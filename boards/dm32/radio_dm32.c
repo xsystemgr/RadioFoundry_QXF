@@ -1089,7 +1089,15 @@ static void speaker_source(void)
 		.am_codec = fd6818_am_on(&fd),
 #endif
 	}, BOARD_PATH_PIN_BY_MODE, BOARD_FM_AF_GATED);
-	bool gate = BOARD_FM_AF_GATED && fm_af_ready && !transmitting && fd.bus != NULL;
+	// The wide tap owns 0x47 while it runs: it writes the wide or raw output there (wide_mode, air_raw) and the
+	// board's mode is FM throughout, since set_mode() knows only DMR and FM. Muting the output from here would clear
+	// the demodulator field of the word the tap just wrote and leave its listener with nothing to hear
+#if CONFIG_AIR
+	bool tap_af = wide_rx || raw_rx;
+#else
+	const bool tap_af = false;
+#endif
+	bool gate = BOARD_FM_AF_GATED && fm_af_ready && !transmitting && fd.bus != NULL && !tap_af;
 	if (gate && !r.af_on) {
 		fd6818_af_mute(&fd, true);
 	}
