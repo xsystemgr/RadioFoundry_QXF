@@ -523,6 +523,7 @@ typedef struct {
 #endif
 	bool codec;			// the vocoder is present
 	bool dmr_running;		// the call stack has the modem
+	uint32_t dmr_retry_ms;		// when it was last asked to start after a start that failed
 	bool dmr_killed;		// settings t3_kill: no DMR at all (dmr-trunking.md 7.9)
 	bool dmr_keyed;			// board.radio->tx() armed the per-burst keying (until tx_off)
 	bool sfr_rpt;			// the channel's SFR repeater role has the modem (radio_sfr.c), not the call stack

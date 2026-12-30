@@ -443,7 +443,16 @@ static const int16_t wide_eq[16] = {
 	3362, -3634, 3119, -1440, 297, 285, -305, 128 };
 // Set-up B's discriminator folds TETRA's largest phase steps; its raw output (hardware-dm32.md 8.10) gives one mixer
 // branch, tuned RAW_B_OFF_HZ below the carrier. The pulse: fitted on one carrier's symbols, from one radio
+// Set-up B's raw branch, as fitted on the radio the branch was measured on. A board whose own was fitted says so:
+// the level the chip drives the branch at, and how far below the carrier it is tuned, which is as much a property of
+// the board's audio path as of the chip (one of this family decoded 94 % of its blocks at 3820 against 21 % at 3370)
 #define RAW_B_OFF_HZ	3370
+#ifndef BOARD_RAW_48
+#define BOARD_RAW_48	FD6818_48_RAW_B
+#endif
+#ifndef BOARD_RAW_OFF_HZ
+#define BOARD_RAW_OFF_HZ	RAW_B_OFF_HZ
+#endif
 // What the gain loop holds the chip's own reading at: the tap's, and the branch's with its shorter hold
 #define TAP_AGC		126u
 #define TAP_AGC_RAW_B	202u
@@ -453,14 +462,14 @@ static const int16_t wide_eq[16] = {
 // fitted on one): the level the chip puts into the baseband, how far below the carrier the branch sits, and
 // the counts a kHz of deviation arrives in. The owner moves them on the radio and watches what decodes
 static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in DMR
-static uint16_t tune_off_hz = RAW_B_OFF_HZ;
+static uint16_t tune_off_hz = BOARD_RAW_OFF_HZ;
 static uint16_t tune_agc_at = TAP_AGC_RAW_B;	// 0: no loop, the gain stays full
-#define RAW_48_NOW	(tune_48 != 0 ? tune_48 : FD6818_48_RAW_B)
+#define RAW_48_NOW	(tune_48 != 0 ? tune_48 : BOARD_RAW_48)
 #define RAW_OFF_NOW	tune_off_hz
 #define RAW_AGC_NOW	tune_agc_at
 #else
-#define RAW_48_NOW	FD6818_48_RAW_B
-#define RAW_OFF_NOW	RAW_B_OFF_HZ
+#define RAW_48_NOW	BOARD_RAW_48
+#define RAW_OFF_NOW	BOARD_RAW_OFF_HZ
 #define RAW_AGC_NOW	TAP_AGC_RAW_B
 #endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
@@ -490,7 +499,7 @@ static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ -21, -75 }, { -27, -71 }, { -34, -66 }, { -40, -62 }, { -47, -57 }, { -53, -53 }, { -60, -48 }, { -66, -44 },
 	{ -73, -39 },
 };
-static DM32_COPY_CONST hal_baseband_raw_t raw_b = { .off_hz = RAW_B_OFF_HZ, .pulse = raw_pulse_b };
+static DM32_COPY_CONST hal_baseband_raw_t raw_b = { .off_hz = BOARD_RAW_OFF_HZ, .pulse = raw_pulse_b };
 
 // Past the discriminator the level matters: over a 0x67 of about 137 the chip's output compresses (hardware-dm32.md
 // 8.7). The AM gain loop holds it at 126. Set-up B's raw output for TETRA is linear at 196 still, and its peaks reach
@@ -552,7 +561,7 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 	switch (i) {
 	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
 		if (tune_48 == 0)
-			tune_48 = FD6818_48_RAW_B;	// start where the branch was measured
+			tune_48 = BOARD_RAW_48;		// start where this board's branch was fitted
 		if (step != 0)
 			tune_48 = (uint16_t)((tune_48 & 0xFFF0u) | ((tune_48 + (uint16_t)step) & 0x000Fu));
 		*name = "Raw level 48";

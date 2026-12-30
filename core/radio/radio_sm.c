@@ -1098,6 +1098,7 @@ static void end_reception(radio_sm_t *sm, uint32_t now_ms)
 
 // Receive on what view.ch says now
 static void dmr_begin(radio_sm_t *sm);
+#define DMR_RETRY_MS	1000u	// a stack that would not start, asked again this often
 static void dmr_end(radio_sm_t *sm);
 #if CONFIG_AIR
 // Not inlined: tune's frame is on the radio task's deepest path
@@ -12145,6 +12146,17 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 	}
 #endif
 #if CONFIG_DMR
+	// A start that failed left the stack down until the channel or the mode was entered again, and the radio sat on
+	// a DMR channel saying so. The chip can be held by something that ends on its own (another mode's receiver
+	// closing), so it is asked again, once a second, and recovers by itself
+	if (!sm->dmr_running && !sm->dmr_killed && !sm->sfr_rpt && board.dmr != NULL &&
+	    sm->view.ch.mode == RADIO_MODE_DMR && sm->view.ch.kind == CODEPLUG_KIND_NONE &&
+	    now_ms - sm->dmr_retry_ms >= DMR_RETRY_MS) {
+		sm->dmr_retry_ms = now_ms;
+		dmr_begin(sm);
+		if (sm->dmr_running)
+			changed(sm);
+	}
 	if (sm->dmr_running) {
 		dmr_call_poll(now_ms);
 		dmr_follow(sm, now_ms);

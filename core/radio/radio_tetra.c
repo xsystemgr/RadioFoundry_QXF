@@ -636,6 +636,12 @@ void radio_tetra_end(void)
 	xTaskNotifyGive(task);
 	while (!stopped)			// its stack and state are in the borrowed memory: never given back under it
 		vTaskDelay(1);
+	// Again, with the task gone for certain. The platform hands the chip back to the slot engine as the tap closes,
+	// and a tap still open at that moment leaves the engine halted: on a radio of this family DMR then stays off
+	// until the mode is entered again. Both calls do nothing where there is nothing left open
+	board.baseband->rx_stop();
+	if (board.baseband->rx_wide_raw != NULL)
+		(void)board.baseband->rx_wide_raw(false);
 	xSemaphoreTake(lock, portMAX_DELAY);
 	if (own.on)
 		note_heard(&mem->rx);	// the tool saves its own on closing
