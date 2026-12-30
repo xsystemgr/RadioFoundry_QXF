@@ -1159,24 +1159,28 @@ void ui_svc_tetra_search_skip(void)
 
 #if CONFIG_TETRA_TUNE
 // Bring-up: the radio's own reference against the network's. A cell's carrier is where the network says it is, so
-// the offset the receiver measures on it is this radio's error and nothing else, and one press is the whole
-// calibration: the error in parts per billion, taken off the trim the radio already has. It is read again on the
-// next press, so a reading taken while the signal wandered is corrected by the one after it rather than kept
+// the error the receiver measures on it is this radio's and nothing else. The row shows that error in Hz, which is
+// what a press works from and what tells whether it worked: press until it sits near zero. The trim it writes is
+// the radio's own setting, saved and applied at every start, so a radio calibrated here stays calibrated
 bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
 {
 	tetra_view_t v;
 
-	*name = "Fit freq ppb";
+	*name = "Fit freq Hz";
 	if (!ref_trim_available() || !ui_svc_tetra_view(&v)) {
 		return false;
 	}
-	if (step != 0 && v.hz != 0 && v.quality != 0xFF) {
-		// A carrier of f, heard off_hz out, says the reference runs off_hz/f out: trim by as much the other way
-		int32_t ppb = (int32_t)(((int64_t)v.off_hz * 1000000000) / (int64_t)v.hz);
+	*value = v.hz != 0 ? v.off_hz : 0;
+	if (step != 0 && v.hz != 0 && v.off_hz != 0) {
+		// A carrier of f heard off_hz out says the reference runs off_hz/f out: trim by as much the other way
+		int32_t ppb = radio_ref_trim() + (int32_t)(((int64_t)v.off_hz * 1000000000) / (int64_t)v.hz);
 
-		(void)radio_set_ref_trim(radio_ref_trim() + ppb);
+		if (ui_svc_setting_set(UI_SET_REF_TRIM, ppb)) {
+			ui_svc_apply(UI_SET_REF_TRIM, ppb);
+		} else {
+			(void)radio_set_ref_trim(ppb);	// not saved, but the radio is trimmed for this session
+		}
 	}
-	*value = radio_ref_trim();
 	return true;
 }
 
