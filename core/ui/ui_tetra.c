@@ -1227,6 +1227,14 @@ static void search_item(uint16_t i, ui_item_t *it)
 		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 0, &name, &value)) {
 			str_copy(it->label, sizeof it->label, name);
 			sb_u32(&b, value, 1);
+			// the decode rate beside the number, so one screen is enough to turn it and read the result
+			sb_chr(&b, ' ');
+			if (v.quality == 0xFF) {
+				sb_str(&b, "--");
+			} else {
+				sb_u32(&b, v.quality, 1);
+				sb_chr(&b, '%');
+			}
 			return;
 		}
 	}
