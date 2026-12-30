@@ -61,6 +61,8 @@ WEAK bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint
 { (void)i; (void)step; (void)name; (void)value; return false; }
 WEAK bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 { (void)i; (void)name; (void)a; (void)b; return false; }
+WEAK bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
+{ (void)step; (void)name; (void)value; return false; }
 #if CONFIG_FM_RADIO
 WEAK bool ui_svc_fmr_found(uint8_t i, radio_fmr_found_t *f) { (void)i; (void)f; return false; }
 WEAK void ui_svc_fmr_follow(bool on) { (void)on; }

@@ -1185,9 +1185,12 @@ static uint8_t tune_rows(void)
 {
 	const char *name;
 	uint32_t value;
+	int32_t ppb;
 	uint8_t n = 0;
 
 	while (n < 8u && ui_svc_tetra_wide_tune(n, 0, &name, &value))
+		n++;
+	if (ui_svc_tetra_fit_freq(0, &name, &ppb))	// the core's own, after the board's
 		n++;
 	return n;
 }
@@ -1231,6 +1234,14 @@ static void search_item(uint16_t i, ui_item_t *it)
 		const char *name;
 		uint32_t value;
 
+		int32_t ppb;
+
+		if (i >= base && !ui_svc_tetra_wide_tune((uint8_t)(i - base), 0, &name, &value) &&
+		    ui_svc_tetra_fit_freq(0, &name, &ppb)) {
+			str_copy(it->label, sizeof it->label, name);
+			sb_i32(&b, ppb);
+			return;
+		}
 		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 0, &name, &value)) {
 			str_copy(it->label, sizeof it->label, name);
 			sb_u32(&b, value, 1);
@@ -1330,8 +1341,12 @@ static void search_select(uint16_t i, bool hold)
 		const char *name;
 		uint32_t value;
 
+		int32_t ppb;
+
 		// One press moves the number one place and the receiver comes back up on it
 		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 1, &name, &value))
+			return;
+		if (i >= base && ui_svc_tetra_fit_freq(1, &name, &ppb))	// the core's: one press is the calibration
 			return;
 	}
 #endif

@@ -15,6 +15,7 @@
 #include "app/watchdog.h"
 #endif
 #include "radio/radio_tetra.h"
+#include "radio/ref_trim.h"
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_bands.h"
 #include "radio/radio_p25.h"
@@ -1154,6 +1155,29 @@ void ui_svc_tetra_search_skip(void)
 		return;
 	tetra_scan_skip(&mem->scan, rx, hal_millis());
 	xSemaphoreGive(lock);
+}
+
+#if CONFIG_TETRA_TUNE
+// Bring-up: the radio's own reference against the network's. A cell's carrier is where the network says it is, so
+// the offset the receiver measures on it is this radio's error and nothing else, and one press is the whole
+// calibration: the error in parts per billion, taken off the trim the radio already has. It is read again on the
+// next press, so a reading taken while the signal wandered is corrected by the one after it rather than kept
+bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
+{
+	tetra_view_t v;
+
+	*name = "Fit freq ppb";
+	if (!ref_trim_available() || !ui_svc_tetra_view(&v)) {
+		return false;
+	}
+	if (step != 0 && v.hz != 0 && v.quality != 0xFF) {
+		// A carrier of f, heard off_hz out, says the reference runs off_hz/f out: trim by as much the other way
+		int32_t ppb = (int32_t)(((int64_t)v.off_hz * 1000000000) / (int64_t)v.hz);
+
+		(void)radio_set_ref_trim(radio_ref_trim() + ppb);
+	}
+	*value = radio_ref_trim();
+	return true;
 }
 
 #if CONFIG_TETRA_TUNE

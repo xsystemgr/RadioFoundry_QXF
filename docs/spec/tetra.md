@@ -349,6 +349,8 @@ value; false once `i` passes the last one. The receiver comes down and up around
 of these when it opens the path. The switch is off everywhere but a board bringing its path up, and the numbers a
 board settles on belong in its sources, not in the menu.
 
+The same switch adds one number of its own after the board's, where the radio has a reference trim: a cell's carrier is where the network says it is, so the offset the receiver measures on it is the radio's own error and nothing else. One press takes that error off the trim, and a reading taken while the signal wandered is corrected by the next press rather than kept. A radio whose reference is out needs no board numbers of its own: the offset it seemed to want was the error, and the family's numbers fit once the reference does.
+
 The same switch adds, at the end of the TETRA info screen, what the decode rate is made of: the blocks the tap
 delivered and those that found the queue full, the tap's gaps and the samples the receiver gave up for other tasks,
 the CRC counts the rate is worked out from, the share of the time its own task was working, how far the symbols
