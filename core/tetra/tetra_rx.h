@@ -166,7 +166,7 @@ void tetra_rx_ring(tetra_rx_t *m, const int16_t *ring, uint32_t mask);
 bool tetra_rx_locked(const tetra_rx_t *m);	// a network's symbols; never in direct mode
 uint8_t tetra_rx_err_deg(const tetra_rx_t *m);
 // The branch's own: the mean |sample|, those at the converter's end and all of them; 0 where there is no branch
-uint32_t tetra_rx_level(const tetra_rx_t *m, uint32_t *clip, uint32_t *seen);
+uint32_t tetra_rx_level(const tetra_rx_t *m, uint32_t *clip, uint32_t *seen, uint32_t *want);
 // The voice, after tetra_rx_open: false without good codebooks, then calls are only shown. on_pcm is called from
 // tetra_rx_samples
 bool tetra_rx_voice(tetra_rx_t *m, const tetra_tables_t *t, tetra_pcm_fn on_pcm, void *ctx);

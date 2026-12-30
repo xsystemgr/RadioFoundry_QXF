@@ -721,7 +721,7 @@ void radio_tetra_stats(radio_tetra_stats_t *out)
 		out->crc_bad = mem->rx.dl.crc_bad;
 		out->err_deg = tetra_rx_err_deg(&mem->rx);
 		out->locked = tetra_rx_locked(&mem->rx);
-		out->iq_level = tetra_rx_level(&mem->rx, &out->iq_clip, &out->iq_seen);
+		out->iq_level = tetra_rx_level(&mem->rx, &out->iq_clip, &out->iq_seen, &out->iq_want);
 	}
 }
 
@@ -1168,10 +1168,15 @@ bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 		*a = st.span_us ? (uint32_t)((uint64_t)st.work_us * 100u / st.span_us) : 0u;
 		*b = st.err_deg;
 		break;
-	case 4:		// what the branch arrives at, and the share of it the converter could not hold
-		*name = "Level clip/1k";
+	case 4:		// what the branch arrives at against what the pulse says it should: a path driven right matches
+		*name = "Level want";
 		*a = st.iq_level;
-		*b = st.iq_seen ? (uint32_t)((uint64_t)st.iq_clip * 1000u / st.iq_seen) : 0u;
+		*b = st.iq_want;
+		break;
+	case 5:		// the share the converter could not hold, which no gain below can put back
+		*name = "Clip/1k";
+		*a = st.iq_seen ? (uint32_t)((uint64_t)st.iq_clip * 1000u / st.iq_seen) : 0u;
+		*b = st.locked;
 		break;
 	default:
 		return false;

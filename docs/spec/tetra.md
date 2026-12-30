@@ -352,11 +352,13 @@ board settles on belong in its sources, not in the menu.
 The same switch adds, at the end of the TETRA info screen, what the decode rate is made of: the blocks the tap
 delivered and those that found the queue full, the tap's gaps and the samples the receiver gave up for other tasks,
 the CRC counts the rate is worked out from, the share of the time its own task was working, how far the symbols
-sit from where they belong, and, where a branch is read, what it arrives at: the mean of a sample and how many of
-every thousand sat at the converter's end. A board driven too hard shows the last one climbing, and no gain below
+sit from where they belong, and, where a branch is read, what it arrives at against what it should: the mean of a
+sample and the mean the pulse says a branch of this signal gives, which a path driven right matches, with how many
+of every thousand samples sat at the converter's end. A board driven too hard shows the last one climbing, and no gain below
 puts back what the sample never held. These tell the causes apart on a cell the radio hears well but decodes badly: dropped blocks or rests mean
-the CPU ran out, gaps mean the tap lost samples, and blocks arriving with a poor CRC count mean the signal was
-there and the wide path's numbers are what to move.
+the CPU ran out, gaps mean the tap lost samples, samples at the converter's end mean the chip drives the branch
+too hard, and a mean far below the one the pulse asks for means the opposite - the branch arrives too quiet for
+the detector, which the level and the gain loop's target are there to move.
 
 ## Screens
 

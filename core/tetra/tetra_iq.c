@@ -542,10 +542,11 @@ uint16_t tetra_iq_rx(tetra_iq_t *m, const int16_t *x, uint16_t n, uint8_t *out)
 
 // What the branch arrives at: the mean of |sample| over the last window, and how many samples of all that have come
 // sat at the converter's end. A board driven too hard shows the second climbing, and no gain can undo it
-uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen)
+uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen, uint32_t *want)
 {
 	*clip = m->clip;
 	*seen = m->seen;
+	*want = m->want;
 	return m->level_n ? m->level / m->level_n : 0u;
 }
 

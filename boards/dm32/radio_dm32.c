@@ -444,17 +444,24 @@ static const int16_t wide_eq[16] = {
 // Set-up B's discriminator folds TETRA's largest phase steps; its raw output (hardware-dm32.md 8.10) gives one mixer
 // branch, tuned RAW_B_OFF_HZ below the carrier. The pulse: fitted on one carrier's symbols, from one radio
 #define RAW_B_OFF_HZ	3370
+// What the gain loop holds the chip's own reading at: the tap's, and the branch's with its shorter hold
+#define TAP_AGC		126u
+#define TAP_AGC_RAW_B	202u
+#define TAP_HOLD_RAW_B	4u
 #if CONFIG_TETRA_TUNE
 // None of the three was measured on every radio these sources run on (the inverse and the pulse below were
 // fitted on one): the level the chip puts into the baseband, how far below the carrier the branch sits, and
 // the counts a kHz of deviation arrives in. The owner moves them on the radio and watches what decodes
 static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in DMR
 static uint16_t tune_off_hz = RAW_B_OFF_HZ;
+static uint16_t tune_agc_at = TAP_AGC_RAW_B;	// 0: no loop, the gain stays full
 #define RAW_48_NOW	(tune_48 != 0 ? tune_48 : fd6818_raw_level(&fd))
 #define RAW_OFF_NOW	tune_off_hz
+#define RAW_AGC_NOW	tune_agc_at
 #else
 #define RAW_48_NOW	fd6818_raw_level(&fd)
 #define RAW_OFF_NOW	RAW_B_OFF_HZ
+#define RAW_AGC_NOW	TAP_AGC_RAW_B
 #endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ 40, 15 }, { 31, 20 }, { 22, 25 }, { 13, 30 }, { 3, 35 }, { -6, 40 }, { -15, 45 }, { -24, 50 },
@@ -489,9 +496,6 @@ static DM32_COPY_CONST hal_baseband_raw_t raw_b = { .off_hz = RAW_B_OFF_HZ, .pul
 // 8.7). The AM gain loop holds it at 126. Set-up B's raw output for TETRA is linear at 196 still, and its peaks reach
 // full scale about 11 dB from there (8.10): held at 202, as what is cut for a strong moment is missing in the next
 // weak one. For the same reason the gain comes back sooner than in AM, in status() readings
-#define TAP_AGC		126u
-#define TAP_AGC_RAW_B	202u
-#define TAP_HOLD_RAW_B	4u
 #if CONFIG_AM_RX
 static volatile uint16_t tap_agc_at;	// 0: the gain stays as it is
 static fd6818_agc_t tap_agc;
@@ -557,6 +561,27 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 		}
 		*name = "Raw offset Hz";
 		*value = tune_off_hz;
+		break;
+	case 2: {	// what the gain loop holds the chip's own reading at; 0 leaves the gain full, which a branch
+			// arriving far below what the detector wants needs to be told apart from a weak signal
+		static const uint16_t at[] = { 0u, 150u, 175u, TAP_AGC_RAW_B, 230u, 255u };
+		enum { AT_N = sizeof at / sizeof at[0] };
+
+		if (step != 0) {
+			unsigned k = 0;
+
+			while (k < AT_N && at[k] != tune_agc_at)
+				k++;
+			k = k >= AT_N ? 0u : (k + (step > 0 ? 1u : AT_N - 1u)) % AT_N;
+			tune_agc_at = at[k];
+		}
+		*name = "Tap AGC at";
+		*value = tune_agc_at;
+		break;
+	}
+	case 3:		// what it has taken off, which no step changes: the loop's own answer to the level above
+		*name = "Tap atten dB";
+		*value = tap_agc_at != 0 ? fd6818_agc_atten_db(&tap_agc) : 0u;
 		break;
 	default:
 		return false;
@@ -644,7 +669,7 @@ static void air_raw(bool on)
 			 fd6818_dmr_reg(&fd, FD6818_REG_VOLUME, FD6818_48_DMR_B));
 	fd6818_set_freq(&fd, dmr_rx_hz(rx_hz));
 	fd6818_set_state(&fd, FD6818_STATE_RX);
-	tap_gain(on ? TAP_AGC_RAW_B : 0);
+	tap_gain(on ? RAW_AGC_NOW : 0);
 }
 #endif
 
@@ -876,7 +901,7 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 		fd6818_set_state(&fd, FD6818_STATE_RX);
 #if CONFIG_TETRA && CONFIG_AIR
 		if (raw_rx)
-			tap_gain(TAP_AGC_RAW_B);	// another carrier's level: from full again, or a search misses weak cells
+			tap_gain(RAW_AGC_NOW);	// another carrier's level: from full again, or a search misses weak cells
 #endif
 	} else {
 		fd6818_set_freq(&fd, synth_hz(hz));

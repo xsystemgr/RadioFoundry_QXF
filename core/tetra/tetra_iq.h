@@ -97,8 +97,9 @@ void tetra_iq_ring(tetra_iq_t *m, const int16_t *ring, uint32_t mask);
 bool tetra_iq_wide(const tetra_iq_t *m, uint32_t from, unsigned n, uint8_t *out);
 // As tetra_fm_err_deg: 0 clean, 22 noise
 uint8_t tetra_iq_err_deg(const tetra_iq_t *m);
-// The mean |sample| of the last window, with how many samples sat at the converter's end and how many came in all
-uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen);
+// The mean |sample| of the last window, how many sat at the converter's end, how many came in all, and the mean
+// the pulse says a branch of this signal should arrive at: a path driven right has the first near the last
+uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen, uint32_t *want);
 int16_t tetra_iq_off_hz(const tetra_iq_t *m);
 
 // A piece of a burst (tetra_burst_iq.c), from samples already in: the symbols before it are known, and the carrier

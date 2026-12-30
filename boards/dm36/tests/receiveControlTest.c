@@ -37,6 +37,7 @@ uint32_t hrc_air_now_us(void) { return 0; }
 // The tap's own gain loop, which takes the chip down off a strong cell; this test is about the paths around it
 void fd6818_agc_reset(fd6818_agc_t *a) { (void)a; }
 uint16_t fd6818_agc_word(const fd6818_agc_t *a) { (void)a; return 0; }
+uint8_t fd6818_agc_atten_db(const fd6818_agc_t *a) { (void)a; return 0; }
 bool fd6818_rx_gain_word(const fd6818_variant_t *v, uint32_t freq_10hz, uint16_t *word)
 {
 	(void)v; (void)freq_10hz; (void)word;
@@ -302,10 +303,22 @@ static void test_wide_tune(void)
 	uint32_t value;
 	bool was = rf_b;
 
-	rf_b = true;			// the chip gives a branch: its level and its offset, and no scale
+	rf_b = true;			// the chip gives a branch: its own numbers, and no scale
 	turns_through(0, "Raw level 48");
 	turns_through(1, "Raw offset Hz");
-	assert(!wide_tune(2, 0, &name, &value));
+	turns_through(2, "Tap AGC at");
+	assert(wide_tune(3, 0, &name, &value) && strcmp(name, "Tap atten dB") == 0);	// reported, not turned
+	assert(!wide_tune(4, 0, &name, &value));
+	// 0 is among the loop's targets: a branch far below what the detector wants is told from a weak signal
+	{
+		unsigned n = 0;
+
+		while (n < 16 && (wide_tune(2, 1, &name, &value), value != 0u))
+			n++;
+		assert(n < 16 && tune_agc_at == 0u);
+		while (value != TAP_AGC_RAW_B)
+			assert(wide_tune(2, 1, &name, &value));
+	}
 	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (fd6818_raw_level(&fd) & 0xFFF0u));
 	assert(wide_tune(1, 1, &name, &value) && (uint32_t)raw_b.off_hz == value);
 	assert(wide_tune(1, -1, &name, &value) && (uint32_t)raw_b.off_hz == value);
