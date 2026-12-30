@@ -520,6 +520,19 @@ static uint16_t tune_wrap(uint16_t now, int8_t step, uint16_t lo, uint16_t size,
 
 static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value)
 {
+	// Set-up B hands the core the branch, and the core reads the symbols off that (tetra_rx.c sym_open): the scale
+	// and the equalizer below it are the discriminator's alone and are never read there, so they are not offered.
+	// Offering a number the open path does not read sends whoever turns it after a change that cannot come
+	if (!rf_b) {			// the discriminator, whose own number is the scale
+		if (i != 0)
+			return false;
+		if (step != 0)
+			dm32_copy.rx_wide_counts_per_khz = tune_wrap(dm32_copy.rx_wide_counts_per_khz, step,
+								    TUNE_CNT_LO, TUNE_CNT_STEP, TUNE_CNT_N);
+		*name = "Counts per kHz";
+		*value = dm32_copy.rx_wide_counts_per_khz;
+		return true;
+	}
 	switch (i) {
 	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
 		if (tune_48 == 0)
@@ -536,13 +549,6 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 		}
 		*name = "Raw offset Hz";
 		*value = tune_off_hz;
-		break;
-	case 2:
-		if (step != 0)
-			dm32_copy.rx_wide_counts_per_khz =
-				tune_wrap(dm32_copy.rx_wide_counts_per_khz, step, TUNE_CNT_LO, TUNE_CNT_STEP, TUNE_CNT_N);
-		*name = "Counts per kHz";
-		*value = dm32_copy.rx_wide_counts_per_khz;
 		break;
 	default:
 		return false;

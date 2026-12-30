@@ -703,6 +703,7 @@ void radio_tetra_stats(radio_tetra_stats_t *out)
 		out->crc_bad = mem->rx.dl.crc_bad;
 		out->err_deg = tetra_rx_err_deg(&mem->rx);
 		out->locked = tetra_rx_locked(&mem->rx);
+		out->iq_level = tetra_rx_level(&mem->rx, &out->iq_clip, &out->iq_seen);
 	}
 }
 
@@ -1126,10 +1127,15 @@ bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 	case 0: *name = "Blocks drop"; *a = st.blocks; *b = st.dropped; break;
 	case 1: *name = "Gaps rests"; *a = st.gaps; *b = st.rests; break;
 	case 2: *name = "CRC good bad"; *a = st.crc_good; *b = st.crc_bad; break;
-	case 3:		// the share of the time its own task was working, and the tap's phase error
-		*name = "CPU% err deg";
+	case 3:		// the share of the time its own task was working, and how far the symbols sit from where they belong
+		*name = "CPU% err";
 		*a = st.span_us ? (uint32_t)((uint64_t)st.work_us * 100u / st.span_us) : 0u;
 		*b = st.err_deg;
+		break;
+	case 4:		// what the branch arrives at, and the share of it the converter could not hold
+		*name = "Level clip/1k";
+		*a = st.iq_level;
+		*b = st.iq_seen ? (uint32_t)((uint64_t)st.iq_clip * 1000u / st.iq_seen) : 0u;
 		break;
 	default:
 		return false;

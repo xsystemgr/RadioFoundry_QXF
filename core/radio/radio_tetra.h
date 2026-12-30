@@ -51,6 +51,7 @@ typedef struct {
 	uint32_t audio_blocks;
 	uint32_t trail_n;			// timeslots of speech since it opened; the last ones (tetra_rx.h)
 	char trail[TETRA_TRAIL + 1];
+	uint32_t iq_level, iq_clip, iq_seen;	// the branch: its mean |sample|, those at the converter's end, all
 	uint8_t err_deg;
 	bool locked, running;
 } radio_tetra_stats_t;

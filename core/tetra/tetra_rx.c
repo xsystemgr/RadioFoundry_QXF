@@ -36,6 +36,17 @@ bool tetra_rx_bursts(const tetra_rx_t *m)
 	return m->direct && (m->raw ? m->d.burst_iq.locked : m->d.burst.locked);
 }
 
+// Only the branch has this: the discriminator's samples are a frequency, where the end of the range is not a limit
+// of the same kind
+uint32_t tetra_rx_level(const tetra_rx_t *m, uint32_t *clip, uint32_t *seen)
+{
+	if (m->direct || !m->raw) {
+		*clip = *seen = 0;
+		return 0;
+	}
+	return tetra_iq_level(&m->iq, clip, seen);
+}
+
 uint8_t tetra_rx_err_deg(const tetra_rx_t *m)
 {
 	return m->raw ? tetra_iq_err_deg(&m->iq) : tetra_fm_err_deg(&m->fm);

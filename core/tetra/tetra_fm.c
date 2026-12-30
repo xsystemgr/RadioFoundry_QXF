@@ -211,6 +211,19 @@ uint16_t tetra_fm_rx(tetra_fm_t *m, const int16_t *x, uint16_t n, uint8_t *out)
 	return no;
 }
 
+// The scale again, on an open tap: all it sets is a sample's count to phase, so the phase it has accumulated and
+// everything above it carry on. A radio whose path was never measured can be fitted this way with the signal up
+void tetra_tap_scale(tetra_tap_t *t, uint32_t rate_hz, uint16_t counts_per_khz)
+{
+	if (counts_per_khz)
+		t->gain = (uint32_t)(((uint64_t)1000u << 32) / ((uint64_t)counts_per_khz * rate_hz));
+}
+
+void tetra_fm_scale(tetra_fm_t *m, uint32_t rate_hz, uint16_t counts_per_khz)
+{
+	tetra_tap_scale(&m->tap, rate_hz, counts_per_khz);
+}
+
 uint8_t tetra_fm_err_deg(const tetra_fm_t *m) { return (uint8_t)(((uint64_t)m->err * 360u) >> 32); }
 
 int16_t tetra_fm_off_hz(const tetra_fm_t *m)

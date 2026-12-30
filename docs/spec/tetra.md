@@ -317,6 +317,12 @@ heard as blinks.
 
 ## Tuning the wide path
 
+Which numbers a board's wide receive path is read by depends on which path the core takes. Where the board hands
+it a branch of the signal (`rx_wide_raw`), the symbols come off that and the scale and the equalizer below are never
+read: the branch's own numbers are the level the chip drives it at and how far below the carrier it sits. Where it
+does not, the discriminator is read instead and the scale is the number that matters. A board offers for tuning only
+the numbers the path it hands over actually reads.
+
 A board's wide receive path carries three numbers the rest of this spec takes as given: the level the baseband arrives
 at, how far below the carrier a raw branch is tuned, and the counts a kHz of deviation arrives in. A board whose chip
 is driven at a different level than the one the numbers were fitted on can camp on a cell and still decode few of its
@@ -331,8 +337,10 @@ board settles on belong in its sources, not in the menu.
 
 The same switch adds, at the end of the TETRA info screen, what the decode rate is made of: the blocks the tap
 delivered and those that found the queue full, the tap's gaps and the samples the receiver gave up for other tasks,
-the CRC counts the rate is worked out from, the share of the time its own task was working, and the tap's phase
-error. These tell the causes apart on a cell the radio hears well but decodes badly: dropped blocks or rests mean
+the CRC counts the rate is worked out from, the share of the time its own task was working, how far the symbols
+sit from where they belong, and, where a branch is read, what it arrives at: the mean of a sample and how many of
+every thousand sat at the converter's end. A board driven too hard shows the last one climbing, and no gain below
+puts back what the sample never held. These tell the causes apart on a cell the radio hears well but decodes badly: dropped blocks or rests mean
 the CPU ran out, gaps mean the tap lost samples, and blocks arriving with a poor CRC count mean the signal was
 there and the wide path's numbers are what to move.
 

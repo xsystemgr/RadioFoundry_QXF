@@ -267,33 +267,46 @@ static void test_raw_restores_board_dmr_level(void)
 	assert(!raw_rx);
 }
 
-// The wide path's numbers, which the owner moves on the radio while a cell is up (CONFIG_TETRA_TUNE). Each reports
-// itself, steps one place, wraps at the end of its range and comes back to where it started after a full turn.
-static void test_wide_tune(void)
+// The wide path's numbers, which the owner moves on the radio while a cell is up (CONFIG_TETRA_TUNE). Only the ones
+// the open path reads are offered: the branch's two where the chip gives one, the discriminator's scale where it
+// does not. Each reports itself, steps one place and wraps at the end of its range.
+static void turns_through(uint8_t i, const char *want)
 {
-	const char *name;
+	const char *name = NULL;
 	uint32_t value, first;
 	unsigned n;
 
-	for (uint8_t i = 0; i < 3; i++) {
-		name = NULL;
-		assert(wide_tune(i, 0, &name, &value) && name != NULL && *name != '\0');
-		first = value;
-		for (n = 0; n < 64; n++) {
-			assert(wide_tune(i, 1, &name, &value));
-			if (value == first)
-				break;
-		}
-		assert(n > 1 && n < 64);		// it wrapped, and over more than one place
-		assert(wide_tune(i, -1, &name, &value) && value != first);
-		assert(wide_tune(i, 1, &name, &value) && value == first);
+	assert(wide_tune(i, 0, &name, &value) && name != NULL && strcmp(name, want) == 0);
+	first = value;
+	for (n = 0; n < 64; n++) {
+		assert(wide_tune(i, 1, &name, &value));
+		if (value == first)
+			break;
 	}
-	assert(!wide_tune(3, 0, &name, &value));	// three of them, and no fourth
-	// The level keeps its word and moves only the low nibble; the offset carries into the raw descriptor
-	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (FD6818_48_RAW_B & 0xFFF0u));
+	assert(n > 1 && n < 64);		// it wrapped, and over more than one place
+	assert(wide_tune(i, -1, &name, &value) && value != first);
+	assert(wide_tune(i, 1, &name, &value) && value == first);
+}
+
+static void test_wide_tune(void)
+{
+	const char *name;
+	uint32_t value;
+	bool was = rf_b;
+
+	rf_b = true;			// the chip gives a branch: its level and its offset, and no scale
+	turns_through(0, "Raw level 48");
+	turns_through(1, "Raw offset Hz");
+	assert(!wide_tune(2, 0, &name, &value));
+	assert(wide_tune(0, 0, &name, &value) && (value & 0xFFF0u) == (fd6818_raw_level(&fd) & 0xFFF0u));
 	assert(wide_tune(1, 1, &name, &value) && (uint32_t)raw_b.off_hz == value);
 	assert(wide_tune(1, -1, &name, &value) && (uint32_t)raw_b.off_hz == value);
-	assert(wide_tune(2, 0, &name, &value) && value >= 1000u && value <= 1400u);	// the scale, in its range
+
+	rf_b = false;			// the discriminator instead: its scale, and nothing of the branch's
+	turns_through(0, "Counts per kHz");
+	assert(!wide_tune(1, 0, &name, &value));
+	assert(wide_tune(0, 0, &name, &value) && value >= 1000u && value <= 1400u);
+	rf_b = was;
 }
 
 static void test_airband_and_voice_volume(void)

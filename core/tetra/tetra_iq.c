@@ -13,6 +13,7 @@
 #define SURE_ERR	90u		// Q12 of the signal's power: this guess is right. A wrong one stays over 100
 #define LOCK_ERR	110u		// and the best of all of them is taken up to this one
 #define LOST_ERR	130u		// noise and other signals settle at 120 to 260
+#define CLIP_AT		31000		// a sample this far out is at the converter's end, near enough
 #define LOST_SYMS	400u
 #define SURE_SHIFT	11		// a cost's difference (2^16: the signal's power) to TETRA_SURE's scale
 #define DEPTH		((int)TETRA_IQ_DEPTH)
@@ -464,6 +465,11 @@ uint16_t tetra_iq_rx(tetra_iq_t *m, const int16_t *x, uint16_t n, uint8_t *out)
 		v = x[i] - (m->dc >> 8);
 		m->dc += v / 4;
 		m->level += (uint32_t)(v < 0 ? -v : v);
+		// A branch the chip drives too hard arrives flattened, and no gain below puts back what the sample
+		// never held: these are counted so a radio being brought up can be told that from a weak signal
+		if (x[i] >= CLIP_AT || x[i] <= -CLIP_AT)
+			m->clip++;
+		m->seen++;
 		if (++m->level_n >= (m->gain ? LEVEL_N : LEVEL_N / 4u)) {
 			uint32_t g = m->level / m->level_n;
 
@@ -507,6 +513,15 @@ uint16_t tetra_iq_rx(tetra_iq_t *m, const int16_t *x, uint16_t n, uint8_t *out)
 		}
 	}
 	return no;
+}
+
+// What the branch arrives at: the mean of |sample| over the last window, and how many samples of all that have come
+// sat at the converter's end. A board driven too hard shows the second climbing, and no gain can undo it
+uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen)
+{
+	*clip = m->clip;
+	*seen = m->seen;
+	return m->level_n ? m->level / m->level_n : 0u;
 }
 
 uint8_t tetra_iq_err_deg(const tetra_iq_t *m)

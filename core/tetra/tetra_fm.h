@@ -47,6 +47,9 @@ typedef struct {
 // What tetra_fm_open and tetra_burst_open do for the tap, and the phase after one more sample
 bool tetra_tap_open(tetra_tap_t *t, uint32_t rate_hz, uint16_t counts_per_khz, const int16_t *eq, uint8_t eq_n);
 uint32_t tetra_tap(tetra_tap_t *t, int16_t x);
+// The scale again on an open tap, which keeps the phase it has: for fitting a radio whose path was never measured
+void tetra_tap_scale(tetra_tap_t *t, uint32_t rate_hz, uint16_t counts_per_khz);
+void tetra_fm_scale(tetra_fm_t *m, uint32_t rate_hz, uint16_t counts_per_khz);
 // Sine, 2^32 a turn, Q12, in 64 steps a turn; and the angle of a sum, to a 64th
 int32_t tetra_sin_q12(uint32_t a);
 uint32_t tetra_angle(int32_t re, int32_t im);

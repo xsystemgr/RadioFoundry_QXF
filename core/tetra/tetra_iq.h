@@ -34,6 +34,7 @@ typedef struct {
 	uint8_t shift;
 	uint32_t level;			// of the samples, summed
 	uint16_t level_n;
+	uint32_t clip, seen;		// samples at the converter's end, and all of them: a branch driven too hard
 	uint32_t cost[2][TETRA_IQ_STATES];	// now and the step before, taking turns; low is theirs to take off
 	uint32_t path[2][TETRA_IQ_STATES];	// 16 symbols' phases, 2 bits each, the newest lowest
 	uint32_t low;
@@ -75,6 +76,8 @@ uint16_t tetra_iq_rx(tetra_iq_t *m, const int16_t *x, uint16_t n, uint8_t *out);
 void tetra_iq_rest(tetra_iq_t *m, uint16_t n);
 // As tetra_fm_err_deg: 0 clean, 22 noise
 uint8_t tetra_iq_err_deg(const tetra_iq_t *m);
+// The mean |sample| of the last window, with how many samples sat at the converter's end and how many came in all
+uint32_t tetra_iq_level(const tetra_iq_t *m, uint32_t *clip, uint32_t *seen);
 int16_t tetra_iq_off_hz(const tetra_iq_t *m);
 
 // A piece of a burst (tetra_burst_iq.c), from samples already in: the symbols before it are known, and the carrier
