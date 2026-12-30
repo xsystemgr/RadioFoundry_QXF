@@ -1186,27 +1186,27 @@ bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
 // lost them, and blocks arriving with a poor rate mean the signal was there and did not decode
 bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 {
-	radio_tetra_stats_t st;
+	radio_tetra_stats_t now;
 
-	radio_tetra_stats(&st);
+	radio_tetra_stats(&now);
 	switch (i) {
-	case 0: *name = "Blocks drop"; *a = st.blocks; *b = st.dropped; break;
-	case 1: *name = "Gaps rests"; *a = st.gaps; *b = st.rests; break;
-	case 2: *name = "CRC good bad"; *a = st.crc_good; *b = st.crc_bad; break;
+	case 0: *name = "Blocks drop"; *a = now.blocks; *b = now.dropped; break;
+	case 1: *name = "Gaps rests"; *a = now.gaps; *b = now.rests; break;
+	case 2: *name = "CRC good bad"; *a = now.crc_good; *b = now.crc_bad; break;
 	case 3:		// the share of the time its own task was working, and how far the symbols sit from where they belong
 		*name = "CPU% err";
-		*a = st.span_us ? (uint32_t)((uint64_t)st.work_us * 100u / st.span_us) : 0u;
-		*b = st.err_deg;
+		*a = now.span_us ? (uint32_t)((uint64_t)now.work_us * 100u / now.span_us) : 0u;
+		*b = now.err_deg;
 		break;
 	case 4:		// what the branch arrives at against what the pulse says it should: a path driven right matches
 		*name = "Level want";
-		*a = st.iq_level;
-		*b = st.iq_want;
+		*a = now.iq_level;
+		*b = now.iq_want;
 		break;
 	case 5:		// the share the converter could not hold, which no gain below can put back
 		*name = "Clip/1k";
-		*a = st.iq_seen ? (uint32_t)((uint64_t)st.iq_clip * 1000u / st.iq_seen) : 0u;
-		*b = st.locked;
+		*a = now.iq_seen ? (uint32_t)((uint64_t)now.iq_clip * 1000u / now.iq_seen) : 0u;
+		*b = now.locked;
 		break;
 	default:
 		return false;
