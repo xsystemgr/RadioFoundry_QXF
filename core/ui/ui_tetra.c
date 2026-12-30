@@ -1315,13 +1315,8 @@ static void search_select(uint16_t i, bool hold)
 	if (!ui_svc_tetra_view(&v))
 		return;
 	ui_dirty();
-	if (!v.direct && i >= sizeof net_rows) {
-		if (ui_svc_tetra_cell((uint8_t)(i - sizeof net_rows), &c)) {
-			ui_svc_tetra_tune(c.hz);
-			to_receiver(true);
-		}
-		return;
-	}
+	// The rows the list draws, in its order: the fixed ones, the numbers of the wide path where a board offers them
+	// (search_item draws them there), then the cells
 #if CONFIG_TETRA_TUNE
 	{
 		uint8_t base = (uint8_t)(v.direct ? sizeof scan_rows : sizeof net_rows);
@@ -1333,6 +1328,13 @@ static void search_select(uint16_t i, bool hold)
 			return;
 	}
 #endif
+	if (!v.direct && i >= (uint16_t)(sizeof net_rows + TUNE_ROWS)) {
+		if (ui_svc_tetra_cell((uint8_t)(i - sizeof net_rows - TUNE_ROWS), &c)) {
+			ui_svc_tetra_tune(c.hz);
+			to_receiver(true);
+		}
+		return;
+	}
 	if (i >= (v.direct ? sizeof scan_rows : sizeof net_rows))
 		return;
 	switch (v.direct ? scan_rows[i] : net_rows[i]) {
