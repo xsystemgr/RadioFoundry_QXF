@@ -12149,7 +12149,8 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
 	// A start that failed left the stack down until the channel or the mode was entered again, and the radio sat on
 	// a DMR channel saying so. The chip can be held by something that ends on its own (another mode's receiver
 	// closing), so it is asked again, once a second, and recovers by itself
-	if (!sm->dmr_running && !sm->dmr_killed && !sm->sfr_rpt && board.dmr != NULL &&
+	// Not where something else owns the modem on purpose: a hotspot's host link has it, and the stack must stay out
+	if (!sm->dmr_running && !sm->dmr_killed && !sm->sfr_rpt && !sm->hotspot && board.dmr != NULL &&
 	    sm->view.ch.mode == RADIO_MODE_DMR && sm->view.ch.kind == CODEPLUG_KIND_NONE &&
 	    now_ms - sm->dmr_retry_ms >= DMR_RETRY_MS) {
 		sm->dmr_retry_ms = now_ms;
