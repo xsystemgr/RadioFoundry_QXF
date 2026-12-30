@@ -514,10 +514,14 @@ static bool wide_tap(uint8_t tap)
 // The numbers above, for the owner to move on the radio. Each wraps at the end of a range wide enough to hold what
 // another radio of this family is likely to want, and narrow enough to walk through: the level's low nibble, the
 // offset in 50 Hz places, the scale in 25 count places. The caller reopens the receiver, which is where the offset
-// and the scale are read
+// and the scale are read.
+//
+// The offset's range reaches well past this family's own 3370: a radio of it decoded 94 % of its blocks at 3770,
+// which was the end of a narrower range, so the best may lie beyond. Sampling is what bounds it in the end, not the
+// range here - the band must still fit under half the tap's rate with the carrier that far out (tetra_iq.h)
 #define TUNE_OFF_LO	2970u
 #define TUNE_OFF_STEP	50u
-#define TUNE_OFF_N	17u
+#define TUNE_OFF_N	41u
 #define TUNE_CNT_LO	1000u
 #define TUNE_CNT_STEP	25u
 #define TUNE_CNT_N	17u
