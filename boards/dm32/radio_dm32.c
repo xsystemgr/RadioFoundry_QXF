@@ -465,6 +465,13 @@ static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in 
 static uint16_t tune_off_hz = BOARD_RAW_OFF_HZ;
 static uint16_t tune_agc_at = TAP_AGC_RAW_B;	// 0: no loop, the gain stays full
 static uint16_t tune_af = FD6818_AF_RAW_B;	// the branch's own 0x47 word, with its two flag bits to try
+// Which of the two receivers the core is handed where the chip can give either. Set-up B hands over the branch
+// because the symbols come off it whole, where the discriminator has already thrown half of them away - but that
+// is the theory, and this radio decides it by measurement: a branch that arrives misshapen can lose to a
+// discriminator that is merely narrow. The discriminator's own words are written for set-up B already
+// (FD6818_AF_WIDE_B), so nothing but this reaching them kept the path shut
+static bool tune_branch = true;
+#define BRANCH_ON	tune_branch
 #define RAW_48_NOW	(tune_48 != 0 ? tune_48 : BOARD_RAW_48)
 #define RAW_OFF_NOW	tune_off_hz
 #define RAW_AGC_NOW	tune_agc_at
@@ -474,6 +481,7 @@ static uint16_t tune_af = FD6818_AF_RAW_B;	// the branch's own 0x47 word, with i
 #define RAW_OFF_NOW	BOARD_RAW_OFF_HZ
 #define RAW_AGC_NOW	TAP_AGC_RAW_B
 #define RAW_AF_NOW	FD6818_AF_RAW_B
+#define BRANCH_ON	true		// without the bench, the chip alone says which receiver the core is handed
 #endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ 40, 15 }, { 31, 20 }, { 22, 25 }, { 13, 30 }, { 3, 35 }, { -6, 40 }, { -15, 45 }, { -24, 50 },
@@ -551,15 +559,25 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 	// Set-up B hands the core the branch, and the core reads the symbols off that (tetra_rx.c sym_open): the scale
 	// and the equalizer below it are the discriminator's alone and are never read there, so they are not offered.
 	// Offering a number the open path does not read sends whoever turns it after a change that cannot come
-	if (!rf_b) {			// the discriminator, whose own number is the scale
-		if (i != 0)
-			return false;
-		if (step != 0)
-			dm32_copy.rx_wide_counts_per_khz = tune_wrap(dm32_copy.rx_wide_counts_per_khz, step,
-								    TUNE_CNT_LO, TUNE_CNT_STEP, TUNE_CNT_N);
-		*name = "Counts per kHz";
-		*value = dm32_copy.rx_wide_counts_per_khz;
-		return true;
+	if (!rf_b || !BRANCH_ON) {	// the discriminator, whose own number is the scale
+		if (i == 0) {
+			if (step != 0)
+				dm32_copy.rx_wide_counts_per_khz = tune_wrap(dm32_copy.rx_wide_counts_per_khz, step,
+									     TUNE_CNT_LO, TUNE_CNT_STEP, TUNE_CNT_N);
+			*name = "Counts per kHz";
+			*value = dm32_copy.rx_wide_counts_per_khz;
+			return true;
+		}
+		// The way back: a chip that can give either must offer the switch from both sides, or whoever turned
+		// it has no way to the other receiver short of flashing the radio again
+		if (i == 1 && rf_b) {
+			if (step != 0)
+				tune_branch = !tune_branch;
+			*name = "Branch not disc";
+			*value = tune_branch;
+			return true;
+		}
+		return false;
 	}
 	switch (i) {
 	case 0:		// the level this radio's chip puts into the baseband: 0x48's low nibble
@@ -621,6 +639,12 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 		*value = tune_af;
 		break;
 	}
+	case 5:		// which receiver the core is handed, where the chip can give either
+		if (step != 0)
+			tune_branch = !tune_branch;
+		*name = "Branch not disc";
+		*value = tune_branch;
+		break;
 	default:
 		return false;
 	}
@@ -633,7 +657,7 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 
 static const hal_baseband_raw_t *wide_raw(bool on)
 {
-	raw_want = on && rf_b;
+	raw_want = on && rf_b && BRANCH_ON;
 	return raw_want ? &raw_b : NULL;
 }
 #if CONFIG_APPS

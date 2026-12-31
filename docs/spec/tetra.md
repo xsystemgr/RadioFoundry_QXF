@@ -342,6 +342,12 @@ over a branch takes the branch wherever that chip is found, and the same model w
 discriminator. Two radios of one family can therefore run different receivers on the same cell, and neither one's
 numbers say anything about the other's. A board's numbers are fitted on the path it actually takes.
 
+Which one is better is a measurement and not a rule. The branch carries the symbols whole where the discriminator
+has already thrown half of them away, so a board that can give a branch gives one - but a branch that arrives
+misshapen can decode worse than a discriminator that is merely narrow, and only the radio in front of a live
+network says which. Where a chip can give either, `CONFIG_TETRA_TUNE` offers the choice as a row of its own, from
+both sides, so that whoever turns it is never left on the far receiver with no way back.
+
 A board's wide receive path carries three numbers the rest of this spec takes as given: the level the baseband arrives
 at, how far below the carrier a raw branch is tuned, and the counts a kHz of deviation arrives in. A board whose chip
 is driven at a different level than the one the numbers were fitted on can camp on a cell and still decode few of its

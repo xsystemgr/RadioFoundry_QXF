@@ -306,7 +306,17 @@ static void test_wide_tune(void)
 	turns_through(2, "Tap AGC at");
 	assert(wide_tune(3, 0, &name, &value) && strcmp(name, "Tap atten dB") == 0);	// reported, not turned
 	turns_through(4, "Raw AF 47");
-	assert(!wide_tune(5, 0, &name, &value));
+	// The switch between the two receivers, and the way back: whichever one is open, the other is one press away
+	assert(wide_tune(5, 0, &name, &value) && strcmp(name, "Branch not disc") == 0 && value == 1);
+	assert(!wide_tune(6, 0, &name, &value));
+	assert(wide_tune(5, 1, &name, &value) && value == 0);		// over to the discriminator
+	assert(wide_tune(0, 0, &name, &value) && strcmp(name, "Counts per kHz") == 0);
+	assert(wide_tune(1, 0, &name, &value) && strcmp(name, "Branch not disc") == 0 && value == 0);
+	assert(!wide_tune(2, 0, &name, &value));
+	assert(wide_raw(true) == NULL);					// and the core is handed no branch there
+	assert(wide_tune(1, 1, &name, &value) && value == 1);		// back, from the row the other side offers
+	assert(wide_raw(true) != NULL);
+	assert(wide_tune(5, 0, &name, &value) && strcmp(name, "Branch not disc") == 0);
 	// Every word it offers keeps the branch's own demodulator field, bits 11:8, and moves only the flags
 	for (uint8_t k = 0; k < 4; k++) {
 		assert(wide_tune(4, 1, &name, &value) && (value & 0x0F00u) == (FD6818_AF_RAW_B & 0x0F00u));
