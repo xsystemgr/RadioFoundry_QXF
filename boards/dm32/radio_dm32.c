@@ -464,13 +464,16 @@ static const int16_t wide_eq[16] = {
 static uint16_t tune_48;		// 0: the board's own level, as the chip is driven in DMR
 static uint16_t tune_off_hz = BOARD_RAW_OFF_HZ;
 static uint16_t tune_agc_at = TAP_AGC_RAW_B;	// 0: no loop, the gain stays full
+static uint16_t tune_af = FD6818_AF_RAW_B;	// the branch's own 0x47 word, with its two flag bits to try
 #define RAW_48_NOW	(tune_48 != 0 ? tune_48 : BOARD_RAW_48)
 #define RAW_OFF_NOW	tune_off_hz
 #define RAW_AGC_NOW	tune_agc_at
+#define RAW_AF_NOW	tune_af
 #else
 #define RAW_48_NOW	BOARD_RAW_48
 #define RAW_OFF_NOW	BOARD_RAW_OFF_HZ
 #define RAW_AGC_NOW	TAP_AGC_RAW_B
+#define RAW_AF_NOW	FD6818_AF_RAW_B
 #endif
 static const int16_t raw_pulse_b[HAL_RAW_PULSE_N][2] = {
 	{ 40, 15 }, { 31, 20 }, { 22, 25 }, { 13, 30 }, { 3, 35 }, { -6, 40 }, { -15, 45 }, { -24, 50 },
@@ -596,6 +599,25 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 		*name = "Tap atten dB";
 		*value = tap_agc_at != 0 ? fd6818_agc_atten_db(&tap_agc) : 0u;
 		break;
+	case 4: {	// the branch's own 0x47 word. Bits 14 and 13 are the flags that tell this set-up's wide words
+			// apart - 0x6140 is cut from 3.5 kHz where 0x4943, with bit 13 clear, is flat (fd6818.h) - and
+			// the branch carries bit 13 set. A signal of TETRA's width read through a cut that low arrives
+			// small and misshapen, which is one reading away from being told apart from a weak branch
+		static const uint16_t af[] = { FD6818_AF_RAW_B, 0x4440u, 0x2440u, 0x0440u };
+		enum { AF_N = sizeof af / sizeof af[0] };
+
+		if (step != 0) {
+			unsigned k = 0;
+
+			while (k < AF_N && af[k] != tune_af)
+				k++;
+			k = k >= AF_N ? 0u : (k + (step > 0 ? 1u : AF_N - 1u)) % AF_N;
+			tune_af = af[k];
+		}
+		*name = "Raw AF 47";
+		*value = tune_af;
+		break;
+	}
 	default:
 		return false;
 	}
@@ -707,7 +729,7 @@ static void air_wide(bool on)
 		}
 		wide_rx = on;
 		fd6818_set_bandwidth(&fd, dmr_bw());
-		fd6818_write(&fd, FD6818_REG_AF, on ? FD6818_AF_RAW_B : rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM);
+		fd6818_write(&fd, FD6818_REG_AF, on ? RAW_AF_NOW : rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM);
 		fd6818_write(&fd, FD6818_REG_VOLUME, on ? RAW_48_NOW : vol);
 		fd6818_write(&fd, FD6818_REG_AFC, on ? (uint16_t)(afc | FD6818_AFC_OFF) : afc);
 		tap_gain(on ? TAP_AGC : 0);
@@ -718,7 +740,7 @@ static void air_wide(bool on)
 	fd6818_set_bandwidth(&fd, dmr_bw());
 	// Back to the DMR table's word, which set-up B has another of (hardware-dm32.md 8.10)
 	fd6818_write(&fd, FD6818_REG_AF, !on ? (rf_b ? FD6818_AF_DMR_B : FD6818_AF_FM) :
-				   raw_want ? FD6818_AF_RAW_B : rf_b ? FD6818_AF_WIDE_B : FD6818_AF_WIDE);
+				   raw_want ? RAW_AF_NOW : rf_b ? FD6818_AF_WIDE_B : FD6818_AF_WIDE);
 #if CONFIG_TETRA
 	if (raw_want || raw_rx)
 		air_raw(on);

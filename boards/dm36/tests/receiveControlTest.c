@@ -302,7 +302,12 @@ static void test_wide_tune(void)
 	turns_through(1, "Raw offset Hz");
 	turns_through(2, "Tap AGC at");
 	assert(wide_tune(3, 0, &name, &value) && strcmp(name, "Tap atten dB") == 0);	// reported, not turned
-	assert(!wide_tune(4, 0, &name, &value));
+	turns_through(4, "Raw AF 47");
+	assert(!wide_tune(5, 0, &name, &value));
+	// Every word it offers keeps the branch's own demodulator field, bits 11:8, and moves only the flags
+	for (uint8_t k = 0; k < 4; k++) {
+		assert(wide_tune(4, 1, &name, &value) && (value & 0x0F00u) == (FD6818_AF_RAW_B & 0x0F00u));
+	}
 	// 0 is among the loop's targets: a branch far below what the detector wants is told from a weak signal
 	{
 		unsigned n = 0;
