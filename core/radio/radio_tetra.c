@@ -429,8 +429,9 @@ static bool overloaded(void)
 #endif
 }
 
-// Time to read bad bursts again: not with samples waiting, nor while the idle task is kept out
-#define SPARE_MS	150u
+// Time to read bad bursts again: not with samples waiting, nor while the idle task is kept out. At the same point
+// the loop below starts standing aside, so that one radio's answer to a tight processor is not two different ones
+#define SPARE_MS	BREATHE_MS
 
 static bool spare(uint32_t waiting)
 {
@@ -486,9 +487,11 @@ static void run(void *arg)
 			{
 				const watchdog_state_t *w = watchdog_state();
 
-				// Stand aside while the ring has room: a block costs what it costs, and the rest of the
-				// radio needs the time between them more than this task needs them back to back
-				if (w->seen && hal_millis() - w->last_idle_ms >= BREATHE_MS && head - tail < RING / 2) {
+				// A tick costs four blocks of the ring's hundred and twenty-eight milliseconds, and the
+				// rest of the radio needs the time between blocks more than this task needs them back to
+				// back. Not once the ring is nearly full, where the samples would be thrown away anyway
+				if (w->seen && hal_millis() - w->last_idle_ms >= BREATHE_MS &&
+				    head - tail < RING - RING / 4) {
 					vTaskDelay(1);
 					done = hal_micros();
 				}
