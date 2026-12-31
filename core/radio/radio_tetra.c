@@ -68,6 +68,12 @@ static uint32_t snap_ms;
 static volatile uint32_t head, tail;
 static volatile bool stop, stopped;
 static volatile bool costly;		// running on the branch's samples (tetra_iq.c)
+#if CONFIG_TETRA_TUNE
+static bool tune_retry = true;		// bring-up: reading a bad burst again, which is where a block's time can go
+#define RETRY_ON	tune_retry
+#else
+#define RETRY_ON	true
+#endif
 static volatile uint32_t tune_hz;
 static volatile int16_t level = -130;
 static SemaphoreHandle_t lock;		// the receiver: its task and the UI's calls
@@ -467,7 +473,7 @@ static void run(void *arg)
 			longest(&st.wait_us, t0 - done);
 			xSemaphoreTake(lock, portMAX_DELAY);
 			longest(&st.lock_us, hal_micros() - t0);
-			tetra_rx_spare(&m->rx, spare(head - t));
+			tetra_rx_spare(&m->rx, RETRY_ON && spare(head - t));
 			tetra_rx_samples(&m->rx, &m->ring[t % RING], BLOCK);
 			xSemaphoreGive(lock);
 			if (snap != NULL && snap_n < SNAP) {
@@ -1181,10 +1187,21 @@ void ui_svc_tetra_search_skip(void)
 // the error the receiver measures on it is this radio's and nothing else. The row shows that error in Hz, which is
 // what a press works from and what tells whether it worked: press until it sits near zero. The trim it writes is
 // the radio's own setting, saved and applied at every start, so a radio calibrated here stays calibrated
-bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
+bool ui_svc_tetra_fit_freq(uint8_t i, int8_t step, const char **name, int32_t *value)
 {
 	tetra_view_t v;
 
+	if (i == 1) {		// bring-up: with it off, a block costs only what one pass over it costs
+		if (step != 0) {
+			tune_retry = !tune_retry;
+		}
+		*name = "Burst retry";
+		*value = tune_retry;
+		return true;
+	}
+	if (i != 0) {
+		return false;
+	}
 	*name = "Fit freq Hz";
 	if (!ref_trim_available() || !ui_svc_tetra_view(&v)) {
 		return false;

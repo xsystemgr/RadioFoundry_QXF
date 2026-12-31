@@ -305,7 +305,7 @@ bool ui_svc_tetra_wide_tune(uint8_t i, int8_t step, const char **name, uint32_t 
 bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b);
 // Bring-up: the reference trim in ppb, and with a step the whole calibration - the offset the receiver measures on a
 // cell is this radio's own error. False where the radio has no trim or no cell (CONFIG_TETRA_TUNE)
-bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value);
+bool ui_svc_tetra_fit_freq(uint8_t i, int8_t step, const char **name, int32_t *value);
 bool ui_svc_tetra_band(uint8_t i);	// tetra_bands[i]: false where this radio doesn't receive
 void ui_svc_tetra_band_set(uint8_t i);
 void ui_svc_tetra_cells(void);		// network: list the band's cells

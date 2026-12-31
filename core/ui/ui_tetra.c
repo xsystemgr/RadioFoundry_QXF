@@ -1179,18 +1179,27 @@ static uint8_t direct_mems(uint32_t hz[TETRA_MEMS])
 }
 
 #if CONFIG_TETRA_TUNE
-// Bring-up: the board's own numbers of the wide path, after the rows above. The owner steps one and watches the
-// decode rate on the receiver screen; nothing here knows what they are
-static uint8_t tune_rows(void)
+// How many of the bring-up rows are the board's; the core's own follow them
+static uint8_t board_rows(void)
 {
 	const char *name;
 	uint32_t value;
-	int32_t ppb;
 	uint8_t n = 0;
 
 	while (n < 8u && ui_svc_tetra_wide_tune(n, 0, &name, &value))
 		n++;
-	if (ui_svc_tetra_fit_freq(0, &name, &ppb))	// the core's own, after the board's
+	return n;
+}
+
+// Bring-up: the board's own numbers of the wide path and the core's after them, following the rows above. The owner
+// steps one and watches what the counters say; nothing here knows what any of them are
+static uint8_t tune_rows(void)
+{
+	const char *name;
+	int32_t ppb;
+	uint8_t n = board_rows();
+
+	while (n < 12u && ui_svc_tetra_fit_freq((uint8_t)(n - board_rows()), 0, &name, &ppb))
 		n++;
 	return n;
 }
@@ -1237,7 +1246,7 @@ static void search_item(uint16_t i, ui_item_t *it)
 		int32_t ppb;
 
 		if (i >= base && !ui_svc_tetra_wide_tune((uint8_t)(i - base), 0, &name, &value) &&
-		    ui_svc_tetra_fit_freq(0, &name, &ppb)) {
+		    ui_svc_tetra_fit_freq((uint8_t)(i - base - board_rows()), 0, &name, &ppb)) {
 			str_copy(it->label, sizeof it->label, name);
 			sb_i32(&b, ppb);
 			return;
@@ -1346,7 +1355,7 @@ static void search_select(uint16_t i, bool hold)
 		// One press moves the number one place and the receiver comes back up on it
 		if (i >= base && ui_svc_tetra_wide_tune((uint8_t)(i - base), 1, &name, &value))
 			return;
-		if (i >= base && ui_svc_tetra_fit_freq(1, &name, &ppb))	// the core's: one press is the calibration
+		if (i >= base && ui_svc_tetra_fit_freq((uint8_t)(i - base - board_rows()), 1, &name, &ppb))
 			return;
 	}
 #endif
@@ -1458,7 +1467,7 @@ static void info_item(uint16_t i, ui_item_t *it)
 	sb_init(&b, it->value, sizeof it->value);
 #if CONFIG_TETRA_TUNE
 	{
-		uint16_t base = (uint16_t)(v.direct ? sizeof direct_rows : I_NB + v.nb_n);
+		uint16_t base = (uint16_t)(v.direct ? (unsigned)sizeof direct_rows : (unsigned)(I_NB + v.nb_n));
 		const char *name;
 
 		uint32_t a, c;
