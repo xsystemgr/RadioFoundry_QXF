@@ -1221,6 +1221,18 @@ bool ui_svc_tetra_bench(uint8_t i, const char **name, uint32_t *a, uint32_t *b)
 		*a = now.iq_seen ? (uint32_t)((uint64_t)now.iq_clip * 1000u / now.iq_seen) : 0u;
 		*b = now.locked;
 		break;
+#if CONFIG_WATCHDOG
+	case 6: {	// the whole radio's load, not this receiver's: how long the idle task has been kept out, and the
+			// longest it ever was. A receiver that reads a cell well but decodes it badly while this climbs
+			// is not being given the time, whatever its own share says
+		const watchdog_state_t *w = watchdog_state();
+
+		*name = "Idle out/max ms";
+		*a = w->seen ? hal_millis() - w->last_idle_ms : 0u;
+		*b = w->max_gap_ms;
+		break;
+	}
+#endif
 	default:
 		return false;
 	}
