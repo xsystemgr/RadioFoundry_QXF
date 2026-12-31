@@ -1174,11 +1174,21 @@ bool ui_svc_tetra_fit_freq(int8_t step, const char **name, int32_t *value)
 	if (step != 0 && v.hz != 0 && v.off_hz != 0) {
 		// A carrier of f heard off_hz out says the reference runs off_hz/f out: trim by as much the other way
 		int32_t ppb = radio_ref_trim() + (int32_t)(((int64_t)v.off_hz * 1000000000) / (int64_t)v.hz);
+		bool was = mem != NULL;
 
+		// The synthesizer is programmed for the trim where it is tuned, so a camped receiver carries on at the
+		// frequency it already has and the error reads the same however often this is pressed: it comes down
+		// and up on the new trim, as the numbers above it do
+		if (was) {
+			radio_tetra_end();
+		}
 		if (ui_svc_setting_set(UI_SET_REF_TRIM, ppb)) {
 			ui_svc_apply(UI_SET_REF_TRIM, ppb);
 		} else {
 			(void)radio_set_ref_trim(ppb);	// not saved, but the radio is trimmed for this session
+		}
+		if (was) {
+			(void)radio_tetra_begin();
 		}
 	}
 	return true;
