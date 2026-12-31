@@ -110,8 +110,9 @@ sources = ["a program flash read of the radio"]
 
 [frame]
 shape = "handheld-tall"
-body = "#22252a"
-accent = "#e0a526"
+# This radio's shell, against the family's dark grey: sampled off a photograph of the handset
+body = "#ec5a0a"
+accent = "#23262c"
 lens = [24, 34]
 
 [hil]
