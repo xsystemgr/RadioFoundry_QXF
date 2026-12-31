@@ -110,7 +110,9 @@ jobs:
           VERSION: ${{ steps.what.outputs.version }}
         run: |
           set -eu
-          $RUN make "BOARD=$BOARD"
+          # RELEASE puts the name in the image itself, so the radio's own start screen and its About page
+          # show v26.12.64b1 rather than the commit it was built from
+          $RUN make "BOARD=$BOARD" "RELEASE=$VERSION"
           # release.py refuses an image that reaches into a codec sector or carries the codec signature, so the
           # radio's own codec is never part of what this publishes
           $RUN python3 tools/release.py --board "$BOARD" --version "$VERSION" --out dist
