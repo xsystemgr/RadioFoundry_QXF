@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<svg data-undrawn="ptt sk1 sk2 left right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 1500">
+<defs>
+<linearGradient id="body" x1="0" x2="1"><stop offset="0" stop-color="#b8430a"/><stop offset=".45" stop-color="#ef6012"/><stop offset="1" stop-color="#a93d08"/></linearGradient>
+<linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26292c"/><stop offset="1" stop-color="#141618"/></linearGradient>
+<linearGradient id="key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4044"/><stop offset="1" stop-color="#17191b"/></linearGradient>
+<linearGradient id="grille" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101214"/><stop offset="1" stop-color="#232629"/></linearGradient>
+<linearGradient id="ant" x1="0" x2="1"><stop offset="0" stop-color="#17191b"/><stop offset=".5" stop-color="#34383c"/><stop offset="1" stop-color="#17191b"/></linearGradient>
+</defs>
+
+<!-- antenna and the shell above the face -->
+<rect x="96" y="0" width="40" height="150" rx="19" fill="url(#ant)"/>
+<rect x="104" y="96" width="24" height="58" rx="12" fill="#0e1012"/>
+<rect x="0" y="120" width="560" height="1380" rx="58" fill="url(#body)"/>
+<rect x="10" y="130" width="540" height="1360" rx="50" fill="none" stroke="#ffffff22" stroke-width="3"/>
+
+<!-- the speaker grille: three slots, as the handset has -->
+<rect x="62" y="186" width="436" height="48" rx="24" fill="url(#grille)"/>
+<rect x="62" y="258" width="436" height="48" rx="24" fill="url(#grille)"/>
+<rect x="62" y="330" width="436" height="48" rx="24" fill="url(#grille)"/>
+<rect x="150" y="330" width="14" height="48" rx="7" fill="#ef6012"/>
+<circle cx="470" cy="420" r="7" fill="#0e1012"/>
+
+<!-- the black face, display and keys on it -->
+<rect x="36" y="448" width="488" height="726" rx="44" fill="url(#face)"/>
+<rect x="56" y="468" width="448" height="686" rx="34" fill="none" stroke="#ffffff10" stroke-width="2"/>
+<rect x="88" y="496" width="384" height="528" rx="10" fill="#0a0c0e"/>
+<rect id="screen" x="104" y="512" width="352" height="496" rx="4" fill="#101820"/>
+
+<!-- under the display: the list / OK key, up, down, and home / back -->
+<rect x="76" y="1052" width="408" height="104" rx="34" fill="#0f1113"/>
+<rect id="key-green" x="88" y="1062" width="96" height="84" rx="26" fill="url(#key)"/>
+<rect id="key-up" x="190" y="1062" width="86" height="84" rx="26" fill="url(#key)"/>
+<rect id="key-down" x="282" y="1062" width="86" height="84" rx="26" fill="url(#key)"/>
+<rect id="key-red" x="374" y="1062" width="98" height="84" rx="26" fill="url(#key)"/>
+<g fill="none" stroke="#8fd3ff" stroke-width="7" stroke-linecap="round">
+<path d="M114 1090h38M114 1104h38M114 1118h26"/>
+<path d="M213 1114l20-20 20 20"/>
+<path d="M305 1094l20 20 20-20"/>
+<path d="M405 1112l18-16 18 16v18h-36z"/>
+</g>
+
+<!-- the keypad: three columns, four rows -->
+<g font-family="DejaVu Sans, Verdana, sans-serif" fill="#8fd3ff">
+<rect id="key-1" x="84" y="1178" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="110" y="1220" font-size="34" font-weight="bold">1</text><text x="140" y="1219" font-size="18">!&lt;</text>
+<rect id="key-2" x="218" y="1178" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="244" y="1220" font-size="34" font-weight="bold">2</text><text x="272" y="1219" font-size="17">ABC</text>
+<rect id="key-3" x="352" y="1178" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="378" y="1220" font-size="34" font-weight="bold">3</text><text x="406" y="1219" font-size="17">DEF</text>
+
+<rect id="key-4" x="84" y="1248" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="110" y="1290" font-size="34" font-weight="bold">4</text><text x="140" y="1289" font-size="17">GHI</text>
+<rect id="key-5" x="218" y="1248" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="244" y="1290" font-size="34" font-weight="bold">5</text><text x="272" y="1289" font-size="17">JKL</text>
+<rect id="key-6" x="352" y="1248" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="378" y="1290" font-size="34" font-weight="bold">6</text><text x="406" y="1289" font-size="17">MNO</text>
+
+<rect id="key-7" x="84" y="1318" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="110" y="1360" font-size="34" font-weight="bold">7</text><text x="140" y="1359" font-size="16">PQRS</text>
+<rect id="key-8" x="218" y="1318" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="244" y="1360" font-size="34" font-weight="bold">8</text><text x="272" y="1359" font-size="17">TUV</text>
+<rect id="key-9" x="352" y="1318" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="378" y="1360" font-size="34" font-weight="bold">9</text><text x="406" y="1359" font-size="16">WXYZ</text>
+
+<rect id="key-star" x="84" y="1388" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="112" y="1430" font-size="34" font-weight="bold">*</text><text x="146" y="1429" font-size="18">🔒</text>
+<rect id="key-0" x="218" y="1388" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="246" y="1430" font-size="34" font-weight="bold">0</text><text x="276" y="1424" font-size="18">␣</text>
+<rect id="key-hash" x="352" y="1388" width="124" height="60" rx="22" fill="url(#key)"/>
+<text x="378" y="1430" font-size="34" font-weight="bold">#</text><text x="410" y="1429" font-size="18">↑</text>
+</g>
+</svg>

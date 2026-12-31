@@ -413,6 +413,10 @@ static void longest(uint32_t *max, uint32_t us)
 // waiting are given up instead, and the other tasks get their turn. Speech has a hole, the radio stays on
 #define STARVED_MS	1000u		// the hang check fires after 3 s (docs/spec/crash-log.md 1.1)
 #define REST_MS		20u
+// The longest this task keeps the idle task out before standing aside for a tick. Dropping samples is the last
+// resort above (REST_MS), and it only comes after a second: between the two, a radio whose blocks cost more than
+// this one's share of the time runs everything else out of air - the screen, the engines, the watchdog's own feed
+#define BREATHE_MS	40u
 
 static bool overloaded(void)
 {
@@ -478,6 +482,18 @@ static void run(void *arg)
 			tail = t + BLOCK;
 			done = hal_micros();
 			work += done - t0;
+#if CONFIG_WATCHDOG
+			{
+				const watchdog_state_t *w = watchdog_state();
+
+				// Stand aside while the ring has room: a block costs what it costs, and the rest of the
+				// radio needs the time between them more than this task needs them back to back
+				if (w->seen && hal_millis() - w->last_idle_ms >= BREATHE_MS && head - tail < RING / 2) {
+					vTaskDelay(1);
+					done = hal_micros();
+				}
+			}
+#endif
 			longest(&st.turn_us, done - t0);
 		}
 		uint32_t now = hal_millis(), us = hal_micros();
