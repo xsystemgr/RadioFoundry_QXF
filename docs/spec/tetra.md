@@ -337,6 +337,11 @@ read: the branch's own numbers are the level the chip drives it at and how far b
 does not, the discriminator is read instead and the scale is the number that matters. A board offers for tuning only
 the numbers the path it hands over actually reads.
 
+Which path a radio takes is not the board's choice where the chip has set-ups that differ: a board whose chip hands
+over a branch takes the branch wherever that chip is found, and the same model with the older set-up takes the
+discriminator. Two radios of one family can therefore run different receivers on the same cell, and neither one's
+numbers say anything about the other's. A board's numbers are fitted on the path it actually takes.
+
 A board's wide receive path carries three numbers the rest of this spec takes as given: the level the baseband arrives
 at, how far below the carrier a raw branch is tuned, and the counts a kHz of deviation arrives in. A board whose chip
 is driven at a different level than the one the numbers were fitted on can camp on a cell and still decode few of its

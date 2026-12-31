@@ -68,6 +68,32 @@ The measured UHF receive setting on the owner's handset is FD6818 register 0x48 
 
 On set-up B, airband entry writes bandwidth register 0x43 = 0x0048, then 0x47 = 0x6740, 0x4A = 0x5450 and 0x13 = 0x03FF. The sequence preserves volume register 0x48. In FM the gated AF word is 0x6042 when muted and 0x6142 when open.
 
+### 8.5 TETRA wide branch
+
+The chip is set-up B, so the core reads the wide path off the branch and not off the discriminator. Both numbers
+below were swept on the handset against a live TETRA network, one at a time, reading the decode rate off the bench
+rows. The AF word came first, because the level means nothing while the branch arrives misshapen.
+
+| 0x47 | Decode rate | Symbol error |
+| --- | --- | --- |
+| 0x6440 | 14 % | 22 (not locked) |
+| 0x4440 | 28 % | 22 |
+| **0x2440** | **37 %** | **11** |
+| 0x0440 | 35 % | 22 |
+
+Bit 14 halves the rate wherever it is set. The chip's own word is in the driver, as every set-up B radio wants it.
+
+| 0x48 | Measured level | Decode rate |
+| --- | --- | --- |
+| 0xB0FF | 815 | 37 % |
+| 0xB0FE | 665 | 46 % |
+| **0xB0FD** | **617** | **52 %** |
+| 0xB0FC | 481 | nothing |
+
+The measured level falls as the rate climbs, so the number the detector reports its branch against is not what this
+path is short of. How hard the baseband is driven is this board's RF path, so the level is a board override
+(`BOARD_RAW_48`). The offset keeps the family's: it has not been swept since the AF word was fitted.
+
 ## 9. Audio and power
 
 ### 9.1 Speaker route

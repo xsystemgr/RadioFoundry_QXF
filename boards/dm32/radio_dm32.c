@@ -603,7 +603,10 @@ static bool wide_tune(uint8_t i, int8_t step, const char **name, uint32_t *value
 			// apart - 0x6140 is cut from 3.5 kHz where 0x4943, with bit 13 clear, is flat (fd6818.h) - and
 			// the branch carries bit 13 set. A signal of TETRA's width read through a cut that low arrives
 			// small and misshapen, which is one reading away from being told apart from a weak branch
-		static const uint16_t af[] = { FD6818_AF_RAW_B, 0x4440u, 0x2440u, 0x0440u };
+			// The four, built off the word itself so the list holds whichever of them it has settled on
+#define AF_FLAGS	0x6000u
+#define AF_BARE		(FD6818_AF_RAW_B & (uint16_t)~AF_FLAGS)
+		static const uint16_t af[] = { AF_BARE | 0x6000u, AF_BARE | 0x4000u, AF_BARE | 0x2000u, AF_BARE };
 		enum { AF_N = sizeof af / sizeof af[0] };
 
 		if (step != 0) {

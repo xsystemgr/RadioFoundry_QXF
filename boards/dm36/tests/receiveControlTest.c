@@ -240,12 +240,12 @@ static void test_wide_tap_keeps_af(void)
 	audio(false);			// squelch closed, as it is while the tap scans
 	assert(af == 0x6042);		// without the tap the gated output is muted, as before
 	raw_rx = true;
-	af = 0x6440;			// FD6818_AF_RAW_B, the word the tap writes for set-up B
+	af = FD6818_AF_RAW_B;		// the word the tap writes for set-up B
 	speaker_source();
-	assert(af == 0x6440);
+	assert(af == FD6818_AF_RAW_B);
 	audio(true);			// a squelch opening mid-scan must not rewrite it either
 	audio(false);
-	assert(af == 0x6440);
+	assert(af == FD6818_AF_RAW_B);
 	raw_rx = false;
 	wide_rx = true;
 	af = 0x4943;			// FD6818_AF_WIDE_B
@@ -262,7 +262,10 @@ static void test_raw_restores_board_dmr_level(void)
 {
 	set_mode(RADIO_MODE_DMR);
 	air_raw(true);
-	assert(rf_volume == FD6818_48_RAW_B);		// the branch's own measured level
+	// This board's own branch level, not the family's: it is driven one step quieter, which is what the sweep on a
+	// live network decoded best, so a change that drops the override is caught here and not on the radio
+	assert(rf_volume == 0xB0FDu);
+	assert(rf_volume != FD6818_48_RAW_B);
 	assert(rf_volume == RAW_48_NOW);
 	air_raw(false);
 	assert(rf_volume == 0xB2F8u);			// this board's table, not FD6818_48_DMR_B

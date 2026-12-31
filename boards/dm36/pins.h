@@ -40,9 +40,12 @@
 // (drivers/rf/fd6818/fd6818_setup_b.c)
 #define BOARD_FD6818_VARIANT_B   fd6818_variant_b_dmr_b2f8
 #define BOARD_FD6818_REQUIRE_B
-// Set-up B's raw branch: the family's own level and offset until this radio's are settled. Turned on the radio
-// against a live network, B0FD and 3820 Hz decoded 91 to 94 % of the blocks where the family's numbers decode 64 %,
-// but the reading was not steady yet, so they are not written here (BOARD_RAW_48, BOARD_RAW_OFF_HZ)
+// Set-up B's raw branch, driven one step quieter than the family's B0FF. Swept on the radio against a live network
+// once the branch's own AF word was fitted: B0FF decoded 37 % of the blocks, B0FE 46 %, this one 52 % and B0FD-1
+// nothing at all. The measured level falls as the rate climbs, so what the branch wants is a clean signal and not a
+// loud one; how hard the baseband is driven is this board's RF path, which is why it sits here and the AF word, the
+// chip's own, sits in the driver (hardware-dm36.md 9). The offset keeps the family's: it has not been swept since
+#define BOARD_RAW_48		0xB0FDu
 
 // shortcut: this handset's K = 774 gives 103 raw per volt; read factory K when another handset needs a different scale.
 #undef BAT_RAW_PER_10V
